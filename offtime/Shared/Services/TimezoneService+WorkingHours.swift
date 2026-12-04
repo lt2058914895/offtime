@@ -37,7 +37,9 @@ extension TimezoneService {
         localWorkStartMinutes: Int = MinuteTime.defaultWorkStartMinutes,
         localWorkEndMinutes: Int = MinuteTime.defaultWorkEndMinutes,
         targetWorkStartMinutes: Int = MinuteTime.defaultWorkStartMinutes,
-        targetWorkEndMinutes: Int = MinuteTime.defaultWorkEndMinutes
+        targetWorkEndMinutes: Int = MinuteTime.defaultWorkEndMinutes,
+        localWorkdays: Workweek = .default,
+        targetWorkdays: Workweek = .default
     ) -> WorkingHoursOverlap {
         var localCalendar = Calendar(identifier: .gregorian)
         localCalendar.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
@@ -81,7 +83,10 @@ extension TimezoneService {
         func isOverlapping(at date: Date) -> Bool {
             let localMinute = minuteOfDay(for: date, calendar: localCalendar)
             let targetMinute = minuteOfDay(for: date, calendar: targetCalendar)
-            return localWorkHours.contains(localMinute) && targetWorkHours.contains(targetMinute)
+            return localWorkdays.contains(date: date, timeZone: localCalendar.timeZone)
+                && targetWorkdays.contains(date: date, timeZone: targetCalendar.timeZone)
+                && localWorkHours.contains(localMinute)
+                && targetWorkHours.contains(targetMinute)
         }
 
         var halfHourlyOverlap: [Bool] = []
@@ -103,9 +108,9 @@ extension TimezoneService {
         var nextOverlapDate: Date?
 
         // 当前不在重叠中时，找到下一个 30 分钟粒度的可联系起点。
-        // 最多向后扫描 3 天，覆盖跨时区造成的跨日窗口。
+        // 覆盖完整一周再加一天，确保仅周三工作等自定义单日工作周也能找到下一次。
         if !isCurrentlyOverlapping {
-            outerLoop: for dayOffset in 0...2 {
+            outerLoop: for dayOffset in 0...7 {
                 guard let dayStart = localCalendar.date(
                     byAdding: .day,
                     value: dayOffset,

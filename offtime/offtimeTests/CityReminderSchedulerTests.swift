@@ -158,7 +158,7 @@ final class CityReminderSchedulerTests: XCTestCase {
         )
     }
 
-    func testIsWeekendIdentifiesEachCity() throws {
+    func testIsRestDayUsesEachCityLocalWeekday() throws {
         let targetWeekend = try date(
             timezoneId: "Asia/Shanghai",
             year: 2026,
@@ -168,11 +168,19 @@ final class CityReminderSchedulerTests: XCTestCase {
             minute: 0
         )
         XCTAssertEqual(
-            CityReminderScheduler.isWeekend(at: targetWeekend, timezoneId: "Asia/Shanghai"),
+            CityReminderScheduler.isRestDay(
+                at: targetWeekend,
+                timezoneId: "Asia/Shanghai",
+                workdays: .mondayToFriday
+            ),
             false
         )
         XCTAssertEqual(
-            CityReminderScheduler.isWeekend(at: targetWeekend, timezoneId: "America/Los_Angeles"),
+            CityReminderScheduler.isRestDay(
+                at: targetWeekend,
+                timezoneId: "America/Los_Angeles",
+                workdays: .mondayToFriday
+            ),
             true
         )
 
@@ -185,7 +193,11 @@ final class CityReminderSchedulerTests: XCTestCase {
             minute: 0
         )
         XCTAssertEqual(
-            CityReminderScheduler.isWeekend(at: currentWeekend, timezoneId: "Asia/Shanghai"),
+            CityReminderScheduler.isRestDay(
+                at: currentWeekend,
+                timezoneId: "Asia/Shanghai",
+                workdays: .mondayToFriday
+            ),
             true
         )
     }

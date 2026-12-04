@@ -20,6 +20,8 @@ final class CityDetailViewModel: ObservableObject {
     @Published var localWorkEndMinutes: Int = MinuteTime.defaultWorkEndMinutes
     @Published var targetWorkStartMinutes: Int
     @Published var targetWorkEndMinutes: Int
+    @Published var localWorkdays: Workweek = .default
+    @Published var targetWorkdays: Workweek = .default
     @Published var use24Hour: Bool = true
     @Published var localTimezoneId: String = TimeZone.current.identifier
     /// 设置页当前城市名覆盖（优先于时区反推）
@@ -43,11 +45,20 @@ final class CityDetailViewModel: ObservableObject {
             modelContainer: CityService.shared.modelContainer
         )
         let targetWorkHours = city.workHours.sanitized()
-        let localWorkHours = city.localWorkHours.sanitized()
+        let localWorkHours = AppSettings.storedLocalWorkHours.sanitized()
         self.targetWorkStartMinutes = targetWorkHours.startMinutes
         self.targetWorkEndMinutes = targetWorkHours.endMinutes
         self.localWorkStartMinutes = localWorkHours.startMinutes
         self.localWorkEndMinutes = localWorkHours.endMinutes
+        self.targetWorkdays = city.workdays
+        self.localWorkdays = AppSettings.storedLocalWorkdays
+    }
+
+    func updateLocalSchedule(hours: WorkHours, workdays: Workweek) {
+        let sanitized = hours.sanitized()
+        localWorkStartMinutes = sanitized.startMinutes
+        localWorkEndMinutes = sanitized.endMinutes
+        localWorkdays = workdays
     }
 
     // MARK: - Time Display
@@ -112,23 +123,11 @@ final class CityDetailViewModel: ObservableObject {
         WorkHours(startMinutes: targetWorkStartMinutes, endMinutes: targetWorkEndMinutes).sanitized()
     }
 
-    /// 本地工作时段（48 个半小时槽，以本地 24 小时为轴）
-    var localHalfHourlyWorking: [Bool] {
-        (0..<MinuteTime.slotCount).map {
-            localWorkHours.contains($0 * MinuteTime.stepMinutes)
-        }
-    }
-
     /// 目标城市工作时段（48 个半小时槽，以目标城市自身 24 小时为轴）
     var targetHalfHourlyWorking: [Bool] {
         (0..<MinuteTime.slotCount).map {
             targetWorkHours.contains($0 * MinuteTime.stepMinutes)
         }
-    }
-
-    /// 兼容旧界面：任一半小时槽为工作时间即视为该小时工作。
-    var localHourlyWorking: [Bool] {
-        (0..<24).map { localHalfHourlyWorking[$0 * 2] || localHalfHourlyWorking[$0 * 2 + 1] }
     }
 
     /// 兼容旧界面：任一半小时槽为工作时间即视为该小时工作。
@@ -145,23 +144,32 @@ final class CityDetailViewModel: ObservableObject {
             localWorkStartMinutes: localWorkHours.startMinutes,
             localWorkEndMinutes: localWorkHours.endMinutes,
             targetWorkStartMinutes: targetWorkHours.startMinutes,
-            targetWorkEndMinutes: targetWorkHours.endMinutes
+            targetWorkEndMinutes: targetWorkHours.endMinutes,
+            localWorkdays: localWorkdays,
+            targetWorkdays: targetWorkdays
         )
     }
 
     var overlapSummary: String {
-        let halfHourly = overlap.halfHourlyOverlap
+        let contactableMinutes = Set(contactableSlots.map(\.localMinuteOfDay)).sorted()
         var ranges: [(Int, Int)] = []
         var rangeStart: Int? = nil
-        for slot in 0..<MinuteTime.slotCount {
-            if halfHourly[slot] {
-                if rangeStart == nil { rangeStart = slot }
-            } else if let start = rangeStart {
-                ranges.append((start, slot))
-                rangeStart = nil
+        var previousSlot: Int? = nil
+        for minute in contactableMinutes {
+            let slot = minute / MinuteTime.stepMinutes
+            if let previousSlot, slot != previousSlot + 1 {
+                if let start = rangeStart {
+                    ranges.append((start, previousSlot + 1))
+                }
+                rangeStart = slot
+            } else if rangeStart == nil {
+                rangeStart = slot
             }
+            previousSlot = slot
         }
-        if let start = rangeStart { ranges.append((start, MinuteTime.slotCount)) }
+        if let start = rangeStart, let previousSlot {
+            ranges.append((start, previousSlot + 1))
+        }
         guard !ranges.isEmpty else { return String(localized: "detail.contactable.none") }
         return ranges.map { range in
             let startMinutes = range.0 * MinuteTime.stepMinutes
@@ -188,37 +196,46 @@ final class CityDetailViewModel: ObservableObject {
         if overlap.isCurrentlyOverlapping {
             return String(localized: "clock.working.now")
         }
+        if let restDayStatusText {
+            return restDayStatusText
+        }
         if let nextOverlapDate = overlap.nextOverlapDate {
             return nextOverlapText(nextOverlapDate)
         }
         return String(localized: "clock.working.none")
     }
 
+    var isLocalRestDay: Bool {
+        guard let timezone = TimeZone(identifier: localTimezoneId) else { return false }
+        return localWorkdays.isRestDay(date: currentDate, timeZone: timezone)
+    }
+
+    var isTargetRestDay: Bool {
+        guard let timezone = TimeZone(identifier: city.timezoneId) else { return false }
+        return targetWorkdays.isRestDay(date: currentDate, timeZone: timezone)
+    }
+
+    var restDayStatusText: String? {
+        guard isLocalRestDay || isTargetRestDay else { return nil }
+        guard let nextOverlapDate = overlap.nextOverlapDate else {
+            return String(localized: "detail.workdays.restDay")
+        }
+        return String(
+            format: String(localized: "detail.contactable.restDay"),
+            nextOverlapText(nextOverlapDate)
+        )
+    }
+
     private func nextOverlapText(_ date: Date) -> String {
         guard let localTimezone = TimeZone(identifier: localTimezoneId) else {
             return ""
         }
-
-        var localCalendar = Calendar(identifier: .gregorian)
-        localCalendar.timeZone = localTimezone
-
-        let formatter = DateFormatter()
-        formatter.timeZone = localTimezone
-        formatter.locale = Locale.current
-        formatter.dateFormat = "HH:mm"
-
-        let todayStart = localCalendar.dateInterval(of: .day, for: currentDate)?.start ?? currentDate
-        let targetStart = localCalendar.dateInterval(of: .day, for: date)?.start ?? date
-        let dayDifference = localCalendar.dateComponents([.day], from: todayStart, to: targetStart).day ?? 0
-        let timeText = formatter.string(from: date)
-
-        if dayDifference > 0 {
-            return "\(String(localized: "clock.tomorrow")) \(timeText)"
-        }
-        if dayDifference < 0 {
-            return "\(String(localized: "clock.yesterday")) \(timeText)"
-        }
-        return timeText
+        return DateDisplayFormat.relativeDateTime(
+            date,
+            relativeTo: currentDate,
+            timezone: localTimezone,
+            use24Hour: use24Hour
+        )
     }
 
     /// 可联系槽位（按本地 30 分钟时间轴排列）。提醒时间使用本地槽位，
@@ -320,17 +337,22 @@ final class CityDetailViewModel: ObservableObject {
         return nil
     }
 
-    func saveWorkHours() {
+    /// 保存目标城市工作时段与工作周。返回目标城市工作周是否变化。
+    @discardableResult
+    func saveWorkHours() -> Bool {
         let resolvedTargetHours = targetWorkHours
-        let resolvedLocalHours = localWorkHours
+        let targetWorkdaysChanged = city.workdays != targetWorkdays
         targetWorkStartMinutes = resolvedTargetHours.startMinutes
         targetWorkEndMinutes = resolvedTargetHours.endMinutes
-        localWorkStartMinutes = resolvedLocalHours.startMinutes
-        localWorkEndMinutes = resolvedLocalHours.endMinutes
         city.updateWorkHours(resolvedTargetHours)
-        city.updateLocalWorkHours(resolvedLocalHours)
+        city.updateWorkdays(targetWorkdays)
         try? CityService.shared.modelContainer?.mainContext.save()
         NotificationCenter.default.post(name: .cityStoreDidChange, object: nil)
+        return targetWorkdaysChanged
+    }
+
+    func rescheduleRemindersAfterTargetWorkdayChange() async -> ReminderSchedulingReport {
+        await reminderService.rescheduleRemindersForWorkdayChanges(targetCityID: city.id)
     }
 
     // MARK: - City Reminder

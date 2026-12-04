@@ -162,8 +162,12 @@ final class ClockListViewModel: ObservableObject {
         return timezoneService.getDSTStatus(timezoneId: city.timezoneId, date: currentDate)
     }
 
-    func getWorkingHoursOverlap(city: CityModel, localTimezoneId: String) -> WorkingHoursOverlap {
-        let localWorkHours = city.localWorkHours
+    func getWorkingHoursOverlap(
+        city: CityModel,
+        localTimezoneId: String,
+        localWorkHours: WorkHours = AppSettings.storedLocalWorkHours,
+        localWorkdays: Workweek = .default
+    ) -> WorkingHoursOverlap {
         let targetWorkHours = city.workHours
         return timezoneService.getWorkingHoursOverlap(
             timezoneId: city.timezoneId,
@@ -172,7 +176,9 @@ final class ClockListViewModel: ObservableObject {
             localWorkStartMinutes: localWorkHours.startMinutes,
             localWorkEndMinutes: localWorkHours.endMinutes,
             targetWorkStartMinutes: targetWorkHours.startMinutes,
-            targetWorkEndMinutes: targetWorkHours.endMinutes
+            targetWorkEndMinutes: targetWorkHours.endMinutes,
+            localWorkdays: localWorkdays,
+            targetWorkdays: city.workdays
         )
     }
     

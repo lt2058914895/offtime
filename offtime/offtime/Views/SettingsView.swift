@@ -62,6 +62,7 @@ struct SettingsView: View {
     private var settingsList: some View {
         List {
             proSection
+            identitySection
             primarySection
             preferencesAndAboutSection
             versionFooterSection
@@ -89,7 +90,7 @@ struct SettingsView: View {
         }
     }
 
-    private var primarySection: some View {
+    private var identitySection: some View {
         Section {
             Button {
                 path.append(AppRoute.citySelector)
@@ -98,6 +99,19 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
 
+            Button {
+                path.append(AppRoute.localWorkHours)
+            } label: {
+                localWorkHoursRow
+            }
+            .buttonStyle(.plain)
+        } header: {
+            Text(String(localized: "settings.identity.section"))
+        }
+    }
+
+    private var primarySection: some View {
+        Section {
             Button {
                 path.append(AppRoute.reminderList)
             } label: {
@@ -219,6 +233,34 @@ struct SettingsView: View {
 
             settingsChevron
         }
+    }
+
+    private var localWorkHoursRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "briefcase.fill")
+                .foregroundColor(.blue)
+                .font(.title3)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(localized: "settings.work.hours.row"))
+                    .foregroundColor(.primary)
+
+                Text(localWorkHoursSummary)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            settingsChevron
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var localWorkHoursSummary: String {
+        let settings = appEnvironment.settings
+        return "\(settings.localWorkdays.summary) \(MinuteTime.text(settings.localWorkStartMinutes))–\(MinuteTime.text(settings.localWorkEndMinutes))"
     }
 
     private var reminderSoundSettingsRow: some View {
@@ -462,6 +504,8 @@ struct SettingsView: View {
                     defaultReminderSoundRaw = appliedSound.rawValue
                 }
             }
+        case .localWorkHours:
+            LocalWorkHoursSettingsView()
         default:
             EmptyView()
         }

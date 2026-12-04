@@ -12,11 +12,13 @@ enum WidgetSnapshotService {
         let use24Hour = settings.use24Hour
         let themeMode = WidgetThemeMode(rawValue: settings.themeMode.rawValue)
         let widgetTheme = settings.widgetCustomTheme
+        let localWorkHours = settings.localWorkHours
 
         Task.detached(priority: .utility) {
             publishSnapshot(
                 modelContainer: modelContainer,
                 localTimezoneId: localTimezoneId,
+                localWorkHours: localWorkHours,
                 use24Hour: use24Hour,
                 themeMode: themeMode,
                 widgetTheme: widgetTheme
@@ -27,6 +29,7 @@ enum WidgetSnapshotService {
     nonisolated private static func publishSnapshot(
         modelContainer: ModelContainer,
         localTimezoneId: String,
+        localWorkHours: WorkHours,
         use24Hour: Bool,
         themeMode: WidgetThemeMode?,
         widgetTheme: ThemeStyleConfiguration
@@ -37,7 +40,8 @@ enum WidgetSnapshotService {
             let cities = try context.fetch(descriptor)
 
             let snapshots = cities.map { city in
-                let workHours = city.workHours
+                let isLocal = city.timezoneId == localTimezoneId
+                let workHours = isLocal ? localWorkHours : city.workHours
                 return WidgetCitySnapshot(
                     id: city.id.uuidString,
                     cityName: city.cityName,
@@ -46,7 +50,7 @@ enum WidgetSnapshotService {
                     timezoneId: city.timezoneId,
                     workStartMinutes: workHours.startMinutes,
                     workEndMinutes: workHours.endMinutes,
-                    isLocal: city.timezoneId == localTimezoneId
+                    isLocal: isLocal
                 )
             }
 

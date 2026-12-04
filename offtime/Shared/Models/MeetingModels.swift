@@ -7,6 +7,7 @@ struct MeetingParticipant: Identifiable, Hashable {
     let timezoneId: String
     let workStartMinutes: Int
     let workEndMinutes: Int
+    let workdays: Workweek
     let isLocal: Bool
 
     var workStartHour: Int { workStartMinutes / MinuteTime.minutesPerHour }
@@ -19,6 +20,7 @@ struct MeetingParticipant: Identifiable, Hashable {
         timezoneId: String,
         workStartMinutes: Int,
         workEndMinutes: Int,
+        workdays: Workweek = .default,
         isLocal: Bool
     ) {
         let hours = MinuteTime.sanitizedWorkHours(
@@ -31,6 +33,7 @@ struct MeetingParticipant: Identifiable, Hashable {
         self.timezoneId = timezoneId
         self.workStartMinutes = hours.start
         self.workEndMinutes = hours.end
+        self.workdays = Workweek(storedRawValue: workdays.rawValue)
         self.isLocal = isLocal
     }
 
@@ -42,6 +45,7 @@ struct MeetingParticipant: Identifiable, Hashable {
         timezoneId: String,
         workStartHour: Int,
         workEndHour: Int,
+        workdays: Workweek = .default,
         isLocal: Bool
     ) {
         self.init(
@@ -51,6 +55,7 @@ struct MeetingParticipant: Identifiable, Hashable {
             timezoneId: timezoneId,
             workStartMinutes: workStartHour * MinuteTime.minutesPerHour,
             workEndMinutes: workEndHour * MinuteTime.minutesPerHour,
+            workdays: workdays,
             isLocal: isLocal
         )
     }

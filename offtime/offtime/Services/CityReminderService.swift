@@ -115,6 +115,8 @@ enum CityReminderScheduler {
         hour: Int,
         minute: Int,
         targetTimezoneId: String,
+        localWorkdays: Workweek = .default,
+        targetWorkdays: Workweek = .default,
         weekdayPolicy: CityReminderWeekdayPolicy
     ) -> Date? {
         guard let timezone = TimeZone(identifier: timezoneId) else {
@@ -150,6 +152,8 @@ enum CityReminderScheduler {
                 at: occurrence,
                 timezoneId: timezoneId,
                 targetTimezoneId: targetTimezoneId,
+                localWorkdays: localWorkdays,
+                targetWorkdays: targetWorkdays,
                 weekdayPolicy: weekdayPolicy
             ) {
                 return occurrence
@@ -168,39 +172,56 @@ enum CityReminderScheduler {
         at date: Date,
         timezoneId: String,
         targetTimezoneId: String,
+        localWorkdays: Workweek = .default,
+        targetWorkdays: Workweek = .default,
         weekdayPolicy: CityReminderWeekdayPolicy
     ) -> Bool {
         switch weekdayPolicy {
         case .everyDay:
             return true
         case .bothCities:
-            guard let currentCityIsWeekend = isWeekend(at: date, timezoneId: timezoneId),
-                  let targetCityIsWeekend = isWeekend(at: date, timezoneId: targetTimezoneId) else {
+            guard let currentCityIsRestDay = isRestDay(
+                at: date,
+                timezoneId: timezoneId,
+                workdays: localWorkdays
+            ), let targetCityIsRestDay = isRestDay(
+                at: date,
+                timezoneId: targetTimezoneId,
+                workdays: targetWorkdays
+            ) else {
                 return false
             }
-            return !currentCityIsWeekend && !targetCityIsWeekend
+            return !currentCityIsRestDay && !targetCityIsRestDay
         case .currentCity:
-            guard let currentCityIsWeekend = isWeekend(at: date, timezoneId: timezoneId) else {
+            guard let currentCityIsRestDay = isRestDay(
+                at: date,
+                timezoneId: timezoneId,
+                workdays: localWorkdays
+            ) else {
                 return false
             }
-            return !currentCityIsWeekend
+            return !currentCityIsRestDay
         case .targetCity:
-            guard let targetCityIsWeekend = isWeekend(at: date, timezoneId: targetTimezoneId) else {
+            guard let targetCityIsRestDay = isRestDay(
+                at: date,
+                timezoneId: targetTimezoneId,
+                workdays: targetWorkdays
+            ) else {
                 return false
             }
-            return !targetCityIsWeekend
+            return !targetCityIsRestDay
         }
     }
 
-    static func isWeekend(at date: Date, timezoneId: String) -> Bool? {
+    static func isRestDay(
+        at date: Date,
+        timezoneId: String,
+        workdays: Workweek
+    ) -> Bool? {
         guard let timezone = TimeZone(identifier: timezoneId) else {
             return nil
         }
-
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timezone
-        let weekday = calendar.component(.weekday, from: date)
-        return weekday == 1 || weekday == 7
+        return workdays.isRestDay(date: date, timeZone: timezone)
     }
 
     /// 计算可以注册为每周重复通知的本地星期。
@@ -211,6 +232,8 @@ enum CityReminderScheduler {
         hour: Int,
         minute: Int,
         targetTimezoneId: String,
+        localWorkdays: Workweek = .default,
+        targetWorkdays: Workweek = .default,
         weekdayPolicy: CityReminderWeekdayPolicy
     ) -> [Int] {
         guard weekdayPolicy.requiresWeekdayFiltering,
@@ -246,6 +269,8 @@ enum CityReminderScheduler {
                 at: occurrence,
                 timezoneId: timezoneId,
                 targetTimezoneId: targetTimezoneId,
+                localWorkdays: localWorkdays,
+                targetWorkdays: targetWorkdays,
                 weekdayPolicy: weekdayPolicy
             ) ? weekday : nil
         }
@@ -274,7 +299,7 @@ enum CityReminderScheduler {
 
 @MainActor
 final class CityReminderService {
-    private static let scheduleVersion = 7
+    private static let scheduleVersion = 8
     private static var localizationIdentifier: String {
         Bundle.main.preferredLocalizations.first ?? "en"
     }
@@ -285,6 +310,7 @@ final class CityReminderService {
     private let soundProvider: ReminderSoundProviding
     private let defaultSound: @MainActor () -> ReminderSound
     private let isProUnlocked: @MainActor () -> Bool
+    private let localWorkdaysProvider: () -> Workweek
 
     init(
         notificationCenter: UserNotificationCenterProtocol? = nil,
@@ -292,12 +318,14 @@ final class CityReminderService {
         now: @escaping () -> Date = { Date() },
         soundProvider: ReminderSoundProviding = BuiltInReminderSoundProvider(),
         defaultSound: (@MainActor () -> ReminderSound)? = nil,
-        isProUnlocked: (@MainActor () -> Bool)? = nil
+        isProUnlocked: (@MainActor () -> Bool)? = nil,
+        localWorkdays: (() -> Workweek)? = nil
     ) {
         self.notificationCenter = notificationCenter ?? UserNotificationCenterAdapter()
         self.modelContainer = modelContainer
         self.now = now
         self.soundProvider = soundProvider
+        self.localWorkdaysProvider = localWorkdays ?? { AppSettings.storedLocalWorkdays }
         let resolvedProAccess = isProUnlocked ?? { ProAccessService.shared.isUnlocked }
         self.isProUnlocked = resolvedProAccess
         self.defaultSound = defaultSound ?? {
@@ -515,6 +543,44 @@ final class CityReminderService {
         return report
     }
 
+    /// 工作日配置变化后，只重建受影响的提醒。
+    /// - Parameters:
+    ///   - localWorkdayChanged: 当前城市全局工作日是否变化。
+    ///   - targetCityID: 工作周发生变化的目标城市；nil 表示没有目标城市变化。
+    @discardableResult
+    func rescheduleRemindersForWorkdayChanges(
+        localWorkdayChanged: Bool = false,
+        targetCityID: UUID? = nil
+    ) async -> ReminderSchedulingReport {
+        var report = ReminderSchedulingReport()
+        guard localWorkdayChanged || targetCityID != nil else { return report }
+        guard await isNotificationDeliveryAvailable() else {
+            report.skippedForAuthorization = true
+            return report
+        }
+
+        let reminders = await allReminders()
+        let affectedReminders = reminders.filter { reminder in
+            guard !reminder.isPaused else { return false }
+            let localAffected = localWorkdayChanged
+                && reminder.weekdayPolicy.includesCurrentCity
+            let targetAffected = targetCityID.map {
+                reminder.cityID == $0 && reminder.weekdayPolicy.includesTargetCity
+            } ?? false
+            return localAffected || targetAffected
+        }
+
+        for reminder in affectedReminders {
+            do {
+                try await schedule(reminder, requestAuthorization: false)
+                report.scheduledCount += 1
+            } catch {
+                report.failures.append(error.localizedDescription)
+            }
+        }
+        return report
+    }
+
     /// 暂停或恢复单条提醒。暂停时撤销待发通知，恢复时按原规则重新排程。
     func setReminderPaused(id: String, isPaused: Bool) async throws {
         guard var reminder = await allReminders().first(where: { $0.id == id }),
@@ -593,12 +659,15 @@ final class CityReminderService {
 
         let weekdays: [Int?]
         if reminder.weekdayPolicy.requiresWeekdayFiltering {
+            let workdays = resolvedWorkdays(for: reminder)
             let repeatDays = CityReminderScheduler.repeatWeekdays(
                 after: now(),
                 timezoneId: reminder.timezoneId,
                 hour: reminder.hour,
                 minute: reminder.minute,
                 targetTimezoneId: reminder.targetTimezoneId,
+                localWorkdays: workdays.local,
+                targetWorkdays: workdays.target,
                 weekdayPolicy: reminder.weekdayPolicy
             )
             guard !repeatDays.isEmpty else {
@@ -651,14 +720,28 @@ final class CityReminderService {
             return ["\(reminder.id)-daily"]
         }
 
+        let workdays = resolvedWorkdays(for: reminder)
         return CityReminderScheduler.repeatWeekdays(
             after: date,
             timezoneId: reminder.timezoneId,
             hour: reminder.hour,
             minute: reminder.minute,
             targetTimezoneId: reminder.targetTimezoneId,
+            localWorkdays: workdays.local,
+            targetWorkdays: workdays.target,
             weekdayPolicy: reminder.weekdayPolicy
         ).map { "\(reminder.id)-\($0)" }
+    }
+
+    private func resolvedWorkdays(
+        for reminder: CityReminderGroup
+    ) -> (local: Workweek, target: Workweek) {
+        let target = cityModel(withID: reminder.cityID)?.workdays
+            ?? CityService.defaultWorkdays(
+                cityName: reminder.cityName,
+                timezoneId: reminder.targetTimezoneId
+            )
+        return (localWorkdaysProvider(), target)
     }
 
     private func userInfo(for reminder: CityReminderGroup, sound: ReminderSound) -> [String: Any] {

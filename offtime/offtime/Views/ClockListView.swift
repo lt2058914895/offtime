@@ -108,6 +108,8 @@ struct ClockListView: View {
                     EmptyView()
                 case .reminderSound:
                     EmptyView()
+                case .localWorkHours:
+                    EmptyView()
                 }
             }
             .toast(message: $viewModel.errorMessage)
@@ -255,7 +257,12 @@ struct ClockListView: View {
             isDaytime: viewModel.isDaytime(city: city),
             dstStatus: viewModel.getDSTStatus(city: city),
             countryCode: viewModel.countryCode(for: city),
-            workingHoursOverlap: viewModel.getWorkingHoursOverlap(city: city, localTimezoneId: localTimezoneId),
+            workingHoursOverlap: viewModel.getWorkingHoursOverlap(
+                city: city,
+                localTimezoneId: localTimezoneId,
+                localWorkHours: appEnvironment.settings.localWorkHours,
+                localWorkdays: appEnvironment.settings.localWorkdays
+            ),
             localTimezoneId: localTimezoneId,
             localCityName: localCityName,
             isEditMode: isEditing,
@@ -303,7 +310,12 @@ struct ClockListView: View {
                            isDaytime: viewModel.isDaytime(city: city),
                            dstStatus: viewModel.getDSTStatus(city: city),
                             countryCode: viewModel.countryCode(for: city),
-                        workingHoursOverlap: viewModel.getWorkingHoursOverlap(city: city, localTimezoneId: localTimezoneId),
+                        workingHoursOverlap: viewModel.getWorkingHoursOverlap(
+                            city: city,
+                            localTimezoneId: localTimezoneId,
+                            localWorkHours: appEnvironment.settings.localWorkHours,
+                            localWorkdays: appEnvironment.settings.localWorkdays
+                        ),
                         localTimezoneId: localTimezoneId,
                         localCityName: localCityName,
                         isEditMode: isEditing,

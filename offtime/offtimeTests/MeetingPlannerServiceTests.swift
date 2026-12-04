@@ -745,6 +745,7 @@ final class MeetingPlannerServiceTests: XCTestCase {
             timezoneId: "America/New_York",
             workStartMinutes: 0,
             workEndMinutes: MinuteTime.minutesPerDay,
+            workdays: .everyDay,
             isLocal: true
         )
 

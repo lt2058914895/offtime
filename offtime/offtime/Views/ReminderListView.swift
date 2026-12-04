@@ -506,8 +506,8 @@ struct ReminderListView: View {
         let status = displayStatus(for: reminder, now: now)
         let timing = scheduleText(for: reminder, now: now)
         let isLocalReminder = reminder.timezoneId == reminder.targetTimezoneId
-        let weekendDetail = status == .notToday
-            ? weekendSkipDetail(for: reminder, now: now)
+        let restDayDetail = status == .notToday
+            ? restDaySkipDetail(for: reminder, now: now)
             : nil
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
@@ -584,12 +584,12 @@ struct ReminderListView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let weekendDetail {
+            if let restDayDetail {
                 HStack(alignment: .center, spacing: 6) {
                     Image(systemName: "moon.zzz.fill")
                         .font(.caption2)
 
-                    Text(weekendDetail)
+                    Text(restDayDetail)
                         .font(.caption2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -713,6 +713,8 @@ struct ReminderListView: View {
                at: todayOccurrence,
                timezoneId: reminder.timezoneId,
                targetTimezoneId: reminder.targetTimezoneId,
+               localWorkdays: resolvedWorkdays(for: reminder).local,
+               targetWorkdays: resolvedWorkdays(for: reminder).target,
                weekdayPolicy: reminder.weekdayPolicy
            ) {
             return .notToday
@@ -768,7 +770,7 @@ struct ReminderListView: View {
         .accessibilityHint(String(localized: "reminder.action.hint"))
     }
 
-    private func weekendSkipDetail(for reminder: CityReminderGroup, now: Date) -> String? {
+    private func restDaySkipDetail(for reminder: CityReminderGroup, now: Date) -> String? {
         guard reminder.weekdayPolicy.requiresWeekdayFiltering,
               let timezone = TimeZone(identifier: reminder.timezoneId) else {
             return nil
@@ -781,11 +783,14 @@ struct ReminderListView: View {
         components.minute = reminder.minute
         components.second = 0
 
+        let workdays = resolvedWorkdays(for: reminder)
         guard let todayOccurrence = calendar.date(from: components),
               !CityReminderScheduler.isAllowedOccurrence(
                   at: todayOccurrence,
                   timezoneId: reminder.timezoneId,
                   targetTimezoneId: reminder.targetTimezoneId,
+                  localWorkdays: workdays.local,
+                  targetWorkdays: workdays.target,
                   weekdayPolicy: reminder.weekdayPolicy
               ) else {
             return nil
@@ -793,27 +798,44 @@ struct ReminderListView: View {
 
         var skippedCities: [String] = []
         if reminder.weekdayPolicy.includesCurrentCity,
-           CityReminderScheduler.isWeekend(at: todayOccurrence, timezoneId: reminder.timezoneId) == true {
-            let weekday = TimezoneService.shared.getLocalWeekday(
-                timezoneId: reminder.timezoneId,
-                date: todayOccurrence
-            ) ?? ""
+           CityReminderScheduler.isRestDay(
+               at: todayOccurrence,
+               timezoneId: reminder.timezoneId,
+               workdays: workdays.local
+           ) == true {
+            let weekday = TimeZone(identifier: reminder.timezoneId).map {
+                DateDisplayFormat.localizedWeekday(todayOccurrence, timezone: $0)
+            } ?? ""
             skippedCities.append("\(triggerCityDisplayName(for: reminder)) \(weekday)")
         }
         if reminder.weekdayPolicy.includesTargetCity,
-           CityReminderScheduler.isWeekend(at: todayOccurrence, timezoneId: reminder.targetTimezoneId) == true {
-            let weekday = TimezoneService.shared.getLocalWeekday(
-                timezoneId: reminder.targetTimezoneId,
-                date: todayOccurrence
-            ) ?? ""
+           CityReminderScheduler.isRestDay(
+               at: todayOccurrence,
+               timezoneId: reminder.targetTimezoneId,
+               workdays: workdays.target
+           ) == true {
+            let weekday = TimeZone(identifier: reminder.targetTimezoneId).map {
+                DateDisplayFormat.localizedWeekday(todayOccurrence, timezone: $0)
+            } ?? ""
             skippedCities.append("\(cityDisplayName(for: reminder)) \(weekday)")
         }
         guard !skippedCities.isEmpty else { return nil }
 
         return String(
-            format: String(localized: "reminder.status.weekendSkip"),
+            format: String(localized: "reminder.status.restDaySkip"),
             skippedCities.joined(separator: " / ")
         )
+    }
+
+    private func resolvedWorkdays(
+        for reminder: CityReminderGroup
+    ) -> (local: Workweek, target: Workweek) {
+        let target = viewModel.city(for: reminder.cityID)?.workdays
+            ?? CityService.defaultWorkdays(
+                cityName: reminder.cityName,
+                timezoneId: reminder.targetTimezoneId
+            )
+        return (appEnvironment.settings.localWorkdays, target)
     }
 
     private func triggerCityDisplayName(for reminder: CityReminderGroup) -> String {
@@ -854,6 +876,8 @@ struct ReminderListView: View {
             hour: reminder.hour,
             minute: reminder.minute,
             targetTimezoneId: reminder.targetTimezoneId,
+            localWorkdays: resolvedWorkdays(for: reminder).local,
+            targetWorkdays: resolvedWorkdays(for: reminder).target,
             weekdayPolicy: reminder.weekdayPolicy
         ) else {
             return (

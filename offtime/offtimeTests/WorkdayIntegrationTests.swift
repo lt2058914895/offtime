@@ -1,0 +1,313 @@
+import XCTest
+@testable import offtime
+
+final class WorkdayIntegrationTests: XCTestCase {
+    private let service = TimezoneService.shared
+
+    func testCrossDateBoundaryUsesEachCityLocalWeekday() throws {
+        let mondayMorningInShanghai = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 24,
+            hour: 9
+        )
+
+        let overlap = service.getWorkingHoursOverlap(
+            timezoneId: "America/New_York",
+            date: mondayMorningInShanghai,
+            localTimezoneId: "Asia/Shanghai",
+            localWorkStartMinutes: 0,
+            localWorkEndMinutes: MinuteTime.minutesPerDay,
+            targetWorkStartMinutes: 0,
+            targetWorkEndMinutes: MinuteTime.minutesPerDay,
+            localWorkdays: .mondayToFriday,
+            targetWorkdays: .mondayToFriday
+        )
+
+        // 上海周一 09:00 是纽约周日 21:00，不能因为发起地是周一就算共同工作日。
+        XCTAssertFalse(overlap.isCurrentlyOverlapping)
+        XCTAssertFalse(overlap.halfHourlyOverlap[18])
+        // 上海周一 12:00 起纽约进入周一。
+        XCTAssertTrue(overlap.halfHourlyOverlap[24])
+    }
+
+    func testMiddleEastWorkweekRemovesFridayAndFindsNextMonday() throws {
+        let fridayInShanghai = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 21,
+            hour: 13
+        )
+
+        let overlap = service.getWorkingHoursOverlap(
+            timezoneId: "Asia/Dubai",
+            date: fridayInShanghai,
+            localTimezoneId: "Asia/Shanghai",
+            localWorkStartMinutes: 9 * 60,
+            localWorkEndMinutes: 18 * 60,
+            targetWorkStartMinutes: 9 * 60,
+            targetWorkEndMinutes: 18 * 60,
+            localWorkdays: .mondayToFriday,
+            targetWorkdays: .sundayToThursday
+        )
+
+        XCTAssertFalse(overlap.isCurrentlyOverlapping)
+        XCTAssertFalse(overlap.halfHourlyOverlap.contains(true))
+        XCTAssertEqual(
+            overlap.nextOverlapDate,
+            try date(
+                timezoneId: "Asia/Shanghai",
+                year: 2026,
+                month: 8,
+                day: 24,
+                hour: 13
+            )
+        )
+    }
+
+    func testNextOverlapCanLandOnTheEighthNaturalDay() throws {
+        let afterWorkOnThursday = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 9,
+            day: 3,
+            hour: 19
+        )
+
+        let overlap = service.getWorkingHoursOverlap(
+            timezoneId: "Asia/Shanghai",
+            date: afterWorkOnThursday,
+            localTimezoneId: "Asia/Shanghai",
+            localWorkStartMinutes: 9 * 60,
+            localWorkEndMinutes: 18 * 60,
+            targetWorkStartMinutes: 9 * 60,
+            targetWorkEndMinutes: 18 * 60,
+            localWorkdays: .thursday,
+            targetWorkdays: .thursday
+        )
+
+        XCTAssertEqual(
+            overlap.nextOverlapDate,
+            try date(
+                timezoneId: "Asia/Shanghai",
+                year: 2026,
+                month: 9,
+                day: 10,
+                hour: 9
+            )
+        )
+    }
+
+    func testMeetingRestDayIsNotWorkingButStillProducesDegradedSlots() throws {
+        let saturday = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 12
+        )
+        let participant = MeetingParticipant(
+            id: "sh",
+            cityName: "Shanghai",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            workStartHour: 9,
+            workEndHour: 18,
+            workdays: .mondayToFriday,
+            isLocal: true
+        )
+
+        let overlap = MeetingPlannerService.hourlyOverlap(
+            participants: [participant],
+            localTimezoneId: "Asia/Shanghai",
+            date: saturday
+        )
+        XCTAssertFalse(overlap.isCurrentlyOverlapping)
+        XCTAssertFalse(overlap.hourlyOverlap.contains(true))
+        XCTAssertEqual(MeetingPlannerService.state(of: participant, at: saturday), .awake)
+
+        let startOfSaturday = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 0
+        )
+        let slots = MeetingPlannerService.recommendedSlots(
+            participants: [participant],
+            localTimezoneId: "Asia/Shanghai",
+            durationMinutes: 60,
+            startDate: startOfSaturday,
+            endDate: startOfSaturday,
+            date: startOfSaturday
+        )
+
+        XCTAssertFalse(slots.isEmpty)
+        XCTAssertTrue(slots.allSatisfy { $0.tier != 0 && $0.workingCount == 0 })
+    }
+
+    func testReminderWeekdaysUseCustomWorkweeksFromBothCities() throws {
+        let afterSaturday = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 10
+        )
+
+        let weekdays = CityReminderScheduler.repeatWeekdays(
+            after: afterSaturday,
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 0,
+            targetTimezoneId: "Asia/Shanghai",
+            localWorkdays: .mondayToFriday,
+            targetWorkdays: .sundayToThursday,
+            weekdayPolicy: .bothCities
+        )
+
+        XCTAssertEqual(weekdays, [2, 3, 4, 5])
+    }
+
+    @MainActor
+    func testRestDayDoesNotOrphanContactableReminderTemplates() throws {
+        let saturday = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 10
+        )
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workStartMinutes: 9 * 60,
+            workEndMinutes: 18 * 60,
+            localWorkStartMinutes: 9 * 60,
+            localWorkEndMinutes: 18 * 60,
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = saturday
+        viewModel.localWorkdays = .mondayToFriday
+        viewModel.targetWorkdays = .mondayToFriday
+        viewModel.reminders = [
+            CityReminderGroup(
+                id: UUID().uuidString,
+                cityID: city.id,
+                cityName: "北京",
+                timezoneId: "Asia/Shanghai",
+                hour: 10,
+                minute: 0,
+                weekdayPolicy: .bothCities,
+                targetTimezoneId: "Asia/Shanghai",
+                targetHour: 10,
+                targetMinute: 0
+            )
+        ]
+
+        XCTAssertTrue(viewModel.isLocalRestDay)
+        XCTAssertTrue(viewModel.contactableLocalMinutes.contains(10 * 60))
+        XCTAssertTrue(viewModel.orphanedReminders.isEmpty)
+    }
+
+    func testRelativeReachableTimeUsesRealWeekdayInsteadOfTomorrow() throws {
+        let saturday = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 10
+        )
+        let monday = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 24,
+            hour: 9
+        )
+        let timezone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+
+        let text = DateDisplayFormat.relativeDateTime(
+            monday,
+            relativeTo: saturday,
+            timezone: timezone,
+            use24Hour: true,
+            locale: Locale(identifier: "zh_CN")
+        )
+
+        XCTAssertEqual(text, "周一 09:00")
+        XCTAssertFalse(text.contains(String(localized: "clock.tomorrow")))
+    }
+
+    @MainActor
+    func testTargetCitySaveDoesNotOverwriteLegacyLocalHours() {
+        let city = CityModel(
+            cityName: "纽约",
+            cityEn: "New York",
+            timezoneId: "America/New_York",
+            workStartMinutes: 8 * 60,
+            workEndMinutes: 17 * 60,
+            localWorkStartMinutes: 8 * 60,
+            localWorkEndMinutes: 17 * 60,
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 10 * 60, endMinutes: 19 * 60),
+            workdays: .everyDay
+        )
+        viewModel.targetWorkStartMinutes = 9 * 60 + 30
+        viewModel.targetWorkEndMinutes = 18 * 60 + 30
+        viewModel.targetWorkdays = .sundayToThursday
+
+        viewModel.saveWorkHours()
+
+        XCTAssertEqual(city.workHours, WorkHours(startMinutes: 9 * 60 + 30, endMinutes: 18 * 60 + 30))
+        XCTAssertEqual(city.workdays, .sundayToThursday)
+        XCTAssertEqual(city.localWorkHours, WorkHours(startMinutes: 8 * 60, endMinutes: 17 * 60))
+    }
+
+    @MainActor
+    func testMeetingLocalParticipantUsesGlobalWorkHours() {
+        let viewModel = MeetingViewModel()
+        viewModel.loadParticipants(
+            localTimezoneId: "Asia/Shanghai",
+            localCityName: "上海",
+            localCityEn: "Shanghai",
+            localWorkHours: WorkHours(startMinutes: 10 * 60, endMinutes: 19 * 60),
+            localWorkdays: .mondayToSaturday
+        )
+
+        let localParticipant = viewModel.participants.first { $0.isLocal }
+        XCTAssertEqual(localParticipant?.workStartMinutes, 10 * 60)
+        XCTAssertEqual(localParticipant?.workEndMinutes, 19 * 60)
+        XCTAssertEqual(localParticipant?.workdays, .mondayToSaturday)
+    }
+
+    private func date(
+        timezoneId: String,
+        year: Int,
+        month: Int,
+        day: Int,
+        hour: Int
+    ) throws -> Date {
+        let timezone = try XCTUnwrap(TimeZone(identifier: timezoneId))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        return try XCTUnwrap(
+            calendar.date(
+                from: DateComponents(
+                    year: year,
+                    month: month,
+                    day: day,
+                    hour: hour
+                )
+            )
+        )
+    }
+}

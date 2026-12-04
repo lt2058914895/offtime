@@ -36,7 +36,8 @@ enum MeetingPlannerService {
             let participantMinute = participantCalendar.component(.hour, from: slotDate)
                 * MinuteTime.minutesPerHour
                 + participantCalendar.component(.minute, from: slotDate)
-            return workHours.contains(participantMinute)
+            return participant.workdays.contains(date: slotDate, timeZone: timezone)
+                && workHours.contains(participantMinute)
         }
     }
 
@@ -242,7 +243,8 @@ extension MeetingPlannerService {
         calendar.timeZone = timezone
         let minutes = calendar.component(.hour, from: date) * 60
             + calendar.component(.minute, from: date)
-        return minutes >= participant.workStartMinutes
+        return participant.workdays.contains(date: date, timeZone: timezone)
+            && minutes >= participant.workStartMinutes
             && minutes < participant.workEndMinutes
     }
 

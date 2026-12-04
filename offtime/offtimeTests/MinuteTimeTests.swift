@@ -143,6 +143,10 @@ final class MinuteTimeTests: XCTestCase {
         )
         let viewModel = CityDetailViewModel(city: city)
         viewModel.localTimezoneId = "America/New_York"
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 0, endMinutes: MinuteTime.minutesPerDay),
+            workdays: .everyDay
+        )
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))

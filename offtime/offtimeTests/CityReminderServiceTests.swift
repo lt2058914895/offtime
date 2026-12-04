@@ -322,6 +322,108 @@ final class CityReminderServiceTests: XCTestCase {
         )
     }
 
+    func testRescheduleAfterTargetWorkweekChangeRebuildsAffectedReminder() async throws {
+        let mock = MockNotificationCenter()
+        let fixedNow = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 10,
+            minute: 0
+        )
+        let cityID = UUID()
+        let city = CityModel(
+            cityName: "迪拜",
+            cityEn: "Dubai",
+            timezoneId: "Asia/Shanghai",
+            sortIndex: 0,
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        city.id = cityID
+        context.insert(city)
+        try context.save()
+
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container,
+            now: { fixedNow },
+            localWorkdays: { .mondayToFriday }
+        )
+        let group = try await service.addReminder(
+            cityID: cityID,
+            cityName: "迪拜",
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 0,
+            weekdayPolicy: .bothCities,
+            targetTimezoneId: "Asia/Shanghai",
+            targetHour: 10,
+            targetMinute: 0
+        )
+        XCTAssertEqual(
+            mock.requests.map(\.identifier),
+            [2, 3, 4, 5, 6].map { "\(group.id)-\($0)" }
+        )
+
+        city.updateWorkdays(.sundayToThursday)
+        try context.save()
+        let report = await service.rescheduleRemindersForWorkdayChanges(targetCityID: cityID)
+
+        XCTAssertEqual(report.scheduledCount, 1)
+        XCTAssertEqual(
+            mock.requests.map(\.identifier),
+            [2, 3, 4, 5].map { "\(group.id)-\($0)" }
+        )
+        XCTAssertEqual(Set(mock.requests.map(\.identifier)).count, mock.requests.count)
+    }
+
+    func testRescheduleAfterLocalWorkweekChangeRebuildsCurrentCityReminder() async throws {
+        let mock = MockNotificationCenter()
+        let fixedNow = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 10,
+            minute: 0
+        )
+        var localWorkdays = Workweek.mondayToFriday
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container,
+            now: { fixedNow },
+            localWorkdays: { localWorkdays }
+        )
+        let group = try await service.addReminder(
+            cityID: UUID(),
+            cityName: "北京",
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 0,
+            weekdayPolicy: .currentCity,
+            targetTimezoneId: "America/Los_Angeles",
+            targetHour: 18,
+            targetMinute: 0
+        )
+        XCTAssertEqual(
+            mock.requests.map(\.identifier),
+            [2, 3, 4, 5, 6].map { "\(group.id)-\($0)" }
+        )
+
+        localWorkdays = .mondayToSaturday
+        let report = await service.rescheduleRemindersForWorkdayChanges(
+            localWorkdayChanged: true
+        )
+
+        XCTAssertEqual(report.scheduledCount, 1)
+        XCTAssertEqual(
+            mock.requests.map(\.identifier),
+            [2, 3, 4, 5, 6, 7].map { "\(group.id)-\($0)" }
+        )
+        XCTAssertEqual(Set(mock.requests.map(\.identifier)).count, mock.requests.count)
+    }
+
     func testRemoveReminderDeletesModelAndNotifications() async throws {
         let mock = MockNotificationCenter()
         let service = CityReminderService(notificationCenter: mock, modelContainer: container)

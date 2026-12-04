@@ -46,22 +46,47 @@
 "clock.add.failed" = "添加城市失败";
 "clock.delete.failed" = "删除城市失败";
 
-// MARK: - Working Hours
+// MARK: - Contactable Hours
 "clock.working.now" = "可联系";
 "clock.working.none" = "无重叠";
 "clock.working.next" = "%@ 可联系";
+"weekday.mon.short" = "周一";
+"weekday.tue.short" = "周二";
+"weekday.wed.short" = "周三";
+"weekday.thu.short" = "周四";
+"weekday.fri.short" = "周五";
+"weekday.sat.short" = "周六";
+"weekday.sun.short" = "周日";
 
 // MARK: - City Detail
-"detail.contactable.period" = "可联系时段";
+"detail.contactable.period" = "共同可联系时间";
 "detail.contactable.range" = "%@–%@（%@%@）";
-"detail.contactable.none" = "无可联系时段，调整工作时段试试";
-"detail.current.time" = "当前时间";
+"detail.contactable.none" = "暂无可联系时间，试试调整可联系时间";
+"detail.current.time.prefix" = "现在";
 "detail.work.start" = "开始";
 "detail.work.end" = "结束";
-"detail.rules.title" = "工作时段";
-"detail.rules.hint" = "默认 9:00–18:00，可按城市调整。";
-"detail.rules.2" = "可联系时段为双方工作时段的交集。";
+"detail.work.dailyHours" = "每天可联系时间";
+"detail.rules.title" = "可联系时间设置";
+"detail.rules.hint" = "默认周一至周五，9:00–18:00，可调整。";
+"detail.rules.2" = "共同可联系时间为双方可联系时间的交集。";
 "detail.hours" = "小时";
+"detail.localWorkHours.title" = "我的可联系时间";
+"detail.localWorkHours.editHint" = "打开全局可联系时间设置";
+"detail.work.hours.action.edit" = "修改";
+"detail.workdays.title" = "每周可联系日";
+"detail.workdays.summary" = "%@";
+"detail.workdays.preset.monFri" = "周一至周五";
+"detail.workdays.preset.sunThu" = "周日至周四";
+"detail.workdays.preset.monSat" = "周一至周六";
+"detail.workdays.preset.everyDay" = "每天";
+"detail.workdays.custom" = "自定义";
+"detail.workdays.action.edit" = "调整";
+"detail.workdays.action.collapse" = "收起";
+"detail.workdays.expandHint" = "轻点展开可联系日选择。";
+"detail.workdays.collapseHint" = "轻点收起可联系日选择。";
+"detail.workdays.restDay" = "今日休息";
+"detail.workdays.separator" = "、";
+"detail.contactable.restDay" = "今日为休息日。下次可联系时间：%@";
 "city.reminder.title" = "提醒设置";
 "city.reminder.hint" = "点按对应时段，添加或取消提醒。";
 "city.reminder.empty" = "暂无可提醒时段";
@@ -69,9 +94,9 @@
 "city.reminder.cancel" = "取消提醒";
 "city.reminder.remove" = "移除提醒";
 "city.reminder.contactable.body" = "现在是 %@，可以联系了";
-"city.reminder.weekdays.both" = "工作日";
-"city.reminder.weekdays.single" = "%@工作日";
-"city.reminder.weekdays.badge.both" = "工作日";
+"city.reminder.weekdays.both" = "可联系日";
+"city.reminder.weekdays.single" = "%@可联系日";
+"city.reminder.weekdays.badge.both" = "可联系日";
 "city.reminder.everyday" = "每天";
 "city.reminder.weekdays.prompt" = "选择提醒重复方式";
 "city.reminder.added.success" = "提醒添加成功，可在设置-提醒页面查看";
@@ -79,7 +104,7 @@
 "city.reminder.error.authorization" = "未开启通知权限，请在系统设置中开启";
 "city.reminder.error.timezone" = "所选城市时区不可用";
 "city.reminder.error.invalid-time" = "提醒时间需以 30 分钟为单位";
-"city.reminder.outdated" = "以下提醒已超出工作时段";
+"city.reminder.outdated" = "以下提醒已超出可联系时间";
 "city.reminder.remove.outdated" = "移除过期提醒";
 
 // MARK: - City Picker
@@ -107,28 +132,29 @@
 "meeting.participants.subtitle" = "选择需要协调时间的城市";
 "meeting.participants.hint" = "在时钟页添加更多城市，即可一起查找";
 "meeting.local.badge" = "本地";
-"meeting.work.hours" = "工作时段";
+"meeting.work.hours" = "可联系时间";
 "meeting.settings.duration" = "时长";
 "meeting.settings.duration.format" = "%d 分钟";
 "meeting.settings.range" = "日期（本地）";
 "meeting.slots.title" = "推荐时段";
-"meeting.slots.subtitle" = "优先展示全员工作时段，并标注非工作与休息情况";
+"meeting.slots.subtitle" = "优先展示全员可联系时间，并标注不可联系与休息情况";
 "meeting.slots.start.meta" = "%d 个开始时间 · 每段 %d 分钟";
-"meeting.slots.empty" = "所选日期暂无共同时段";
-"meeting.slots.tier.all" = "全员工作";
-"meeting.slots.tier.offwork.one" = "%d 个城市非工作时间";
-"meeting.slots.tier.offwork.many" = "%d 个城市非工作时间";
+"meeting.slots.empty" = "所选日期暂无共同可联系时间";
+"meeting.slots.tier.all" = "全员可联系";
+"meeting.slots.tier.offwork.one" = "%d 个城市不在可联系时间";
+"meeting.slots.tier.offwork.many" = "%d 个城市不在可联系时间";
 "meeting.slots.tier.sleeping.one" = "%d 个城市在休息";
 "meeting.slots.tier.sleeping.many" = "%d 个城市在休息";
 "meeting.date.today" = "今天";
 "meeting.date.tomorrow" = "明天";
+"meeting.workdays.restDayHint" = "部分城市今日为休息日，可联系时间之外的档期仍可手动安排。";
 "meeting.slots.constraints.join" = "、";
-"meeting.state.working" = "工作中";
-"meeting.state.offwork" = "非工作时间";
+"meeting.state.working" = "可联系";
+"meeting.state.offwork" = "不可联系";
 "meeting.state.sleeping" = "休息中";
-"meeting.overlap.subtitle" = "以本地时间为轴，红色为当前时刻，绿色为共同工作时段";
-"meeting.overlap.subtitle.none" = "可在时钟列表的城市详情页调整工作时段";
-"meeting.overlap.all" = "共同工作时段";
+"meeting.overlap.subtitle" = "以本地时间为轴，红色为当前时刻，绿色为共同可联系时间";
+"meeting.overlap.subtitle.none" = "可在时钟列表的城市详情页调整可联系时间";
+"meeting.overlap.all" = "共同可联系时间";
 "meeting.overlap.now" = "当前可联系";
 "meeting.overlap.available" = "有共同时间";
 "meeting.overlap.none" = "暂无共同时间";
@@ -258,15 +284,19 @@
 
 // MARK: - Settings
 "settings.title" = "设置";
+"settings.identity.section" = "我的城市与可联系时间";
 "settings.current.city" = "当前城市";
 "settings.current.city.none" = "未选择";
+"settings.work.hours" = "我的可联系时间";
+"settings.work.hours.row" = "可联系时间";
+"settings.work.hours.hint" = "对所有城市的可联系时间生效 · 修改后自动保存";
 "settings.reminder.subtitle" = "查看、修改、暂停/恢复提醒";
 "settings.24hour" = "24小时制";
 "settings.theme.section" = "主题样式";
 "settings.custom.theme" = "小组件主题";
 "settings.custom.theme.subtitle" = "让小组件换个风格吧";
 "settings.version" = "版本 %@";
-"settings.meeting.recommendation.title" = "共同可联系时段";
+"settings.meeting.recommendation.title" = "共同可联系时间";
 "meeting.recommendation.records" = "日程";
 "reminder.list.title" = "提醒";
 "reminder.list.empty.title" = "暂无提醒";
@@ -302,7 +332,7 @@
 "reminder.status.dueSoon" = "即将提醒";
 "reminder.status.reminded" = "今日已提醒";
 "reminder.status.notToday" = "今日不提醒";
-"reminder.status.weekendSkip" = "周末跳过：%@";
+"reminder.status.restDaySkip" = "休息日跳过：%@";
 "reminder.status.notificationsOff" = "通知已关闭";
 "reminder.status.paused" = "已暂停";
 "reminder.status.paused.detail" = "恢复后继续按原时间提醒";
@@ -462,4 +492,4 @@
 "settings.share.app" = "分享 App";
 "settings.rate.app" = "去 App Store 评分";
 "share.app.subject" = "离线世界时钟";
-"share.app.body" = "跨境沟通、国际出行，时差、可联系时段一目了然；支持小组件，离线也能用。";
+"share.app.body" = "跨境沟通、国际出行，时差、可联系时间一目了然；支持小组件，离线也能用。";

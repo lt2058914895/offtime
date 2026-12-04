@@ -166,7 +166,16 @@ final class AppEnvironment: ObservableObject {
 
         let timezoneId = TimeZone.current.identifier
         let (cityName, cityEn) = CityService.matchCity(for: timezoneId)
-        let city = CityModel(cityName: cityName, cityEn: cityEn, timezoneId: timezoneId, sortIndex: 0)
+        let city = CityModel(
+            cityName: cityName,
+            cityEn: cityEn,
+            timezoneId: timezoneId,
+            sortIndex: 0,
+            workdayMaskRaw: CityService.defaultWorkdays(
+                cityName: cityName,
+                timezoneId: timezoneId
+            ).rawValue
+        )
         context.insert(city)
         try? context.save()
         UserDefaults.standard.set(true, forKey: seededKey)
@@ -253,13 +262,23 @@ final class AppEnvironment: ObservableObject {
             ?? TimeZone.current.identifier
         let currentCityName = UserDefaults.standard.string(forKey: "settings_currentCityName")
         let currentCityEn = UserDefaults.standard.string(forKey: "settings_currentCityEn")
+        let localWorkdayMask = UserDefaults.standard.object(
+            forKey: AppSettings.localWorkdayDefaultsKey
+        ) as? Int
+        let localWorkHours = loadOrMigrateLocalWorkHours(
+            timezoneId: currentCityTimezoneId,
+            cityName: currentCityName
+        )
         settings = AppSettings(
             use24Hour: use24Hour,
             themeMode: themeMode,
             widgetCustomTheme: widgetCustomTheme,
             currentCityTimezoneId: currentCityTimezoneId,
             currentCityName: currentCityName,
-            currentCityEn: currentCityEn
+            currentCityEn: currentCityEn,
+            localWorkStartMinutes: localWorkHours.startMinutes,
+            localWorkEndMinutes: localWorkHours.endMinutes,
+            localWorkdayMask: Workweek(storedRawValue: localWorkdayMask).rawValue
         )
 
         // 首次启动或旧数据缺少英文名时，从内置城市库补全中英文名称
@@ -275,6 +294,7 @@ final class AppEnvironment: ObservableObject {
     }
 
     func updateSettings(_ newSettings: AppSettings) {
+        let localWorkdaysChanged = settings.localWorkdays != newSettings.localWorkdays
         UserDefaults.standard.set(newSettings.use24Hour, forKey: "settings_use24Hour")
         UserDefaults.standard.set(newSettings.themeMode.rawValue, forKey: "settings_themeMode")
         Self.saveAccentColor(newSettings.widgetCustomTheme.accentColor, forKey: "settings_custom_widget_accent")
@@ -295,11 +315,88 @@ final class AppEnvironment: ObservableObject {
         } else {
             UserDefaults.standard.removeObject(forKey: "settings_currentCityEn")
         }
+        UserDefaults.standard.set(
+            newSettings.localWorkdays.rawValue,
+            forKey: AppSettings.localWorkdayDefaultsKey
+        )
+        UserDefaults.standard.set(
+            newSettings.localWorkHours.startMinutes,
+            forKey: AppSettings.localWorkStartDefaultsKey
+        )
+        UserDefaults.standard.set(
+            newSettings.localWorkHours.endMinutes,
+            forKey: AppSettings.localWorkEndDefaultsKey
+        )
         settings = newSettings
         publishWidgetSnapshot()
+        if localWorkdaysChanged {
+            rescheduleRemindersForLocalWorkdayChange()
+        }
     }
 
-    /// 切换当前城市：从城市库选择后更新时区、名称（工作时间由各城市详情页独立维护）
+    /// 2.0 之前本地工作时间按城市保存。首次升级时优先迁移当前城市的工作时间，
+    /// 找不到当前城市则使用城市列表中的第一项，最后回退到默认 09:00–18:00。
+    private func loadOrMigrateLocalWorkHours(
+        timezoneId: String?,
+        cityName: String?
+    ) -> WorkHours {
+        let defaults = UserDefaults.standard
+        if let startMinutes = defaults.object(forKey: AppSettings.localWorkStartDefaultsKey) as? Int,
+           let endMinutes = defaults.object(forKey: AppSettings.localWorkEndDefaultsKey) as? Int {
+            let stored = WorkHours(startMinutes: startMinutes, endMinutes: endMinutes).sanitized()
+            persistLocalWorkHours(stored, to: defaults)
+            return stored
+        }
+
+        guard !defaults.bool(forKey: AppSettings.localWorkHoursMigrationDefaultsKey) else {
+            let stored = AppSettings.storedLocalWorkHours
+            persistLocalWorkHours(stored, to: defaults)
+            return stored
+        }
+
+        let cities = (try? CityService.shared.getAllCities()) ?? []
+        let currentCity = cities.first { city in
+            guard city.timezoneId == timezoneId else { return false }
+            guard let cityName, !cityName.isEmpty else { return true }
+            return city.cityName == cityName
+                || CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
+                    == CityIdentity.key(cityEn: cityName, timezoneId: city.timezoneId)
+        }
+        let sourceCity = currentCity
+            ?? cities.first { $0.timezoneId == timezoneId }
+            ?? cities.first
+        let hours = (sourceCity?.localWorkHours ?? WorkHours(
+            startMinutes: MinuteTime.defaultWorkStartMinutes,
+            endMinutes: MinuteTime.defaultWorkEndMinutes
+        )).sanitized()
+        persistLocalWorkHours(hours, to: defaults)
+        defaults.set(true, forKey: AppSettings.localWorkHoursMigrationDefaultsKey)
+        return hours
+    }
+
+    private func persistLocalWorkHours(_ hours: WorkHours, to defaults: UserDefaults) {
+        let sanitized = hours.sanitized()
+        defaults.set(sanitized.startMinutes, forKey: AppSettings.localWorkStartDefaultsKey)
+        defaults.set(sanitized.endMinutes, forKey: AppSettings.localWorkEndDefaultsKey)
+    }
+
+    private func rescheduleRemindersForLocalWorkdayChange() {
+        guard let modelContainer else { return }
+        Task {
+            let service = CityReminderService(modelContainer: modelContainer)
+            let report = await service.rescheduleRemindersForWorkdayChanges(
+                localWorkdayChanged: true
+            )
+            if report.hasFailures {
+                reminderSyncMessage = String(
+                    format: String(localized: "reminder.sync.failed"),
+                    report.failures.count
+                )
+            }
+        }
+    }
+
+    /// 切换当前城市：从城市库选择后更新时区、名称（我的工作时间全局维护）
     func switchCurrentCity(_ city: CitySuggestion) {
         var newSettings = settings
         newSettings.currentCityTimezoneId = city.timezoneId

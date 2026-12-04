@@ -20,6 +20,8 @@ final class CityModel {
     var workEndMinutes: Int?
     var localWorkStartMinutes: Int?
     var localWorkEndMinutes: Int?
+    /// 目标城市每周工作日。缺失或非法时回退周一至周五。
+    var workdayMaskRaw: Int?
     
     init(
         id: UUID = UUID(),
@@ -35,7 +37,8 @@ final class CityModel {
         workStartMinutes: Int? = nil,
         workEndMinutes: Int? = nil,
         localWorkStartMinutes: Int? = nil,
-        localWorkEndMinutes: Int? = nil
+        localWorkEndMinutes: Int? = nil,
+        workdayMaskRaw: Int? = nil
     ) {
         let targetHours = MinuteTime.sanitizedWorkHours(
             startMinutes: workStartMinutes ?? workStartHour * MinuteTime.minutesPerHour,
@@ -60,6 +63,7 @@ final class CityModel {
         self.workEndMinutes = targetHours.end
         self.localWorkStartMinutes = currentHours.start
         self.localWorkEndMinutes = currentHours.end
+        self.workdayMaskRaw = workdayMaskRaw
     }
 }
 
@@ -86,6 +90,11 @@ extension CityModel {
         ).sanitized()
     }
 
+    /// 目标城市每周工作日。旧数据或非法值回退周一至周五。
+    var workdays: Workweek {
+        Workweek(storedRawValue: workdayMaskRaw)
+    }
+
     func updateWorkHours(_ hours: WorkHours) {
         let sanitized = hours.sanitized()
         workStartMinutes = sanitized.startMinutes
@@ -102,6 +111,10 @@ extension CityModel {
         localWorkEnd = MinuteTime.hour(of: sanitized.endMinutes)
     }
 
+    func updateWorkdays(_ workweek: Workweek) {
+        workdayMaskRaw = workweek.rawValue
+    }
+
     /// 把旧数据中的整点字段补写成分钟字段。返回是否发生了修改。
     @discardableResult
     func migrateLegacyWorkHoursIfNeeded() -> Bool {
@@ -116,6 +129,16 @@ extension CityModel {
 
         updateWorkHours(targetHours)
         updateLocalWorkHours(currentHours)
+        return true
+    }
+
+    /// 旧库没有工作日字段时补写周一至周五，保证升级后默认行为不变。
+    @discardableResult
+    func migrateLegacyWorkdaysIfNeeded() -> Bool {
+        guard !Workweek.isValidStoredRawValue(workdayMaskRaw ?? 0) else {
+            return false
+        }
+        workdayMaskRaw = Workweek.mondayToFriday.rawValue
         return true
     }
 }
@@ -198,7 +221,7 @@ final class MeetingModel {
 
 // MARK: - 城市提醒
 
-/// 提醒在哪些城市的“工作日”触发。这里的工作日固定为周一至周五。
+/// 提醒在哪些城市的工作日触发。具体星期由各城市的工作周配置决定。
 enum CityReminderWeekdayPolicy: String, CaseIterable, Codable, Identifiable {
     case everyDay
     case bothCities
@@ -324,17 +347,66 @@ struct AppSettings: Equatable, Codable {
     var currentCityTimezoneId: String?
     var currentCityName: String?
     var currentCityEn: String?
+    /// 我的每日工作时间（距离当天 00:00 的分钟数），对所有城市比较全局生效。
+    var localWorkStartMinutes: Int
+    var localWorkEndMinutes: Int
+    /// 当前城市全局每周工作日。bit 0 = 周一，bit 6 = 周日。
+    var localWorkdayMask: Int
 }
 
 extension AppSettings {
+    static let localWorkdayDefaultsKey = "settings_localWorkdayMask"
+    static let localWorkStartDefaultsKey = "settings_localWorkStartMinutes"
+    static let localWorkEndDefaultsKey = "settings_localWorkEndMinutes"
+    static let localWorkHoursMigrationDefaultsKey = "settings_localWorkHoursMigrated"
+
     static let defaults = AppSettings(
         use24Hour: Locale.systemUses24Hour,
         themeMode: .system,
         widgetCustomTheme: .default,
         currentCityTimezoneId: TimeZone.current.identifier,
         currentCityName: nil,
-        currentCityEn: nil
+        currentCityEn: nil,
+        localWorkStartMinutes: MinuteTime.defaultWorkStartMinutes,
+        localWorkEndMinutes: MinuteTime.defaultWorkEndMinutes,
+        localWorkdayMask: Workweek.mondayToFriday.rawValue
     )
+
+    var localWorkHours: WorkHours {
+        get {
+            WorkHours(
+                startMinutes: localWorkStartMinutes,
+                endMinutes: localWorkEndMinutes
+            ).sanitized()
+        }
+        set {
+            let sanitized = newValue.sanitized()
+            localWorkStartMinutes = sanitized.startMinutes
+            localWorkEndMinutes = sanitized.endMinutes
+        }
+    }
+
+    var localWorkdays: Workweek {
+        get { Workweek(storedRawValue: localWorkdayMask) }
+        set { localWorkdayMask = newValue.rawValue }
+    }
+
+    static var storedLocalWorkdays: Workweek {
+        let rawValue = UserDefaults.standard.object(forKey: localWorkdayDefaultsKey) as? Int
+        return Workweek(storedRawValue: rawValue)
+    }
+
+    static var storedLocalWorkHours: WorkHours {
+        let defaults = UserDefaults.standard
+        guard let startMinutes = defaults.object(forKey: localWorkStartDefaultsKey) as? Int,
+              let endMinutes = defaults.object(forKey: localWorkEndDefaultsKey) as? Int else {
+            return WorkHours(
+                startMinutes: MinuteTime.defaultWorkStartMinutes,
+                endMinutes: MinuteTime.defaultWorkEndMinutes
+            )
+        }
+        return WorkHours(startMinutes: startMinutes, endMinutes: endMinutes).sanitized()
+    }
 }
 
 enum ThemeMode: Int, Equatable, CaseIterable, Codable, Identifiable {
@@ -366,6 +438,7 @@ enum AppRoute: Hashable {
     case contactPage
     case customTheme
     case reminderSound
+    case localWorkHours
     case cityDetail(UUID)
     case reminderList
 }
@@ -377,6 +450,8 @@ struct CitySuggestion: Equatable, Identifiable, Codable {
     let timezoneId: String
     let country: String
     let continent: String
+    /// 可选目录默认工作日，ISO 编号：1 = 周一，7 = 周日。
+    let workdays: [Int]?
 
     init(
         id: String,
@@ -384,7 +459,8 @@ struct CitySuggestion: Equatable, Identifiable, Codable {
         cityEn: String,
         timezoneId: String,
         country: String,
-        continent: String
+        continent: String,
+        workdays: [Int]? = nil
     ) {
         self.id = id
         self.cityName = cityName
@@ -392,10 +468,11 @@ struct CitySuggestion: Equatable, Identifiable, Codable {
         self.timezoneId = timezoneId
         self.country = country
         self.continent = continent
+        self.workdays = workdays
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, cityName, cityEn, timezoneId, country, continent
+        case id, cityName, cityEn, timezoneId, country, continent, workdays
     }
 
     /// 兼容旧数据：country 是后新增字段，旧数据中缺失时回退为空字符串，
@@ -408,6 +485,7 @@ struct CitySuggestion: Equatable, Identifiable, Codable {
         timezoneId = try container.decode(String.self, forKey: .timezoneId)
         country = try container.decodeIfPresent(String.self, forKey: .country) ?? ""
         continent = try container.decode(String.self, forKey: .continent)
+        workdays = try container.decodeIfPresent([Int].self, forKey: .workdays)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -418,6 +496,7 @@ struct CitySuggestion: Equatable, Identifiable, Codable {
         try container.encode(timezoneId, forKey: .timezoneId)
         try container.encode(country, forKey: .country)
         try container.encode(continent, forKey: .continent)
+        try container.encodeIfPresent(workdays, forKey: .workdays)
     }
 }
 

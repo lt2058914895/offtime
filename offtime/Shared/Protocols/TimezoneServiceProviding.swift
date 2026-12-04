@@ -21,7 +21,9 @@ protocol TimezoneServiceProviding: AnyObject {
         localWorkStartMinutes: Int,
         localWorkEndMinutes: Int,
         targetWorkStartMinutes: Int,
-        targetWorkEndMinutes: Int
+        targetWorkEndMinutes: Int,
+        localWorkdays: Workweek,
+        targetWorkdays: Workweek
     ) -> WorkingHoursOverlap
 }
 

@@ -46,22 +46,47 @@
 "clock.add.failed" = "Failed to add city";
 "clock.delete.failed" = "Failed to delete city";
 
-// MARK: - Working Hours
+// MARK: - Contactable Hours
 "clock.working.now" = "Reachable";
 "clock.working.none" = "No overlap";
 "clock.working.next" = "Reachable at %@";
+"weekday.mon.short" = "Mon";
+"weekday.tue.short" = "Tue";
+"weekday.wed.short" = "Wed";
+"weekday.thu.short" = "Thu";
+"weekday.fri.short" = "Fri";
+"weekday.sat.short" = "Sat";
+"weekday.sun.short" = "Sun";
 
 // MARK: - City Detail
-"detail.contactable.period" = "Contactable Period";
+"detail.contactable.period" = "Shared Contactable Time";
 "detail.contactable.range" = "%@–%@ (%@%@)";
-"detail.contactable.none" = "No contactable hours. Try adjusting work hours.";
-"detail.current.time" = "Current Time";
+"detail.contactable.none" = "No contactable time. Try adjusting your contactable hours.";
+"detail.current.time.prefix" = "Now";
 "detail.work.start" = "Start";
 "detail.work.end" = "End";
-"detail.rules.title" = "Work Hours";
-"detail.rules.hint" = "Defaults to 9:00–18:00 and can be adjusted per city.";
-"detail.rules.2" = "The contactable period is the overlap of both work hours.";
+"detail.work.dailyHours" = "Daily Contactable Hours";
+"detail.rules.title" = "Contactable Hours Settings";
+"detail.rules.hint" = "Defaults to Mon–Fri, 9:00–18:00, and can be adjusted.";
+"detail.rules.2" = "Shared contactable time is the overlap of both cities’ contactable hours.";
 "detail.hours" = "h";
+"detail.localWorkHours.title" = "My Contactable Hours";
+"detail.localWorkHours.editHint" = "Open global contactable hours settings";
+"detail.work.hours.action.edit" = "Edit";
+"detail.workdays.title" = "Weekly Contactable Days";
+"detail.workdays.summary" = "%@";
+"detail.workdays.preset.monFri" = "Mon–Fri";
+"detail.workdays.preset.sunThu" = "Sun–Thu";
+"detail.workdays.preset.monSat" = "Mon–Sat";
+"detail.workdays.preset.everyDay" = "Every day";
+"detail.workdays.custom" = "Custom";
+"detail.workdays.action.edit" = "Edit";
+"detail.workdays.action.collapse" = "Done";
+"detail.workdays.expandHint" = "Expand the contactable day selector.";
+"detail.workdays.collapseHint" = "Collapse the contactable day selector.";
+"detail.workdays.restDay" = "Rest Day";
+"detail.workdays.separator" = ", ";
+"detail.contactable.restDay" = "Today is a rest day. Next reachable time: %@";
 "city.reminder.title" = "Reminder Settings";
 "city.reminder.hint" = "Tap a period to add or remove its reminder.";
 "city.reminder.empty" = "No reminder periods available";
@@ -69,9 +94,9 @@
 "city.reminder.cancel" = "Cancel Reminder";
 "city.reminder.remove" = "Remove reminder";
 "city.reminder.contactable.body" = "It’s %@ — contactable now";
-"city.reminder.weekdays.both" = "Weekdays";
-"city.reminder.weekdays.single" = "%@ weekdays";
-"city.reminder.weekdays.badge.both" = "Weekdays";
+"city.reminder.weekdays.both" = "Contactable Days";
+"city.reminder.weekdays.single" = "%@ contactable days";
+"city.reminder.weekdays.badge.both" = "Contactable Days";
 "city.reminder.everyday" = "Every day";
 "city.reminder.weekdays.prompt" = "Choose how often";
 "city.reminder.added.success" = "Reminder added. See it in Settings > Reminders.";
@@ -79,7 +104,7 @@
 "city.reminder.error.authorization" = "Notifications are disabled. Enable them in Settings.";
 "city.reminder.error.timezone" = "The selected city time zone is unavailable.";
 "city.reminder.error.invalid-time" = "Reminder time must use 30-minute increments.";
-"city.reminder.outdated" = "Reminders outside work hours";
+"city.reminder.outdated" = "Reminders outside contactable hours";
 "city.reminder.remove.outdated" = "Remove outdated reminder";
 
 // MARK: - City Picker
@@ -107,28 +132,29 @@
 "meeting.participants.subtitle" = "Select cities whose schedules you want to coordinate";
 "meeting.participants.hint" = "Add cities in the Clock tab to compare more schedules.";
 "meeting.local.badge" = "Local";
-"meeting.work.hours" = "Working hours";
+"meeting.work.hours" = "Contactable Hours";
 "meeting.settings.duration" = "Duration";
 "meeting.settings.duration.format" = "%d min";
 "meeting.settings.range" = "Date (local time)";
 "meeting.slots.title" = "Recommended Times";
-"meeting.slots.subtitle" = "Prioritizes times when everyone is working and flags off-hours or resting cities";
+"meeting.slots.subtitle" = "Prioritizes times when everyone is contactable and flags unavailable or resting cities";
 "meeting.slots.start.meta" = "%d start times · %d min each";
-"meeting.slots.empty" = "No shared times for this date";
-"meeting.slots.tier.all" = "Everyone working";
-"meeting.slots.tier.offwork.one" = "%d city outside working hours";
-"meeting.slots.tier.offwork.many" = "%d cities outside working hours";
+"meeting.slots.empty" = "No shared contactable time for this date";
+"meeting.slots.tier.all" = "Everyone Contactable";
+"meeting.slots.tier.offwork.one" = "%d city outside contactable hours";
+"meeting.slots.tier.offwork.many" = "%d cities outside contactable hours";
 "meeting.slots.tier.sleeping.one" = "%d city at rest";
 "meeting.slots.tier.sleeping.many" = "%d cities at rest";
 "meeting.date.today" = "Today";
 "meeting.date.tomorrow" = "Tomorrow";
+"meeting.workdays.restDayHint" = "Some cities are on a rest day today. Times outside contactable hours can still be scheduled manually.";
 "meeting.slots.constraints.join" = ", ";
-"meeting.state.working" = "Working";
-"meeting.state.offwork" = "Off hours";
+"meeting.state.working" = "Contactable";
+"meeting.state.offwork" = "Not contactable";
 "meeting.state.sleeping" = "Resting";
-"meeting.overlap.subtitle" = "24-hour timeline in your local time. Red marks now; green marks shared working hours";
-"meeting.overlap.subtitle.none" = "To adjust working hours, open a city's details in the Clock tab.";
-"meeting.overlap.all" = "Shared working hours";
+"meeting.overlap.subtitle" = "24-hour timeline in your local time. Red marks now; green marks shared contactable time";
+"meeting.overlap.subtitle.none" = "To adjust contactable hours, open a city's details in the Clock tab.";
+"meeting.overlap.all" = "Shared contactable time";
 "meeting.overlap.now" = "Available now";
 "meeting.overlap.available" = "Shared time available";
 "meeting.overlap.none" = "No shared time";
@@ -258,15 +284,19 @@
 
 // MARK: - Settings
 "settings.title" = "Settings";
+"settings.identity.section" = "My City & Contactable Hours";
 "settings.current.city" = "Current City";
 "settings.current.city.none" = "Not Selected";
+"settings.work.hours" = "My Contactable Hours";
+"settings.work.hours.row" = "Contactable Hours";
+"settings.work.hours.hint" = "Applies to contactable time across all cities · Changes are saved automatically.";
 "settings.reminder.subtitle" = "View, edit, pause, or resume reminders";
 "settings.24hour" = "24-Hour Format";
 "settings.theme.section" = "Theme Style";
 "settings.custom.theme" = "Widget Theme";
 "settings.custom.theme.subtitle" = "Give your widget a fresh new look";
 "settings.version" = "Version %@";
-"settings.meeting.recommendation.title" = "Shared Contactable Times";
+"settings.meeting.recommendation.title" = "Shared Contactable Time";
 "meeting.recommendation.records" = "Schedules";
 "reminder.list.title" = "Reminders";
 "reminder.list.empty.title" = "No Reminders";
@@ -302,7 +332,7 @@
 "reminder.status.dueSoon" = "Due soon";
 "reminder.status.reminded" = "Reminded today";
 "reminder.status.notToday" = "Not today";
-"reminder.status.weekendSkip" = "Weekend skip: %@";
+"reminder.status.restDaySkip" = "Rest-day skip: %@";
 "reminder.status.notificationsOff" = "Notifications off";
 "reminder.status.paused" = "Paused";
 "reminder.status.paused.detail" = "Resume to keep the original schedule";

@@ -18,19 +18,25 @@ final class CityService {
 
     func configure(modelContainer: ModelContainer) {
         self.modelContainer = modelContainer
-        migrateLegacyWorkHoursIfNeeded()
+        migrateLegacyCityDataIfNeeded()
     }
 
     /// 旧版本只保存整点工作时段。启动时把整点值补写成分钟字段，
     /// 后续所有可联系计算都只读取分钟字段；旧字段仍同步写入以支持版本回退。
-    func migrateLegacyWorkHoursIfNeeded() {
+    /// 同时为没有工作日字段的旧城市补写周一至周五，避免升级后行为突变。
+    func migrateLegacyCityDataIfNeeded() {
         guard let modelContainer else { return }
         let context = modelContainer.mainContext
         guard let cities = try? context.fetch(FetchDescriptor<CityModel>()) else { return }
 
         var didChange = false
-        for city in cities where city.migrateLegacyWorkHoursIfNeeded() {
-            didChange = true
+        for city in cities {
+            if city.migrateLegacyWorkHoursIfNeeded() {
+                didChange = true
+            }
+            if city.migrateLegacyWorkdaysIfNeeded() {
+                didChange = true
+            }
         }
         if didChange {
             try? context.save()
@@ -53,7 +59,14 @@ final class CityService {
     
     // MARK: - City CRUD
     
-    func addCity(cityName: String, cityEn: String, timezoneId: String, country: String = "", context: ModelContext? = nil) throws {
+    func addCity(
+        cityName: String,
+        cityEn: String,
+        timezoneId: String,
+        country: String = "",
+        workdays: Workweek? = nil,
+        context: ModelContext? = nil
+    ) throws {
         let ctx = try resolveContext(context)
 
         // 判重：规范化英文名 + 时区 联合唯一（中文名不参与，避免同名不同城误判）
@@ -67,7 +80,11 @@ final class CityService {
             cityEn: cityEn,
             timezoneId: timezoneId,
             country: country,
-            sortIndex: maxSortIndex + 1
+            sortIndex: maxSortIndex + 1,
+            workdayMaskRaw: (workdays ?? Self.defaultWorkdays(
+                cityEn: cityEn,
+                timezoneId: timezoneId
+            )).rawValue
         )
         ctx.insert(city)
         try ctx.save()
@@ -171,6 +188,24 @@ final class CityService {
         try ctx.save()
         notifyCityStoreDidChange()
     }
+
+    /// 保存目标城市工作周。返回是否发生变化，供调用方决定是否重建提醒。
+    @discardableResult
+    func updateWorkdays(id: UUID, workdays: Workweek, context: ModelContext? = nil) throws -> Bool {
+        let ctx = try resolveContext(context)
+        let idToFind = id
+        var fetch = FetchDescriptor<CityModel>(predicate: #Predicate { $0.id == idToFind })
+        fetch.fetchLimit = 1
+        guard let city = try ctx.fetch(fetch).first else {
+            throw CityError.notFound
+        }
+        let sanitized = Workweek(storedRawValue: workdays.rawValue)
+        guard city.workdays != sanitized else { return false }
+        city.updateWorkdays(sanitized)
+        try ctx.save()
+        notifyCityStoreDidChange()
+        return true
+    }
     
     func hasCity(cityEn: String, timezoneId: String, context: ModelContext? = nil) throws -> Bool {
         let ctx = try resolveContext(context)
@@ -205,6 +240,15 @@ final class CityService {
         return result
     }()
 
+    private static let workdaysByIdentity: [String: Workweek] = {
+        var result: [String: Workweek] = [:]
+        for city in catalog {
+            guard let workdays = city.workdays.flatMap(Workweek.init(isoDays:)) else { continue }
+            result[CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)] = workdays
+        }
+        return result
+    }()
+
     /// 全量城市目录（已做进程级缓存），供城市选择页等需要完整列表的场景复用。
     static func allCities() -> [CitySuggestion]? {
         catalog.isEmpty ? nil : catalog
@@ -233,6 +277,16 @@ final class CityService {
     /// 内置城市目录补全国家码（用于兼容旧数据缺失 country 字段）。
     static func countryCode(cityEn: String, timezoneId: String) -> String {
         countryCodesByIdentity[CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)] ?? ""
+    }
+
+    /// 内置目录中为城市声明的默认工作周；未声明或数据非法时回退周一至周五。
+    static func defaultWorkdays(cityEn: String, timezoneId: String) -> Workweek {
+        workdaysByIdentity[CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)] ?? .default
+    }
+
+    static func defaultWorkdays(cityName: String?, timezoneId: String) -> Workweek {
+        let matched = matchCity(cityName: cityName ?? "", timezoneId: timezoneId)
+        return defaultWorkdays(cityEn: matched.en, timezoneId: timezoneId)
     }
 }
 

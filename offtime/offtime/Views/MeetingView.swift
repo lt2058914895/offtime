@@ -46,7 +46,9 @@ struct MeetingView: View {
         viewModel.loadParticipants(
             localTimezoneId: localTimezoneId,
             localCityName: appEnvironment.settings.currentCityName,
-            localCityEn: appEnvironment.settings.currentCityEn
+            localCityEn: appEnvironment.settings.currentCityEn,
+            localWorkHours: appEnvironment.settings.localWorkHours,
+            localWorkdays: appEnvironment.settings.localWorkdays
         )
         lastSeenCitiesRevision = appEnvironment.citiesRevision
     }
@@ -109,6 +111,12 @@ struct MeetingView: View {
             }
         }
         .onChange(of: appEnvironment.settings.currentCityTimezoneId) { _, _ in
+            loadParticipants()
+        }
+        .onChange(of: appEnvironment.settings.localWorkdayMask) { _, _ in
+            loadParticipants()
+        }
+        .onChange(of: appEnvironment.settings.localWorkHours) { _, _ in
             loadParticipants()
         }
         .onChange(of: notificationNavigation.pendingMeetingID) { _, _ in
@@ -346,6 +354,16 @@ struct MeetingView: View {
                     }
                     .pickerStyle(.segmented)
                     .tint(Color.accentColor)
+                }
+
+                if viewModel.hasRestDayOnMeetingDate {
+                    Label(
+                        String(localized: "meeting.workdays.restDayHint"),
+                        systemImage: "calendar.badge.exclamationmark"
+                    )
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

@@ -37,6 +37,61 @@ enum DateDisplayFormat {
             .trimmingCharacters(in: .whitespaces)
     }
 
+    /// 按当前 App 语言展示紧凑星期，用于工作日摘要和提醒跳过状态。
+    static func localizedWeekday(
+        _ date: Date,
+        timezone: TimeZone,
+        locale: Locale = .current
+    ) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timezone
+        formatter.dateFormat = "EEE"
+        return formatter.string(from: date)
+    }
+
+    /// “下一个可联系时间”共享格式：今天只显示时间，未来日期显示真实星期/日期。
+    static func relativeDateTime(
+        _ date: Date,
+        relativeTo referenceDate: Date,
+        timezone: TimeZone,
+        use24Hour: Bool? = nil,
+        locale: Locale = .current
+    ) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        calendar.timeZone = timezone
+
+        let referenceDay = calendar.startOfDay(for: referenceDate)
+        let targetDay = calendar.startOfDay(for: date)
+        let dayDifference = calendar.dateComponents([.day], from: referenceDay, to: targetDay).day ?? 0
+
+        let timeFormatter = DateFormatter()
+        timeFormatter.locale = locale
+        timeFormatter.timeZone = timezone
+        if let use24Hour {
+            timeFormatter.dateFormat = use24Hour ? "HH:mm" : "h:mm a"
+        } else {
+            timeFormatter.dateFormat = DateFormatter.dateFormat(
+                fromTemplate: "jmm",
+                options: 0,
+                locale: locale
+            ) ?? "HH:mm"
+        }
+        let timeText = timeFormatter.string(from: date)
+
+        if dayDifference == 0 {
+            return timeText
+        }
+
+        let weekdayText = localizedWeekday(date, timezone: timezone, locale: locale)
+        if abs(dayDifference) <= 6 {
+            return "\(weekdayText) \(timeText)"
+        }
+        return "\(self.date(date, timezone: timezone)) \(weekdayText) \(timeText)"
+    }
+
     /// 会议时间范围。日期始终使用开始日，结束时间跨天时增加相对日标记。
     static func timeRange(
         start: Date,

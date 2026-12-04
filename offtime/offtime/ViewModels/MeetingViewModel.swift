@@ -65,6 +65,25 @@ final class MeetingViewModel: ObservableObject {
         return (0..<14).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
     }
 
+    /// 会议日期内是否有已选城市处于每周休息日。
+    var hasRestDayOnMeetingDate: Bool {
+        guard let localTimezone = TimeZone(identifier: localTimezoneId) else { return false }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = localTimezone
+        guard let midday = calendar.date(
+            bySettingHour: 12,
+            minute: 0,
+            second: 0,
+            of: meetingDate
+        ) else {
+            return false
+        }
+        return selectedParticipants.contains { participant in
+            guard let timezone = TimeZone(identifier: participant.timezoneId) else { return false }
+            return participant.workdays.isRestDay(date: midday, timeZone: timezone)
+        }
+    }
+
     /// 会议日期内全员重叠的最长分钟数（不足会议时长时用于提示）
     var maxOverlapMinutes: Int {
         MeetingPlannerService.maxOverlapMinutes(
@@ -115,7 +134,9 @@ final class MeetingViewModel: ObservableObject {
     func loadParticipants(
         localTimezoneId: String,
         localCityName: String?,
-        localCityEn: String?
+        localCityEn: String?,
+        localWorkHours: WorkHours = AppSettings.storedLocalWorkHours,
+        localWorkdays: Workweek = .default
     ) {
         self.localTimezoneId = localTimezoneId
         normalizeMeetingDateIfNeeded()
@@ -133,8 +154,9 @@ final class MeetingViewModel: ObservableObject {
                 cityName: localName,
                 cityEn: localEn,
                 timezoneId: localTimezoneId,
-                workStartMinutes: TimezoneService.workStartMinutes,
-                workEndMinutes: TimezoneService.workEndMinutes,
+                workStartMinutes: localWorkHours.startMinutes,
+                workEndMinutes: localWorkHours.endMinutes,
+                workdays: localWorkdays,
                 isLocal: true
             )
         ]
@@ -154,6 +176,7 @@ final class MeetingViewModel: ObservableObject {
                         timezoneId: city.timezoneId,
                         workStartMinutes: workHours.startMinutes,
                         workEndMinutes: workHours.endMinutes,
+                        workdays: city.workdays,
                         isLocal: false
                     )
                 )

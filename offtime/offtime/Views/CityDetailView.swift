@@ -57,6 +57,7 @@ struct CityDetailView: View {
     @State private var processingReminderSlots: Set<Int> = []
     @State private var pendingReminder: PendingReminder?
     @State private var reminderToastMessage: String?
+    @State private var isTargetWorkweekExpanded = false
 
     init(city: CityModel) {
         _viewModel = StateObject(wrappedValue: CityDetailViewModel(city: city))
@@ -91,6 +92,7 @@ struct CityDetailView: View {
             viewModel.localTimezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
             viewModel.localCityNameOverride = appEnvironment.settings.currentCityName
             viewModel.localCityEnOverride = appEnvironment.settings.currentCityEn
+            applyLocalWorkSettings()
             Task {
                 await viewModel.loadReminders()
             }
@@ -99,12 +101,30 @@ struct CityDetailView: View {
             viewModel.localTimezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
             viewModel.localCityNameOverride = appEnvironment.settings.currentCityName
             viewModel.localCityEnOverride = appEnvironment.settings.currentCityEn
+            applyLocalWorkSettings()
+        }
+        .onChange(of: appEnvironment.settings.localWorkdayMask) { _, _ in
+            applyLocalWorkSettings()
+        }
+        .onChange(of: appEnvironment.settings.localWorkHours) { _, _ in
+            applyLocalWorkSettings()
         }
         .onReceive(appEnvironment.$currentDate) { newValue in
             viewModel.currentDate = newValue
         }
         .onDisappear {
-            viewModel.saveWorkHours()
+            let targetWorkdaysChanged = viewModel.saveWorkHours()
+            if targetWorkdaysChanged {
+                Task {
+                    let report = await viewModel.rescheduleRemindersAfterTargetWorkdayChange()
+                    if report.hasFailures {
+                        appEnvironment.reminderSyncMessage = String(
+                            format: String(localized: "reminder.sync.failed"),
+                            report.failures.count
+                        )
+                    }
+                }
+            }
             appEnvironment.citiesRevision += 1
         }
         .confirmationDialog(
@@ -144,7 +164,14 @@ struct CityDetailView: View {
         .toast(message: $reminderToastMessage)
     }
 
-    // MARK: - Work Hours（本地 + 目标城市合并卡片）
+    private func applyLocalWorkSettings() {
+        viewModel.updateLocalSchedule(
+            hours: appEnvironment.settings.localWorkHours,
+            workdays: appEnvironment.settings.localWorkdays
+        )
+    }
+
+    // MARK: - Contactable Hours Settings（本地 + 目标城市合并卡片）
 
     private var workHoursCard: some View {
         detailCard {
@@ -153,30 +180,10 @@ struct CityDetailView: View {
                     title: "detail.rules.title",
                     subtitle: "detail.rules.hint"
                 )
+
                 dashedDivider()
 
                 cityWorkHoursSection(
-                    cityName: viewModel.localCityName,
-                    cityEn: viewModel.localCityEn,
-                    dstStatus: viewModel.localDSTStatus,
-                    countryCode: viewModel.localCountryCode,
-                    timezoneId: viewModel.localTimezoneId,
-                    timeDifference: "0h",
-                    timeDifferenceColor: .secondary,
-                    timeText: viewModel.localTime,
-                    crossDay: nil,
-                    hourlyHighlight: viewModel.localHalfHourlyWorking,
-                    highlightColor: .accentColor,
-                    cityIcon: "location.fill",
-                    nowHour: viewModel.localNowHour,
-                    workStartMinutes: $viewModel.localWorkStartMinutes,
-                    workEndMinutes: $viewModel.localWorkEndMinutes,
-                    showLocalBadge: true
-                )
-
-                cityWorkHoursSection(
-                    cityName: viewModel.city.cityName,
-                    cityEn: viewModel.city.cityEn,
                     dstStatus: viewModel.targetDSTStatus,
                     countryCode: viewModel.targetCountryCode,
                     timezoneId: viewModel.city.timezoneId,
@@ -186,14 +193,94 @@ struct CityDetailView: View {
                     crossDay: viewModel.targetCrossDay,
                     hourlyHighlight: viewModel.targetHalfHourlyWorking,
                     highlightColor: .blue,
-                    cityIcon: "building.2",
                     nowHour: viewModel.targetNowHour,
                     workStartMinutes: $viewModel.targetWorkStartMinutes,
-                    workEndMinutes: $viewModel.targetWorkEndMinutes
+                    workEndMinutes: $viewModel.targetWorkEndMinutes,
+                    workdays: $viewModel.targetWorkdays,
+                    isRestDay: viewModel.isTargetRestDay,
+                    isWorkweekExpanded: isTargetWorkweekExpanded,
+                    onToggleWorkdays: toggleTargetWorkweekEditor
                 )
-                .padding(.top, 16)
+
+                dashedDivider()
+
+                localWorkHoursSummaryRow
             }
         }
+    }
+
+    private var localWorkHoursSummaryRow: some View {
+        NavigationLink {
+            LocalWorkHoursSettingsView()
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                localWorkHoursSingleLineLayout
+                localWorkHoursTwoLineLayout
+            }
+            .padding(.vertical, 4)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(String(localized: "detail.localWorkHours.editHint"))
+    }
+
+    private var localWorkHoursSingleLineLayout: some View {
+        HStack(spacing: 4) {
+            Text(String(localized: "detail.localWorkHours.title"))
+                .font(.body)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+
+            Spacer(minLength: 8)
+
+            Text(localWorkHoursSummary)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+
+            localWorkHoursChevron
+        }
+    }
+
+    private var localWorkHoursTwoLineLayout: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(String(localized: "detail.localWorkHours.title"))
+                    .font(.body)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+
+            }
+
+            HStack(spacing: 4) {
+                Text(localWorkHoursSummary)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+
+                localWorkHoursChevron
+            }
+        }
+    }
+
+    private var localWorkHoursChevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption2.weight(.bold))
+            .foregroundColor(.secondary)
+            .fixedSize()
+    }
+
+    private var localWorkHoursSummary: String {
+        let settings = appEnvironment.settings
+        return "\(settings.localWorkdays.summary) \(MinuteTime.text(settings.localWorkStartMinutes))–\(MinuteTime.text(settings.localWorkEndMinutes))"
     }
 
     private var timeDifferenceColor: Color {
@@ -203,8 +290,6 @@ struct CityDetailView: View {
     }
 
     private func cityWorkHoursSection(
-        cityName: String,
-        cityEn: String,
         dstStatus: String?,
         countryCode: String,
         timezoneId: String,
@@ -214,64 +299,117 @@ struct CityDetailView: View {
         crossDay: String?,
         hourlyHighlight: [Bool],
         highlightColor: Color,
-        cityIcon: String,
         nowHour: Double?,
         workStartMinutes: Binding<Int>,
         workEndMinutes: Binding<Int>,
-        showLocalBadge: Bool = false
+        workdays: Binding<Workweek>,
+        isRestDay: Bool,
+        isWorkweekExpanded: Bool,
+        onToggleWorkdays: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 4) {
-                        moduleIcon(cityIcon, size: 22)
-                        Text(CityDisplay.primaryName(cityName: cityName, cityEn: cityEn))
-                            .font(.body)
-                            .fontWeight(.semibold)
-                        if let secondary = CityDisplay.secondaryName(cityName: cityName, cityEn: cityEn) {
-                        Text(secondary)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        }
-                        if showLocalBadge {
-                            Text(String(localized: "meeting.local.badge"))
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1)
-                                .background(Color.accentColor.opacity(0.15))
-                                .cornerRadius(4)
-                        }
-                        dstBadge(dstStatus)
+            HStack(alignment: .center, spacing: 12) {
+                cityMetaRow(
+                    countryCode: countryCode,
+                    timezoneId: timezoneId,
+                    timeDifference: timeDifference,
+                    timeDifferenceColor: timeDifferenceColor,
+                    dstStatus: dstStatus
+                )
+                Spacer(minLength: 0)
+                HStack(alignment: .center, spacing: 4) {
+                    if let crossDay {
+                        CrossDayBadge(label: crossDay)
                     }
-                    cityMetaRow(
-                        countryCode: countryCode,
-                        timezoneId: timezoneId,
-                        timeDifference: timeDifference,
-                        timeDifferenceColor: timeDifferenceColor
-                    )
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 0) {
-                    HStack(alignment: .center, spacing: 4) {
-                        if let crossDay {
-                            CrossDayBadge(label: crossDay)
-                        }
-                        Text(timeText)
-                            .font(.body)
-                            .fontWeight(.semibold)
-                            .monospacedDigit()
-                    }
-                    Text(String(localized: "detail.current.time"))
-                        .font(.caption2.weight(.medium))
+                    Text(String(localized: "detail.current.time.prefix"))
+                        .font(.subheadline)
                         .foregroundColor(.secondary)
+                    Text(timeText)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.primary)
                 }
+                .monospacedDigit()
+                .lineLimit(1)
             }
             TimelineBar(
                 hourlyHighlight: hourlyHighlight,
                 highlightColor: highlightColor,
                 nowHour: nowHour
             )
-            workHoursSteppers(start: workStartMinutes, end: workEndMinutes)
+            workweekRow(
+                workdays: workdays.wrappedValue,
+                isRestDay: isRestDay,
+                isExpanded: isWorkweekExpanded,
+                onToggle: onToggleWorkdays
+            )
+            if isWorkweekExpanded {
+                WorkweekInlineEditor(workweek: workdays)
+                .padding(.top, 2)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            WorkHoursInlineEditor(
+                startMinutes: workStartMinutes,
+                endMinutes: workEndMinutes
+            )
+        }
+    }
+
+    private func workweekRow(
+        workdays: Workweek,
+        isRestDay: Bool,
+        isExpanded: Bool,
+        onToggle: @escaping () -> Void
+    ) -> some View {
+        Button(action: onToggle) {
+            VStack(alignment: .trailing, spacing: 3) {
+                HStack(alignment: .center, spacing: 6) {
+                    Text(String(localized: "detail.workdays.title"))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    if isRestDay {
+                        Text(String(localized: "detail.workdays.restDay"))
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .foregroundColor(.orange)
+                            .background(Color.orange.opacity(0.14))
+                            .clipShape(Capsule())
+                    }
+                    Spacer(minLength: 12)
+                    HStack(spacing: 4) {
+                        Text(String(localized: isExpanded
+                            ? "detail.workdays.action.collapse"
+                            : "detail.workdays.action.edit"))
+                            .font(.caption.weight(.semibold))
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .foregroundColor(Color.accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color(.tertiarySystemFill))
+                    .clipShape(Capsule())
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+
+                Text(workdays.summary)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.primary)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(String(localized: isExpanded
+            ? "detail.workdays.collapseHint"
+            : "detail.workdays.expandHint"))
+    }
+
+    private func toggleTargetWorkweekEditor() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isTargetWorkweekExpanded.toggle()
         }
     }
 
@@ -455,15 +593,6 @@ struct CityDetailView: View {
         }
     }
 
-    private func moduleIcon(_ name: String, size: CGFloat) -> some View {
-        Image(systemName: name)
-            .font(.system(size: size * 0.48, weight: .semibold))
-            .foregroundColor(.secondary)
-            .frame(width: size, height: size)
-            .background(Color(.tertiarySystemFill))
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.28))
-    }
-
     private func dashedDivider() -> some View {
         GeometryReader { proxy in
             Path { path in
@@ -483,34 +612,37 @@ struct CityDetailView: View {
         countryCode: String,
         timezoneId: String,
         timeDifference: String,
-        timeDifferenceColor: Color
+        timeDifferenceColor: Color,
+        dstStatus: String?
     ) -> some View {
         HStack(spacing: 6) {
             if !countryCode.isEmpty {
                 Text(flagEmoji(for: countryCode))
                     .font(.system(size: 13))
                 Text(appCountryName(for: countryCode))
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundColor(.secondary)
             }
             Text("·")
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .font(.caption2)
+                .foregroundColor(Color(.tertiaryLabel))
             Text(utcText(for: timezoneId))
-                .font(.caption2.weight(.medium))
+                .font(.caption2)
                 .foregroundColor(.secondary)
                 .monospacedDigit()
             Text("·")
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .font(.caption2)
+                .foregroundColor(Color(.tertiaryLabel))
             Text(String(localized: "clock.time.difference"))
-                .font(.caption2.weight(.medium))
+                .font(.caption2)
                 .foregroundColor(.secondary)
             Text(timeDifference)
-                .font(.footnote.weight(.bold))
+                .font(.caption.weight(.semibold))
                 .foregroundColor(timeDifferenceColor)
                 .monospacedDigit()
+            dstBadge(dstStatus)
         }
+        .lineLimit(1)
     }
 
     /// 夏令时胶囊标签
@@ -524,71 +656,6 @@ struct CityDetailView: View {
                 .background(Color.blue.opacity(0.15))
                 .foregroundColor(.blue)
                 .cornerRadius(3)
-        }
-    }
-
-    private func workHoursSteppers(start: Binding<Int>, end: Binding<Int>) -> some View {
-        let validatedStart = Binding<Int>(
-            get: { start.wrappedValue },
-            set: { newValue in
-                start.wrappedValue = newValue
-                if end.wrappedValue <= newValue {
-                    end.wrappedValue = min(
-                        MinuteTime.minutesPerDay,
-                        newValue + MinuteTime.stepMinutes
-                    )
-                }
-            }
-        )
-        let validatedEnd = Binding<Int>(
-            get: { end.wrappedValue },
-            set: { newValue in
-                if newValue <= start.wrappedValue {
-                    end.wrappedValue = min(
-                        MinuteTime.minutesPerDay,
-                        start.wrappedValue + MinuteTime.stepMinutes
-                    )
-                } else {
-                    end.wrappedValue = newValue
-                }
-            }
-        )
-
-        return HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "detail.work.start"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Stepper(
-                    value: validatedStart,
-                    in: 0...(MinuteTime.minutesPerDay - MinuteTime.stepMinutes),
-                    step: MinuteTime.stepMinutes
-                ) {
-                    Text(MinuteTime.text(validatedStart.wrappedValue))
-                        .font(.title3)
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
-                }
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(String(localized: "detail.work.end"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Stepper(
-                    value: validatedEnd,
-                    in: MinuteTime.stepMinutes...MinuteTime.minutesPerDay,
-                    step: MinuteTime.stepMinutes
-                ) {
-                    Text(MinuteTime.text(validatedEnd.wrappedValue))
-                        .font(.title3)
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
-                }
-                .fixedSize(horizontal: true, vertical: false)
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
