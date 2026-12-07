@@ -1,48 +1,5 @@
 import SwiftUI
 
-// MARK: - TimelineBar（详情页 48 个半小时色条）
-
-struct TimelineBar: View {
-    let hourlyHighlight: [Bool]
-    let highlightColor: Color
-    let nowHour: Double?
-
-    var body: some View {
-        VStack(spacing: 3) {
-            Canvas { context, size in
-                let segmentCount = max(hourlyHighlight.count, 1)
-                let segW = size.width / CGFloat(segmentCount)
-                let h = size.height
-                for segment in 0..<segmentCount {
-                    let x = CGFloat(segment) * segW
-                    let rect = CGRect(x: x, y: 0, width: max(segW - 1, 1), height: h)
-                    let color: Color = hourlyHighlight[segment] ? highlightColor : Color(.systemGray5)
-                    context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color))
-                }
-                if let now = nowHour {
-                    let nowX = CGFloat(now) / 24 * size.width
-                    let marker = CGRect(x: nowX - 1, y: -2, width: 2, height: h + 4)
-                    context.fill(Path(roundedRect: marker, cornerRadius: 1), with: .color(.red))
-                }
-            }
-            .frame(height: 14)
-
-            HStack {
-                Text("0").font(.system(size: 9))
-                Spacer()
-                Text("6").font(.system(size: 9))
-                Spacer()
-                Text("12").font(.system(size: 9))
-                Spacer()
-                Text("18").font(.system(size: 9))
-                Spacer()
-                Text("24").font(.system(size: 9))
-            }
-            .foregroundColor(.secondary)
-        }
-    }
-}
-
 // MARK: - CityDetailView
 
 private struct PendingReminder {
@@ -191,7 +148,7 @@ struct CityDetailView: View {
     private var workHoursCard: some View {
         detailCard {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(String(
                         format: String(localized: "detail.rules.title"),
                         targetCityDisplayName
@@ -200,25 +157,12 @@ struct CityDetailView: View {
                     .foregroundColor(.primary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                    Text(String(localized: "detail.rules.hint"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    targetCityMetaHeader
                 }
 
                 dashedDivider()
 
                 cityWorkHoursSection(
-                    dstStatus: viewModel.targetDSTStatus,
-                    countryCode: viewModel.targetCountryCode,
-                    timezoneId: viewModel.city.timezoneId,
-                    timeDifference: viewModel.timeDifference,
-                    timeDifferenceColor: timeDifferenceColor,
-                    timeText: viewModel.cityTime,
-                    crossDay: viewModel.targetCrossDay,
-                    hourlyHighlight: viewModel.targetHalfHourlyWorking,
-                    highlightColor: viewModel.isTargetRestDay ? restDayTimelineHighlight : .blue,
-                    nowHour: viewModel.targetNowHour,
                     workStartMinutes: $viewModel.targetWorkStartMinutes,
                     workEndMinutes: $viewModel.targetWorkEndMinutes,
                     workdays: $viewModel.targetWorkdays,
@@ -329,21 +273,24 @@ struct CityDetailView: View {
         Color.orange.opacity(0.14)
     }
 
-    private var restDayTimelineHighlight: Color {
-        Color.blue.opacity(0.3)
+    private var targetCityMetaHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            cityMetaRow(
+                countryCode: viewModel.targetCountryCode,
+                timeDifference: viewModel.timeDifference,
+                timeDifferenceColor: timeDifferenceColor,
+                dstStatus: viewModel.targetDSTStatus
+            )
+
+            Spacer(minLength: 12)
+            currentTimeMeta(
+                crossDay: viewModel.targetCrossDay,
+                timeText: viewModel.cityTime
+            )
+        }
     }
 
     private func cityWorkHoursSection(
-        dstStatus: String?,
-        countryCode: String,
-        timezoneId: String,
-        timeDifference: String,
-        timeDifferenceColor: Color,
-        timeText: String,
-        crossDay: String?,
-        hourlyHighlight: [Bool],
-        highlightColor: Color,
-        nowHour: Double?,
         workStartMinutes: Binding<Int>,
         workEndMinutes: Binding<Int>,
         workdays: Binding<Workweek>,
@@ -352,34 +299,6 @@ struct CityDetailView: View {
         onToggleWorkdays: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                cityMetaRow(
-                    countryCode: countryCode,
-                    timezoneId: timezoneId,
-                    timeDifference: timeDifference,
-                    timeDifferenceColor: timeDifferenceColor,
-                    dstStatus: dstStatus
-                )
-                Spacer(minLength: 0)
-                HStack(alignment: .center, spacing: 4) {
-                    if let crossDay {
-                        CrossDayBadge(label: crossDay)
-                    }
-                    Text(String(localized: "detail.current.time.prefix"))
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    Text(timeText)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.primary)
-                }
-                .monospacedDigit()
-                .lineLimit(1)
-            }
-            TimelineBar(
-                hourlyHighlight: hourlyHighlight,
-                highlightColor: highlightColor,
-                nowHour: nowHour
-            )
             workweekRow(
                 workdays: workdays.wrappedValue,
                 isRestDay: isRestDay,
@@ -880,32 +799,48 @@ struct CityDetailView: View {
         .frame(height: 1)
     }
 
-    /// 城市元信息行：国旗 国家名 · UTC · 时差（与时钟列表卡片一致）
+    /// 城市元信息行：国旗、国家名、时差与夏令时状态。
     private func cityMetaRow(
         countryCode: String,
-        timezoneId: String,
         timeDifference: String,
         timeDifferenceColor: Color,
         dstStatus: String?
     ) -> some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .center, spacing: 6) {
+            cityIdentityMeta(countryCode: countryCode)
+            Text("·")
+                .font(.caption2)
+                .foregroundColor(Color(.tertiaryLabel))
+                .fixedSize()
+            cityTimeDifferenceMeta(
+                timeDifference: timeDifference,
+                timeDifferenceColor: timeDifferenceColor,
+                dstStatus: dstStatus
+            )
+        }
+    }
+
+    private func cityIdentityMeta(countryCode: String) -> some View {
+        HStack(alignment: .center, spacing: 6) {
             if !countryCode.isEmpty {
                 Text(flagEmoji(for: countryCode))
                     .font(.system(size: 13))
+                    .fixedSize()
                 Text(appCountryName(for: countryCode))
                     .font(.caption2)
                     .foregroundColor(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text("·")
-                .font(.caption2)
-                .foregroundColor(Color(.tertiaryLabel))
-            Text(utcText(for: timezoneId))
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .monospacedDigit()
-            Text("·")
-                .font(.caption2)
-                .foregroundColor(Color(.tertiaryLabel))
+        }
+    }
+
+    private func cityTimeDifferenceMeta(
+        timeDifference: String,
+        timeDifferenceColor: Color,
+        dstStatus: String?
+    ) -> some View {
+        HStack(alignment: .center, spacing: 6) {
             Text(String(localized: "clock.time.difference"))
                 .font(.caption2)
                 .foregroundColor(.secondary)
@@ -915,7 +850,23 @@ struct CityDetailView: View {
                 .monospacedDigit()
             dstBadge(dstStatus)
         }
-        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func currentTimeMeta(crossDay: String?, timeText: String) -> some View {
+        HStack(alignment: .center, spacing: 4) {
+            if let crossDay {
+                CrossDayBadge(label: crossDay)
+            }
+            Text(String(localized: "detail.current.time.prefix"))
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            Text(timeText)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.primary)
+        }
+        .monospacedDigit()
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     /// 夏令时胶囊标签
@@ -1115,16 +1066,4 @@ private func appCountryName(for countryCode: String) -> String {
     default: locale = Locale(identifier: "zh_CN")
     }
     return locale.localizedString(forRegionCode: countryCode) ?? ""
-}
-
-/// 时区 ID → UTC 偏移文案，如 UTC+8
-private func utcText(for timezoneId: String) -> String {
-    guard let timeZone = TimeZone(identifier: timezoneId) else { return "" }
-    let seconds = timeZone.secondsFromGMT()
-    let hours = seconds / 3600
-    let minutes = abs(seconds % 3600) / 60
-    if minutes == 0 {
-        return String(format: "UTC%+d", hours)
-    }
-    return String(format: "UTC%+d:%02d", hours, minutes)
 }

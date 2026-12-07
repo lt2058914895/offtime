@@ -452,17 +452,17 @@ final class CityReminderService {
         return models.map { $0.toGroup() }
     }
 
-    func removeReminder(id: String) async throws {
+    func removeReminder(id: String) async {
         let existing = reminderModel(withID: id)
         if let existing {
-            try deleteModels(withIDs: [existing.id])
+            deleteModels(withIDs: [existing.id])
         }
         await cancelScheduledNotifications(for: id)
         NotificationCenter.default.post(name: .reminderStoreDidChange, object: nil)
     }
 
-    func deleteReminders(cityID: UUID) async {
-        await deleteReminders(cityIDs: [cityID])
+    func deleteReminders(cityID: UUID) async throws {
+        try await deleteReminders(cityIDs: [cityID])
     }
 
     /// 批量删除多个城市的提醒，统一保存并只发一次变更通知。

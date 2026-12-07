@@ -84,7 +84,6 @@
 "detail.work.end" = "End";
 "detail.work.dailyHours" = "Daily Contactable Hours";
 "detail.rules.title" = "Their Contactable Hours (%@)";
-"detail.rules.hint" = "Defaults to every day, 8:00–22:00, and can be adjusted.";
 "detail.hours" = "h";
 "detail.localWorkHours.title" = "My Contactable Hours (%@)";
 "detail.localWorkHours.editHint" = "Open my contactable hours settings";

@@ -113,53 +113,12 @@ final class CityDetailViewModel: ObservableObject {
         timezoneService.getTimeDifferenceBetween(sourceTimezoneId: localTimezoneId, targetTimezoneId: city.timezoneId, date: currentDate).crossDay
     }
 
-    var isLocalCityDaytime: Bool {
-        timezoneService.isDaytime(timezoneId: localTimezoneId, date: currentDate)
-    }
-
-    var isTargetCityDaytime: Bool {
-        timezoneService.isDaytime(timezoneId: city.timezoneId, date: currentDate)
-    }
-
-    // MARK: - Timeline Data
-
-    /// 本地当前时刻在 24 小时轴上的位置（含分钟小数）
-    var localNowHour: Double {
-        var cal = Calendar.current
-        cal.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
-        let h = cal.component(.hour, from: currentDate)
-        let m = cal.component(.minute, from: currentDate)
-        return Double(h) + Double(m) / 60.0
-    }
-
-    /// 目标城市当前时刻在其自身 24 小时轴上的位置（含分钟小数）
-    var targetNowHour: Double {
-        guard let tz = TimeZone(identifier: city.timezoneId) else { return localNowHour }
-        var cal = Calendar.current
-        cal.timeZone = tz
-        let h = cal.component(.hour, from: currentDate)
-        let m = cal.component(.minute, from: currentDate)
-        return Double(h) + Double(m) / 60.0
-    }
-
     private var localWorkHours: WorkHours {
         WorkHours(startMinutes: localWorkStartMinutes, endMinutes: localWorkEndMinutes).sanitized()
     }
 
     private var targetWorkHours: WorkHours {
         WorkHours(startMinutes: targetWorkStartMinutes, endMinutes: targetWorkEndMinutes).sanitized()
-    }
-
-    /// 目标城市工作时段（48 个半小时槽，以目标城市自身 24 小时为轴）
-    var targetHalfHourlyWorking: [Bool] {
-        (0..<MinuteTime.slotCount).map {
-            targetWorkHours.contains($0 * MinuteTime.stepMinutes)
-        }
-    }
-
-    /// 兼容旧界面：任一半小时槽为工作时间即视为该小时工作。
-    var targetHourlyWorking: [Bool] {
-        (0..<24).map { targetHalfHourlyWorking[$0 * 2] || targetHalfHourlyWorking[$0 * 2 + 1] }
     }
 
     /// 可联系重叠时段（以本地 24 小时为轴，双方均在各自工作时段内）
@@ -768,11 +727,6 @@ final class CityDetailViewModel: ObservableObject {
     var targetCountryCode: String {
         if !city.country.isEmpty { return city.country }
         return CityService.countryCode(cityEn: city.cityEn, timezoneId: city.timezoneId)
-    }
-
-    /// 当前城市夏令时/冬令时状态
-    var localDSTStatus: String? {
-        timezoneService.getDSTStatus(timezoneId: localTimezoneId, date: currentDate)
     }
 
     /// 目标城市夏令时/冬令时状态

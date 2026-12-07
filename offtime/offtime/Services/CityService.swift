@@ -125,7 +125,11 @@ final class CityService {
         if let modelContainer {
             Task {
                 let reminderService = CityReminderService(modelContainer: modelContainer)
-                await reminderService.deleteReminders(cityID: id)
+                do {
+                    try await reminderService.deleteReminders(cityID: id)
+                } catch {
+                    // 城市已删除；残留提醒会在下次启动同步时按孤立数据处理。
+                }
             }
         }
     }
@@ -150,7 +154,11 @@ final class CityService {
         if let modelContainer {
             Task {
                 let reminderService = CityReminderService(modelContainer: modelContainer)
-                await reminderService.deleteReminders(cityIDs: ids)
+                do {
+                    try await reminderService.deleteReminders(cityIDs: ids)
+                } catch {
+                    // 城市已删除；残留提醒会在下次启动同步时按孤立数据处理。
+                }
             }
         }
     }

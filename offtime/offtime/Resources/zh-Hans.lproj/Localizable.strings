@@ -84,7 +84,6 @@
 "detail.work.end" = "结束";
 "detail.work.dailyHours" = "每天可联系时间";
 "detail.rules.title" = "对方的可联系时间（%@）";
-"detail.rules.hint" = "默认每天，8:00–22:00，可调整。";
 "detail.hours" = "小时";
 "detail.localWorkHours.title" = "我的可联系时间（%@）";
 "detail.localWorkHours.editHint" = "打开我的可联系时间设置";

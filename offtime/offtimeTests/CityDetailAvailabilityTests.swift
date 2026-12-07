@@ -202,40 +202,6 @@ final class CityDetailAvailabilityTests: XCTestCase {
         XCTAssertFalse(viewModel.isReminderCreationUnavailable)
     }
 
-    func testTargetTimelineKeepsWorkShapeOnRestDay() throws {
-        let saturday = try makeDate(
-            timezoneId: "Asia/Shanghai",
-            year: 2026,
-            month: 8,
-            day: 22,
-            hour: 10
-        )
-        let monday = try makeDate(
-            timezoneId: "Asia/Shanghai",
-            year: 2026,
-            month: 8,
-            day: 24,
-            hour: 10
-        )
-        let city = CityModel(
-            cityName: "北京",
-            cityEn: "Beijing",
-            timezoneId: "Asia/Shanghai",
-            workdayMaskRaw: Workweek.mondayToFriday.rawValue
-        )
-        let viewModel = CityDetailViewModel(city: city)
-        viewModel.localTimezoneId = "Asia/Shanghai"
-
-        viewModel.currentDate = saturday
-        let saturdayTimeline = viewModel.targetHalfHourlyWorking
-        XCTAssertTrue(saturdayTimeline.contains(true))
-        XCTAssertTrue(viewModel.isTargetRestDay)
-
-        viewModel.currentDate = monday
-        XCTAssertEqual(viewModel.targetHalfHourlyWorking, saturdayTimeline)
-        XCTAssertFalse(viewModel.isTargetRestDay)
-    }
-
     func testWeeklyScheduleIncludesDSTShiftedOccurrenceFromSecondWeek() throws {
         let date = try makeDate(
             timezoneId: "Asia/Shanghai",
