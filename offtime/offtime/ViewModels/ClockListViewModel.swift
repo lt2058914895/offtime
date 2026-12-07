@@ -78,8 +78,28 @@ final class ClockListViewModel: ObservableObject {
     
     // MARK: - 管理模式批量选择
     
-    var allSelected: Bool {
-        !cities.isEmpty && selectedCityIds.count == cities.count
+    /// 时钟列表只展示目标城市。当前城市已有记录保留在数据库中，但暂时隐藏。
+    func visibleCities(
+        currentCityName: String?,
+        currentCityEn: String?,
+        currentTimezoneId: String
+    ) -> [CityModel] {
+        let matched = CityService.matchCity(
+            cityName: currentCityName ?? "",
+            timezoneId: currentTimezoneId
+        )
+        let resolvedName = currentCityName ?? matched.name
+        let resolvedEn = currentCityEn ?? matched.en
+        return cities.filter { city in
+            !CityIdentity.isSameCity(
+                cityName: city.cityName,
+                cityEn: city.cityEn,
+                timezoneId: city.timezoneId,
+                otherCityName: resolvedName,
+                otherCityEn: resolvedEn,
+                otherTimezoneId: currentTimezoneId
+            )
+        }
     }
     
     func toggleSelection(id: UUID) {
@@ -91,20 +111,12 @@ final class ClockListViewModel: ObservableObject {
         Haptics.selection()
     }
     
-    func selectAllCities() {
-        selectedCityIds = Set(cities.map { $0.id })
+    func selectCities(ids: [UUID]) {
+        selectedCityIds = Set(ids)
     }
     
     func clearSelection() {
         selectedCityIds.removeAll()
-    }
-    
-    func toggleSelectAll() {
-        if allSelected {
-            clearSelection()
-        } else {
-            selectAllCities()
-        }
     }
     
     func deleteSelectedCities() {
@@ -123,9 +135,12 @@ final class ClockListViewModel: ObservableObject {
     }
     
     func reorderCities(_ cities: [CityModel]) {
+        let visibleIDs = Set(cities.map(\.id))
+        let hiddenCities = self.cities.filter { !visibleIDs.contains($0.id) }
+        let persistedOrder = cities + hiddenCities
         do {
-            try cityService.reorderCities(cities)
-            self.cities = cities
+            try cityService.reorderCities(persistedOrder)
+            self.cities = persistedOrder
             Haptics.light()
         } catch {
             errorMessage = String(localized: "clock.reorder.failed")
@@ -165,10 +180,22 @@ final class ClockListViewModel: ObservableObject {
     func getWorkingHoursOverlap(
         city: CityModel,
         localTimezoneId: String,
+        localCityName: String? = nil,
+        localCityEn: String? = nil,
         localWorkHours: WorkHours = AppSettings.storedLocalWorkHours,
         localWorkdays: Workweek = .default
     ) -> WorkingHoursOverlap {
-        let targetWorkHours = city.workHours
+        let isCurrentCity = CityIdentity.isSameCity(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            timezoneId: city.timezoneId,
+            otherCityName: localCityName,
+            otherCityEn: localCityEn,
+            otherTimezoneId: localTimezoneId
+        )
+        // 当前城市卡片的两侧都必须使用全局作息，避免城市模型中的旧配置覆盖全局设置。
+        let targetWorkHours = isCurrentCity ? localWorkHours : city.workHours
+        let targetWorkdays = isCurrentCity ? localWorkdays : city.workdays
         return timezoneService.getWorkingHoursOverlap(
             timezoneId: city.timezoneId,
             date: currentDate,
@@ -178,7 +205,7 @@ final class ClockListViewModel: ObservableObject {
             targetWorkStartMinutes: targetWorkHours.startMinutes,
             targetWorkEndMinutes: targetWorkHours.endMinutes,
             localWorkdays: localWorkdays,
-            targetWorkdays: city.workdays
+            targetWorkdays: targetWorkdays
         )
     }
     

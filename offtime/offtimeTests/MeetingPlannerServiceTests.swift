@@ -377,6 +377,35 @@ final class MeetingPlannerServiceTests: XCTestCase {
         )
     }
 
+    func testAllDayAvailabilityStillRespectsMeetingQuietHours() {
+        let participant = MeetingParticipant(
+            id: "all-day",
+            cityName: "Shanghai",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            workStartHour: 0,
+            workEndHour: 24,
+            workdays: .everyDay,
+            isLocal: true
+        )
+        let startOfDay = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let availability = MeetingPlannerService.halfHourlyWorkingHours(
+            participant: participant,
+            localTimezoneId: "Asia/Shanghai",
+            date: startOfDay
+        )
+
+        XCTAssertEqual(
+            MeetingPlannerService.state(
+                of: participant,
+                at: date(hour: 3, timezoneId: "Asia/Shanghai")
+            ),
+            .sleeping
+        )
+        XCTAssertFalse(availability[6])
+        XCTAssertTrue(availability[18])
+    }
+
     func testRecommendedSlotsSkipsPassedSlotsAndSpansDays() {
         // 17:00 时，当日 9:00 档期已过应被跳过；范围延伸至明日时应有明日档期
         let slots = MeetingPlannerService.recommendedSlots(
@@ -743,13 +772,16 @@ final class MeetingPlannerServiceTests: XCTestCase {
             cityName: "New York",
             cityEn: "New York",
             timezoneId: "America/New_York",
-            workStartMinutes: 0,
-            workEndMinutes: MinuteTime.minutesPerDay,
+            workStartMinutes: 7 * 60,
+            workEndMinutes: 23 * 60,
             workdays: .everyDay,
             isLocal: true
         )
 
-        for (month, day, expectedCount) in [(3, 8, MinuteTime.slotCount - 2), (11, 1, MinuteTime.slotCount)] {
+        for (month, day, expectedCount) in [
+            (3, 8, MinuteTime.slotCount - 2),
+            (11, 1, MinuteTime.slotCount)
+        ] {
             let dayStart = try XCTUnwrap(
                 calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: 0))
             )
@@ -775,7 +807,7 @@ final class MeetingPlannerServiceTests: XCTestCase {
                 endDate: dayStart,
                 date: dayStart.addingTimeInterval(-1)
             )
-            XCTAssertEqual(maxOverlap, expectedCount * MinuteTime.stepMinutes)
+            XCTAssertEqual(maxOverlap, 16 * MinuteTime.minutesPerHour)
         }
     }
 }

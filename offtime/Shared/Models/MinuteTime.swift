@@ -9,8 +9,8 @@ enum MinuteTime {
     static let minutesPerHour = 60
     static let minutesPerDay = 24 * minutesPerHour
     static let slotCount = minutesPerDay / stepMinutes
-    static let defaultWorkStartMinutes = 9 * minutesPerHour
-    static let defaultWorkEndMinutes = 18 * minutesPerHour
+    static let defaultWorkStartMinutes = 8 * minutesPerHour
+    static let defaultWorkEndMinutes = 22 * minutesPerHour
 
     static func hour(of minutes: Int) -> Int {
         minutes / minutesPerHour
@@ -165,6 +165,10 @@ struct WorkHours: Equatable, Hashable {
 
     var isValid: Bool {
         MinuteTime.isValidWorkHours(startMinutes: startMinutes, endMinutes: endMinutes)
+    }
+
+    var isAllDay: Bool {
+        startMinutes == 0 && endMinutes == MinuteTime.minutesPerDay
     }
 
     func contains(_ minuteOfDay: Int) -> Bool {

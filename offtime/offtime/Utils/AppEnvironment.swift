@@ -24,9 +24,10 @@ final class AppEnvironment: ObservableObject {
     private var minuteTimer: Timer?
     private let backupService = PersistentStoreBackupService()
     private var cityStoreObserver: NSObjectProtocol?
+    private let localWorkdayRescheduleCoordinator = ReminderRescheduleCoordinator()
 
     init() {
-        let schema = Schema(versionedSchema: AppStoreSchemaV1.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
         let storeURL = backupService.storeURL
         do {
             _ = try backupService.createBackupIfNeeded(for: storeURL)
@@ -91,9 +92,8 @@ final class AppEnvironment: ObservableObject {
         loadOnboardingState()
     }
 
-    /// App 启动后调用：首启种子城市、加载引导状态与设置
+    /// App 启动后调用：加载引导状态与设置
     func setup() {
-        seedDefaultCityIfFirstLaunch()
         loadOnboardingState()
         loadSettings()
         publishWidgetSnapshot()
@@ -143,42 +143,6 @@ final class AppEnvironment: ObservableObject {
     func publishWidgetSnapshot() {
         guard let modelContainer else { return }
         WidgetSnapshotService.publish(modelContainer: modelContainer, settings: settings)
-    }
-
-    // MARK: - 首启种子城市
-
-    /// 首次启动时根据设备系统时区自动加入一个默认城市，避免空列表。
-    /// 幂等：通过 UserDefaults 标志位保证只执行一次。
-    private func seedDefaultCityIfFirstLaunch() {
-        let seededKey = "first_launch_seeded"
-        guard !UserDefaults.standard.bool(forKey: seededKey) else { return }
-        guard let modelContainer else { return }
-
-        let context = modelContainer.mainContext
-        var fetch = FetchDescriptor<CityModel>()
-        fetch.fetchLimit = 1
-
-        guard (try? context.fetch(fetch))?.isEmpty == true else {
-            // 已有城市，标记已种子
-            UserDefaults.standard.set(true, forKey: seededKey)
-            return
-        }
-
-        let timezoneId = TimeZone.current.identifier
-        let (cityName, cityEn) = CityService.matchCity(for: timezoneId)
-        let city = CityModel(
-            cityName: cityName,
-            cityEn: cityEn,
-            timezoneId: timezoneId,
-            sortIndex: 0,
-            workdayMaskRaw: CityService.defaultWorkdays(
-                cityName: cityName,
-                timezoneId: timezoneId
-            ).rawValue
-        )
-        context.insert(city)
-        try? context.save()
-        UserDefaults.standard.set(true, forKey: seededKey)
     }
 
     // MARK: - 引导状态
@@ -294,6 +258,9 @@ final class AppEnvironment: ObservableObject {
     }
 
     func updateSettings(_ newSettings: AppSettings) {
+        guard Workweek.isValidStoredRawValue(newSettings.localWorkdayMask) else {
+            return
+        }
         let localWorkdaysChanged = settings.localWorkdays != newSettings.localWorkdays
         UserDefaults.standard.set(newSettings.use24Hour, forKey: "settings_use24Hour")
         UserDefaults.standard.set(newSettings.themeMode.rawValue, forKey: "settings_themeMode")
@@ -335,7 +302,7 @@ final class AppEnvironment: ObservableObject {
     }
 
     /// 2.0 之前本地工作时间按城市保存。首次升级时优先迁移当前城市的工作时间，
-    /// 找不到当前城市则使用城市列表中的第一项，最后回退到默认 09:00–18:00。
+    /// 找不到当前城市则使用城市列表中的第一项，最后回退到默认 08:00–22:00。
     private func loadOrMigrateLocalWorkHours(
         timezoneId: String?,
         cityName: String?
@@ -382,11 +349,13 @@ final class AppEnvironment: ObservableObject {
 
     private func rescheduleRemindersForLocalWorkdayChange() {
         guard let modelContainer else { return }
-        Task {
+        localWorkdayRescheduleCoordinator.request {
             let service = CityReminderService(modelContainer: modelContainer)
-            let report = await service.rescheduleRemindersForWorkdayChanges(
+            return await service.rescheduleRemindersForWorkdayChanges(
                 localWorkdayChanged: true
             )
+        } completion: { [weak self] report in
+            guard let self else { return }
             if report.hasFailures {
                 reminderSyncMessage = String(
                     format: String(localized: "reminder.sync.failed"),
@@ -470,6 +439,35 @@ final class AppEnvironment: ObservableObject {
     deinit {
         if let cityStoreObserver {
             NotificationCenter.default.removeObserver(cityStoreObserver)
+        }
+    }
+}
+
+/// 将高频工作周修改合并为一个串行任务；执行期间收到新请求时，会在结束后按最新配置再执行一次。
+@MainActor
+final class ReminderRescheduleCoordinator {
+    private var requestedGeneration = 0
+    private var worker: Task<Void, Never>?
+
+    func request(
+        operation: @escaping @MainActor () async -> ReminderSchedulingReport,
+        completion: @escaping @MainActor (ReminderSchedulingReport) -> Void
+    ) {
+        requestedGeneration += 1
+        guard worker == nil else { return }
+
+        worker = Task { @MainActor [weak self] in
+            guard let self else { return }
+            var finalReport = ReminderSchedulingReport()
+            while true {
+                let generation = requestedGeneration
+                finalReport = await operation()
+                if generation == requestedGeneration {
+                    break
+                }
+            }
+            worker = nil
+            completion(finalReport)
         }
     }
 }

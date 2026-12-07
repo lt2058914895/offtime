@@ -1,24 +1,6 @@
 import Foundation
 import SwiftData
 
-enum AppStoreSchemaV1: VersionedSchema {
-    static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
-
-    static var models: [any PersistentModel.Type] {
-        [CityModel.self, MeetingModel.self, ReminderModel.self]
-    }
-}
-
-enum AppStoreMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [AppStoreSchemaV1.self]
-    }
-
-    static var stages: [MigrationStage] {
-        []
-    }
-}
-
 struct StoreBackupManifest: Codable {
     let createdAt: Date
     let schemaVersion: String
@@ -71,7 +53,7 @@ struct PersistentStoreBackupService {
 
             let manifest = StoreBackupManifest(
                 createdAt: date,
-                schemaVersion: AppStoreSchemaV1.versionIdentifier.description
+                schemaVersion: AppStoreSchemaV2.versionIdentifier.description
             )
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601

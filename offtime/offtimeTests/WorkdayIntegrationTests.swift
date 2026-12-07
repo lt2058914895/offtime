@@ -172,6 +172,51 @@ final class WorkdayIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testCurrentCityClockCardUsesGlobalWorkweek() throws {
+        let saturday = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 10
+        )
+        let viewModel = ClockListViewModel()
+        viewModel.currentDate = saturday
+
+        let currentCity = CityModel(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let overlap = viewModel.getWorkingHoursOverlap(
+            city: currentCity,
+            localTimezoneId: "Asia/Shanghai",
+            localCityName: "上海",
+            localCityEn: "Shanghai",
+            localWorkHours: WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60),
+            localWorkdays: .mondayToSaturday
+        )
+        XCTAssertTrue(overlap.isCurrentlyOverlapping)
+
+        let otherCity = CityModel(
+            cityName: "苏州",
+            cityEn: "Suzhou",
+            timezoneId: "Asia/Shanghai",
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let otherOverlap = viewModel.getWorkingHoursOverlap(
+            city: otherCity,
+            localTimezoneId: "Asia/Shanghai",
+            localCityName: "上海",
+            localCityEn: "Shanghai",
+            localWorkHours: WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60),
+            localWorkdays: .mondayToSaturday
+        )
+        XCTAssertFalse(otherOverlap.isCurrentlyOverlapping)
+    }
+
+    @MainActor
     func testRestDayDoesNotOrphanContactableReminderTemplates() throws {
         let saturday = try date(
             timezoneId: "Asia/Shanghai",

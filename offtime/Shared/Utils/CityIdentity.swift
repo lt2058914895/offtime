@@ -31,6 +31,26 @@ enum CityIdentity {
     static func key(cityEn: String, timezoneId: String) -> String {
         "\(normalizedEnglishName(cityEn))|\(timezoneId)"
     }
+
+    /// 判断两条城市信息是否指向同一座城市。优先使用英文名身份键；
+    /// 旧设置缺少英文名时回退到中文名 + 时区。
+    nonisolated static func isSameCity(
+        cityName: String,
+        cityEn: String,
+        timezoneId: String,
+        otherCityName: String?,
+        otherCityEn: String?,
+        otherTimezoneId: String?
+    ) -> Bool {
+        guard timezoneId == otherTimezoneId else { return false }
+        if let otherCityEn, !otherCityEn.isEmpty {
+            return normalizedEnglishName(cityEn) == normalizedEnglishName(otherCityEn)
+        }
+        if let otherCityName, !otherCityName.isEmpty {
+            return cityName == otherCityName
+        }
+        return false
+    }
 }
 
 /// 城市名本地化显示工具：根据 App 当前语言动态选择主/副显示名。

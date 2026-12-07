@@ -1,0 +1,188 @@
+import Foundation
+import SwiftData
+
+/// 1.x 的持久化结构。实例字段必须与旧版本完全一致，供真实旧库迁移测试创建 V1 store。
+enum AppStoreSchemaV1: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
+
+    static var models: [any PersistentModel.Type] {
+        [CityModel.self, MeetingModel.self, ReminderModel.self]
+    }
+
+    @Model
+    final class CityModel {
+        var id: UUID
+        var cityName: String
+        var cityEn: String
+        var timezoneId: String
+        var country: String = ""
+        var sortIndex: Int
+        var workStartHour: Int = 9
+        var workEndHour: Int = 18
+        var localWorkStart: Int = 9
+        var localWorkEnd: Int = 18
+        var workStartMinutes: Int?
+        var workEndMinutes: Int?
+        var localWorkStartMinutes: Int?
+        var localWorkEndMinutes: Int?
+
+        init(
+            id: UUID = UUID(),
+            cityName: String,
+            cityEn: String,
+            timezoneId: String,
+            country: String = "",
+            sortIndex: Int = 0,
+            workStartHour: Int = 9,
+            workEndHour: Int = 18,
+            localWorkStart: Int = 9,
+            localWorkEnd: Int = 18,
+            workStartMinutes: Int? = nil,
+            workEndMinutes: Int? = nil,
+            localWorkStartMinutes: Int? = nil,
+            localWorkEndMinutes: Int? = nil
+        ) {
+            self.id = id
+            self.cityName = cityName
+            self.cityEn = cityEn
+            self.timezoneId = timezoneId
+            self.country = country
+            self.sortIndex = sortIndex
+            self.workStartHour = workStartHour
+            self.workEndHour = workEndHour
+            self.localWorkStart = localWorkStart
+            self.localWorkEnd = localWorkEnd
+            self.workStartMinutes = workStartMinutes
+            self.workEndMinutes = workEndMinutes
+            self.localWorkStartMinutes = localWorkStartMinutes
+            self.localWorkEndMinutes = localWorkEndMinutes
+        }
+    }
+
+    @Model
+    final class MeetingModel {
+        var id: UUID
+        var startDate: Date
+        var durationMinutes: Int
+        var localTimezoneId: String
+        var participantNames: [String]
+        var participantEnNames: [String]
+        var participantTimezoneIds: [String]?
+        var createdAt: Date
+        var title: String?
+        var notes: String?
+        var reminderLeadTimeMinutes: Int?
+        var scheduleSourceRaw: String?
+        var notificationIdentifier: String?
+        var calendarIntegrationKey: String?
+
+        init(
+            id: UUID = UUID(),
+            startDate: Date,
+            durationMinutes: Int,
+            localTimezoneId: String,
+            participantNames: [String],
+            participantEnNames: [String] = [],
+            participantTimezoneIds: [String]? = nil,
+            createdAt: Date = Date(),
+            title: String? = nil,
+            notes: String? = nil,
+            reminderLeadTimeMinutes: Int? = nil,
+            scheduleSourceRaw: String? = "inAppReminder",
+            notificationIdentifier: String? = nil,
+            calendarIntegrationKey: String? = nil
+        ) {
+            self.id = id
+            self.startDate = startDate
+            self.durationMinutes = durationMinutes
+            self.localTimezoneId = localTimezoneId
+            self.participantNames = participantNames
+            self.participantEnNames = participantEnNames
+            self.participantTimezoneIds = participantTimezoneIds
+            self.createdAt = createdAt
+            self.title = title
+            self.notes = notes
+            self.reminderLeadTimeMinutes = reminderLeadTimeMinutes
+            self.scheduleSourceRaw = scheduleSourceRaw
+            self.notificationIdentifier = notificationIdentifier
+            self.calendarIntegrationKey = calendarIntegrationKey
+        }
+    }
+
+    @Model
+    final class ReminderModel {
+        var id: UUID
+        var cityID: UUID
+        var cityName: String
+        var timezoneId: String
+        var hour: Int
+        var minute: Int
+        var weekdaysOnly: Bool
+        var weekdayPolicyRaw: String?
+        var targetTimezoneId: String
+        var targetHour: Int
+        var targetMinute: Int
+        var isPaused: Bool = false
+        var triggerCityName: String?
+        var triggerCityEn: String?
+        var createdAt: Date
+
+        init(
+            id: UUID = UUID(),
+            cityID: UUID,
+            cityName: String,
+            timezoneId: String,
+            hour: Int,
+            minute: Int,
+            weekdaysOnly: Bool,
+            weekdayPolicyRaw: String?,
+            targetTimezoneId: String,
+            targetHour: Int,
+            targetMinute: Int,
+            isPaused: Bool = false,
+            triggerCityName: String? = nil,
+            triggerCityEn: String? = nil,
+            createdAt: Date = Date()
+        ) {
+            self.id = id
+            self.cityID = cityID
+            self.cityName = cityName
+            self.timezoneId = timezoneId
+            self.hour = hour
+            self.minute = minute
+            self.weekdaysOnly = weekdaysOnly
+            self.weekdayPolicyRaw = weekdayPolicyRaw
+            self.targetTimezoneId = targetTimezoneId
+            self.targetHour = targetHour
+            self.targetMinute = targetMinute
+            self.isPaused = isPaused
+            self.triggerCityName = triggerCityName
+            self.triggerCityEn = triggerCityEn
+            self.createdAt = createdAt
+        }
+    }
+}
+
+/// 2.0 的持久化结构，直接复用运行时模型。
+enum AppStoreSchemaV2: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(2, 0, 0) }
+
+    static var models: [any PersistentModel.Type] {
+        [CityModel.self, MeetingModel.self, ReminderModel.self]
+    }
+}
+
+enum AppStoreMigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] {
+        [AppStoreSchemaV1.self, AppStoreSchemaV2.self]
+    }
+
+    static var stages: [MigrationStage] {
+        [
+            .lightweight(
+                fromVersion: AppStoreSchemaV1.self,
+                toVersion: AppStoreSchemaV2.self
+            )
+        ]
+    }
+}

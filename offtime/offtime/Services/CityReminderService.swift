@@ -55,6 +55,7 @@ enum CityReminderError: LocalizedError, Equatable {
     case authorizationDenied
     case invalidTimezone
     case invalidTime
+    case noCommonWorkday
 
     var errorDescription: String? {
         switch self {
@@ -64,6 +65,8 @@ enum CityReminderError: LocalizedError, Equatable {
             return String(localized: "city.reminder.error.timezone")
         case .invalidTime:
             return String(localized: "city.reminder.error.invalid-time")
+        case .noCommonWorkday:
+            return String(localized: "city.reminder.error.no-common-workday")
         }
     }
 }
@@ -72,6 +75,7 @@ enum CityReminderError: LocalizedError, Equatable {
 struct ReminderSchedulingReport {
     var scheduledCount = 0
     var failures: [String] = []
+    var noCommonWorkdayCount = 0
     var skippedForAuthorization = false
 
     var hasFailures: Bool { !failures.isEmpty }
@@ -498,7 +502,7 @@ final class CityReminderService {
                     try await schedule(reminder, requestAuthorization: false)
                     report.scheduledCount += 1
                 } catch {
-                    report.failures.append(error.localizedDescription)
+                    record(error, in: &report)
                 }
             }
         }
@@ -537,7 +541,7 @@ final class CityReminderService {
                 try await schedule(reminder, requestAuthorization: false)
                 report.scheduledCount += 1
             } catch {
-                report.failures.append(error.localizedDescription)
+                record(error, in: &report)
             }
         }
         return report
@@ -575,7 +579,7 @@ final class CityReminderService {
                 try await schedule(reminder, requestAuthorization: false)
                 report.scheduledCount += 1
             } catch {
-                report.failures.append(error.localizedDescription)
+                record(error, in: &report)
             }
         }
         return report
@@ -609,6 +613,14 @@ final class CityReminderService {
         )
     }
 
+    private func record(_ error: Error, in report: inout ReminderSchedulingReport) {
+        if error as? CityReminderError == .noCommonWorkday {
+            report.noCommonWorkdayCount += 1
+        } else {
+            report.failures.append(error.localizedDescription)
+        }
+    }
+
     // MARK: - Scheduling
 
     private func schedule(
@@ -625,6 +637,10 @@ final class CityReminderService {
             minute: reminder.minute,
             timezoneId: reminder.timezoneId
         ) else {
+            throw CityReminderError.invalidTimezone
+        }
+        if reminder.weekdayPolicy.includesTargetCity,
+           TimeZone(identifier: reminder.targetTimezoneId) == nil {
             throw CityReminderError.invalidTimezone
         }
 
@@ -671,7 +687,7 @@ final class CityReminderService {
                 weekdayPolicy: reminder.weekdayPolicy
             )
             guard !repeatDays.isEmpty else {
-                throw CityReminderError.invalidTimezone
+                throw CityReminderError.noCommonWorkday
             }
             weekdays = repeatDays.map(Optional.some)
         } else {

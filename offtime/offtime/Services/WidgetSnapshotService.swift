@@ -12,13 +12,19 @@ enum WidgetSnapshotService {
         let use24Hour = settings.use24Hour
         let themeMode = WidgetThemeMode(rawValue: settings.themeMode.rawValue)
         let widgetTheme = settings.widgetCustomTheme
-        let localWorkHours = settings.localWorkHours
+        let matchedCurrentCity = CityService.matchCity(
+            cityName: settings.currentCityName ?? "",
+            timezoneId: localTimezoneId
+        )
+        let currentCityName = settings.currentCityName ?? matchedCurrentCity.name
+        let currentCityEn = settings.currentCityEn ?? matchedCurrentCity.en
 
         Task.detached(priority: .utility) {
             publishSnapshot(
                 modelContainer: modelContainer,
                 localTimezoneId: localTimezoneId,
-                localWorkHours: localWorkHours,
+                currentCityName: currentCityName,
+                currentCityEn: currentCityEn,
                 use24Hour: use24Hour,
                 themeMode: themeMode,
                 widgetTheme: widgetTheme
@@ -29,7 +35,8 @@ enum WidgetSnapshotService {
     nonisolated private static func publishSnapshot(
         modelContainer: ModelContainer,
         localTimezoneId: String,
-        localWorkHours: WorkHours,
+        currentCityName: String,
+        currentCityEn: String,
         use24Hour: Bool,
         themeMode: WidgetThemeMode?,
         widgetTheme: ThemeStyleConfiguration
@@ -39,18 +46,26 @@ enum WidgetSnapshotService {
             let context = ModelContext(modelContainer)
             let cities = try context.fetch(descriptor)
 
-            let snapshots = cities.map { city in
-                let isLocal = city.timezoneId == localTimezoneId
-                let workHours = isLocal ? localWorkHours : city.workHours
+            let snapshots = cities.compactMap { city -> WidgetCitySnapshot? in
+                guard !CityIdentity.isSameCity(
+                    cityName: city.cityName,
+                    cityEn: city.cityEn,
+                    timezoneId: city.timezoneId,
+                    otherCityName: currentCityName,
+                    otherCityEn: currentCityEn,
+                    otherTimezoneId: localTimezoneId
+                ) else {
+                    return nil
+                }
                 return WidgetCitySnapshot(
                     id: city.id.uuidString,
                     cityName: city.cityName,
                     cityEn: city.cityEn,
                     countryCode: city.country,
                     timezoneId: city.timezoneId,
-                    workStartMinutes: workHours.startMinutes,
-                    workEndMinutes: workHours.endMinutes,
-                    isLocal: isLocal
+                    workStartMinutes: city.workHours.startMinutes,
+                    workEndMinutes: city.workHours.endMinutes,
+                    isLocal: false
                 )
             }
 

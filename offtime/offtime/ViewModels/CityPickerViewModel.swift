@@ -30,6 +30,9 @@ final class CityPickerViewModel: ObservableObject {
     }
 
     private let cityService = CityService.shared
+    private let currentCityName: String?
+    private let currentCityEn: String?
+    private let currentTimezoneId: String?
 
     private var allCities: [CitySuggestion] = []
     private var cachedCountryNames: [String: String] = [:]
@@ -37,7 +40,14 @@ final class CityPickerViewModel: ObservableObject {
 
     var isSearching: Bool { !searchText.isEmpty }
 
-    init() {
+    init(
+        currentCityName: String? = nil,
+        currentCityEn: String? = nil,
+        currentTimezoneId: String? = nil
+    ) {
+        self.currentCityName = currentCityName
+        self.currentCityEn = currentCityEn
+        self.currentTimezoneId = currentTimezoneId
         loadCities()
         refreshAddedCities()
 
@@ -301,6 +311,17 @@ final class CityPickerViewModel: ObservableObject {
     }
 
     // MARK: - City Exists Check
+
+    func isCurrentCity(_ city: CitySuggestion) -> Bool {
+        CityIdentity.isSameCity(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            timezoneId: city.timezoneId,
+            otherCityName: currentCityName,
+            otherCityEn: currentCityEn,
+            otherTimezoneId: currentTimezoneId
+        )
+    }
 
     /// 简化异步检查：直接在 Task 中调用同步方法
     func checkCityExists(cityEn: String, timezoneId: String) async -> Bool {

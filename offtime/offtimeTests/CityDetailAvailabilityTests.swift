@@ -1,0 +1,258 @@
+import XCTest
+@testable import offtime
+
+@MainActor
+final class CityDetailAvailabilityTests: XCTestCase {
+    func testDisjointWorkdaysUseNoCommonWorkdayStateAndBlockReminders() async throws {
+        let date = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 24,
+            hour: 10
+        )
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workStartMinutes: 9 * 60,
+            workEndMinutes: 18 * 60,
+            workdayMaskRaw: Workweek.tuesday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = date
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60),
+            workdays: .monday
+        )
+
+        XCTAssertEqual(viewModel.availabilityState, .noCommonWorkday)
+        XCTAssertTrue(viewModel.weeklyContactableSlots.isEmpty)
+        XCTAssertTrue(viewModel.isReminderCreationUnavailable)
+
+        let added = await viewModel.addContactableReminder(
+            localMinuteOfDay: 10 * 60,
+            targetMinuteOfDay: 10 * 60,
+            weekdayPolicy: .bothCities
+        )
+        XCTAssertFalse(added)
+        XCTAssertTrue(viewModel.reminderStatusIsError)
+    }
+
+    func testSharedWorkdaysWithoutTimeOverlapUseSeparateState() throws {
+        let date = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 24,
+            hour: 9
+        )
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workStartMinutes: 15 * 60,
+            workEndMinutes: 16 * 60,
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = date
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 9 * 60, endMinutes: 10 * 60),
+            workdays: .mondayToFriday
+        )
+
+        XCTAssertEqual(viewModel.availabilityState, .noCommonWorkingHours)
+        XCTAssertTrue(viewModel.weeklyContactableSlots.isEmpty)
+        XCTAssertTrue(viewModel.isReminderCreationUnavailable)
+    }
+
+    func testWeeklyScheduleListsOnlyContactableDays() throws {
+        let date = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 24,
+            hour: 10
+        )
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workStartMinutes: 9 * 60,
+            workEndMinutes: 18 * 60,
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = date
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60),
+            workdays: .mondayToFriday
+        )
+
+        let groups = viewModel.weeklyContactableScheduleGroups
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(
+            groups[0].weekdays,
+            [.monday, .tuesday, .wednesday, .thursday, .friday]
+        )
+        XCTAssertEqual(
+            groups[0].ranges,
+            [ContactableTimeRange(startMinuteOfDay: 9 * 60, endMinuteOfDay: 18 * 60)]
+        )
+        XCTAssertFalse(groups.contains { $0.ranges.isEmpty })
+    }
+
+    func testWeeklyScheduleSplitsNonContiguousCommonDays() throws {
+        let targetWorkdays: Workweek = [.monday, .tuesday, .wednesday]
+        let localWorkdays: Workweek = [.tuesday, .wednesday, .thursday]
+        let date = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 24,
+            hour: 10
+        )
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workStartMinutes: 9 * 60,
+            workEndMinutes: 18 * 60,
+            workdayMaskRaw: targetWorkdays.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = date
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60),
+            workdays: localWorkdays
+        )
+
+        let groups = viewModel.weeklyContactableScheduleGroups
+        XCTAssertEqual(groups.map(\.weekdays), [
+            [.tuesday, .wednesday]
+        ])
+        XCTAssertEqual(groups[0].ranges.count, 1)
+    }
+
+    func testCrossTimezoneCanCreateCommonOccurrenceFromDisjointWeekdayMasks() throws {
+        let shanghaiMonday = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 24,
+            hour: 10
+        )
+        let city = CityModel(
+            cityName: "纽约",
+            cityEn: "New York",
+            timezoneId: "America/New_York",
+            workStartMinutes: 0,
+            workEndMinutes: MinuteTime.minutesPerDay,
+            workdayMaskRaw: Workweek.sunday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = shanghaiMonday
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 0, endMinutes: MinuteTime.minutesPerDay),
+            workdays: .monday
+        )
+
+        XCTAssertEqual(viewModel.availabilityState, .contactableNow)
+        XCTAssertFalse(viewModel.weeklyContactableSlots.isEmpty)
+        XCTAssertFalse(viewModel.isReminderCreationUnavailable)
+    }
+
+    func testRestDayStillBuildsWeeklyReminderTemplateWhenFutureDaysOverlap() throws {
+        let saturday = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 10
+        )
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workStartMinutes: 9 * 60,
+            workEndMinutes: 18 * 60,
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = saturday
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60),
+            workdays: .mondayToFriday
+        )
+
+        guard case .todayRestDay(let nextDate) = viewModel.availabilityState else {
+            return XCTFail("Expected todayRestDay")
+        }
+        XCTAssertNotNil(nextDate)
+        XCTAssertTrue(viewModel.weeklyContactableSlots.contains {
+            $0.localMinuteOfDay == 10 * 60
+        })
+        XCTAssertFalse(viewModel.isReminderCreationUnavailable)
+    }
+
+    func testTargetTimelineKeepsWorkShapeOnRestDay() throws {
+        let saturday = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 22,
+            hour: 10
+        )
+        let monday = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 24,
+            hour: 10
+        )
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+
+        viewModel.currentDate = saturday
+        let saturdayTimeline = viewModel.targetHalfHourlyWorking
+        XCTAssertTrue(saturdayTimeline.contains(true))
+        XCTAssertTrue(viewModel.isTargetRestDay)
+
+        viewModel.currentDate = monday
+        XCTAssertEqual(viewModel.targetHalfHourlyWorking, saturdayTimeline)
+        XCTAssertFalse(viewModel.isTargetRestDay)
+    }
+
+    private func makeDate(
+        timezoneId: String,
+        year: Int,
+        month: Int,
+        day: Int,
+        hour: Int
+    ) throws -> Date {
+        let timezone = try XCTUnwrap(TimeZone(identifier: timezoneId))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        return try XCTUnwrap(calendar.date(
+            from: DateComponents(
+                year: year,
+                month: month,
+                day: day,
+                hour: hour
+            )
+        ))
+    }
+}

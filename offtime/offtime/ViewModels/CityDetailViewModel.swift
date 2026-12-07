@@ -13,6 +13,33 @@ struct ContactableSlot: Identifiable, Equatable {
     var id: Int { localMinuteOfDay }
 }
 
+struct ContactableTimeRange: Identifiable, Equatable, Hashable {
+    let startMinuteOfDay: Int
+    let endMinuteOfDay: Int
+
+    var id: Int { startMinuteOfDay }
+    var text: String {
+        "\(MinuteTime.text(startMinuteOfDay))–\(MinuteTime.text(endMinuteOfDay))"
+    }
+}
+
+struct WeeklyContactableScheduleGroup: Identifiable, Equatable {
+    let weekdays: [WorkweekDay]
+    let ranges: [ContactableTimeRange]
+
+    var id: Int { weekdays.first?.isoWeekday ?? 0 }
+}
+
+enum CityDetailAvailabilityState: Equatable {
+    case contactableNow
+    case noCommonWorkday
+    case noCommonWorkingHours
+    case todayRestDay(nextDate: Date?)
+    case nextAvailable(Date)
+    case noOverlap
+    case invalidSchedule
+}
+
 @MainActor
 final class CityDetailViewModel: ObservableObject {
     @Published var currentDate: Date = Date()
@@ -150,59 +177,238 @@ final class CityDetailViewModel: ObservableObject {
         )
     }
 
-    var overlapSummary: String {
-        let contactableMinutes = Set(contactableSlots.map(\.localMinuteOfDay)).sorted()
-        var ranges: [(Int, Int)] = []
-        var rangeStart: Int? = nil
-        var previousSlot: Int? = nil
-        for minute in contactableMinutes {
-            let slot = minute / MinuteTime.stepMinutes
-            if let previousSlot, slot != previousSlot + 1 {
-                if let start = rangeStart {
-                    ranges.append((start, previousSlot + 1))
-                }
-                rangeStart = slot
-            } else if rangeStart == nil {
-                rangeStart = slot
+    private struct WeeklyScheduleAnalysis {
+        let hasCommonWorkday: Bool
+        let contactableSlots: [ContactableSlot]
+        let rangesByWeekday: [WorkweekDay: [ContactableTimeRange]]
+    }
+
+    /// 扫描未来 8 个本地自然日，区分“没有共同工作日”和“有共同工作日但没有时间交集”。
+    /// 工作日与每日时间都使用同一绝对时刻在双方时区下的当地日期判断。
+    private func analyzeNextWeek() -> WeeklyScheduleAnalysis? {
+        guard let targetTZ = TimeZone(identifier: city.timezoneId),
+              let localTZ = TimeZone(identifier: localTimezoneId) else {
+            return nil
+        }
+
+        var localCalendar = Calendar(identifier: .gregorian)
+        localCalendar.timeZone = localTZ
+        var targetCalendar = Calendar(identifier: .gregorian)
+        targetCalendar.timeZone = targetTZ
+        guard let localToday = localCalendar.dateInterval(of: .day, for: currentDate)?.start else {
+            return nil
+        }
+
+        let resolvedLocalHours = localWorkHours
+        let resolvedTargetHours = targetWorkHours
+        var hasCommonWorkday = false
+        var slotsByMinute: [Int: ContactableSlot] = [:]
+        var minutesByWeekday: [WorkweekDay: Set<Int>] = [:]
+
+        for dayOffset in 0..<8 {
+            guard let localDay = localCalendar.date(
+                byAdding: .day,
+                value: dayOffset,
+                to: localToday
+            ) else {
+                continue
             }
-            previousSlot = slot
+            let localWeekday = WorkweekDay(
+                calendarWeekday: localCalendar.component(.weekday, from: localDay)
+            )
+            let shouldRecordWeekday = localWeekday.map {
+                minutesByWeekday[$0] == nil
+            } ?? false
+            if let localWeekday, shouldRecordWeekday {
+                minutesByWeekday[localWeekday] = []
+            }
+
+            for localMinute in stride(
+                from: 0,
+                to: MinuteTime.minutesPerDay,
+                by: MinuteTime.stepMinutes
+            ) {
+                guard let date = MinuteTime.date(
+                    on: localDay,
+                    minuteOfDay: localMinute,
+                    calendar: localCalendar
+                ) else {
+                    continue
+                }
+
+                let bothOnWorkday = localWorkdays.contains(date: date, timeZone: localTZ)
+                    && targetWorkdays.contains(date: date, timeZone: targetTZ)
+                guard bothOnWorkday else { continue }
+                hasCommonWorkday = true
+
+                let targetMinute = targetCalendar.component(.hour, from: date)
+                    * MinuteTime.minutesPerHour
+                    + targetCalendar.component(.minute, from: date)
+                guard resolvedLocalHours.contains(localMinute),
+                      resolvedTargetHours.contains(targetMinute) else {
+                    continue
+                }
+
+                if let localWeekday, shouldRecordWeekday {
+                    minutesByWeekday[localWeekday, default: []].insert(localMinute)
+                }
+                if slotsByMinute[localMinute] == nil {
+                    slotsByMinute[localMinute] = ContactableSlot(
+                        localMinuteOfDay: localMinute,
+                        targetMinuteOfDay: targetMinute,
+                        date: date
+                    )
+                }
+            }
         }
-        if let start = rangeStart, let previousSlot {
-            ranges.append((start, previousSlot + 1))
+
+        let rangesByWeekday = Dictionary(
+            uniqueKeysWithValues: WorkweekDay.allCases.map { weekday in
+                (
+                    weekday,
+                    contactableTimeRanges(from: minutesByWeekday[weekday] ?? [])
+                )
+            }
+        )
+        return WeeklyScheduleAnalysis(
+            hasCommonWorkday: hasCommonWorkday,
+            contactableSlots: slotsByMinute.values.sorted {
+                $0.localMinuteOfDay < $1.localMinuteOfDay
+            },
+            rangesByWeekday: rangesByWeekday
+        )
+    }
+
+    /// 提醒模板：只包含在至少一个共同工作日实际出现过的本地时间槽。
+    var weeklyContactableSlots: [ContactableSlot] {
+        analyzeNextWeek()?.contactableSlots ?? []
+    }
+
+    /// 固定每周日程：按周一至周日展示每日可联系区间，并合并连续且相同的日期。
+    var weeklyContactableScheduleGroups: [WeeklyContactableScheduleGroup] {
+        guard let rangesByWeekday = analyzeNextWeek()?.rangesByWeekday else {
+            return []
         }
-        guard !ranges.isEmpty else { return String(localized: "detail.contactable.none") }
-        return ranges.map { range in
-            let startMinutes = range.0 * MinuteTime.stepMinutes
-            let endMinutes = range.1 * MinuteTime.stepMinutes
-            let durationMinutes = endMinutes - startMinutes
-            let hours = Double(durationMinutes) / Double(MinuteTime.minutesPerHour)
-            let hoursText = hours.rounded() == hours
-                ? String(format: "%.0f", hours)
-                : String(format: "%.1f", hours)
+
+        var groups: [WeeklyContactableScheduleGroup] = []
+        for weekday in WorkweekDay.allCases {
+            let ranges = rangesByWeekday[weekday] ?? []
+            if let last = groups.last, last.ranges == ranges {
+                groups[groups.count - 1] = WeeklyContactableScheduleGroup(
+                    weekdays: last.weekdays + [weekday],
+                    ranges: ranges
+                )
+            } else {
+                groups.append(
+                    WeeklyContactableScheduleGroup(
+                        weekdays: [weekday],
+                        ranges: ranges
+                    )
+                )
+            }
+        }
+        return groups.filter { !$0.ranges.isEmpty }
+    }
+
+    func weekdayLabel(for group: WeeklyContactableScheduleGroup) -> String {
+        if group.weekdays.count == WorkweekDay.allCases.count {
+            return String(localized: "detail.contactable.everyDay")
+        }
+        if group.weekdays.count >= 3,
+           let first = group.weekdays.first,
+           let last = group.weekdays.last {
             return String(
-                format: String(localized: "detail.contactable.range"),
-                MinuteTime.text(startMinutes),
-                MinuteTime.text(endMinutes),
-                hoursText,
-                String(localized: "detail.hours")
+                format: String(localized: "detail.contactable.dayRange"),
+                first.shortLocalizedName,
+                last.shortLocalizedName
             )
         }
-        .joined(separator: "\n")
+        return group.weekdays
+            .map(\.shortLocalizedName)
+            .joined(separator: String(localized: "detail.workdays.separator"))
+    }
+
+    private func contactableTimeRanges(from minutes: Set<Int>) -> [ContactableTimeRange] {
+        let slots = minutes.map { $0 / MinuteTime.stepMinutes }.sorted()
+        guard let firstSlot = slots.first else { return [] }
+
+        var ranges: [ContactableTimeRange] = []
+        var startSlot = firstSlot
+        var previousSlot = firstSlot
+        for slot in slots.dropFirst() {
+            if slot == previousSlot + 1 {
+                previousSlot = slot
+                continue
+            }
+            ranges.append(
+                ContactableTimeRange(
+                    startMinuteOfDay: startSlot * MinuteTime.stepMinutes,
+                    endMinuteOfDay: (previousSlot + 1) * MinuteTime.stepMinutes
+                )
+            )
+            startSlot = slot
+            previousSlot = slot
+        }
+        ranges.append(
+            ContactableTimeRange(
+                startMinuteOfDay: startSlot * MinuteTime.stepMinutes,
+                endMinuteOfDay: (previousSlot + 1) * MinuteTime.stepMinutes
+            )
+        )
+        return ranges
+    }
+
+    var availabilityState: CityDetailAvailabilityState {
+        let overlap = overlap
+        if overlap.isCurrentlyOverlapping {
+            return .contactableNow
+        }
+        guard let analysis = analyzeNextWeek() else {
+            return .invalidSchedule
+        }
+        guard analysis.hasCommonWorkday else {
+            return .noCommonWorkday
+        }
+        guard !analysis.contactableSlots.isEmpty else {
+            return .noCommonWorkingHours
+        }
+        if isLocalRestDay || isTargetRestDay {
+            return .todayRestDay(nextDate: overlap.nextOverlapDate)
+        }
+        if let nextOverlapDate = overlap.nextOverlapDate {
+            return .nextAvailable(nextOverlapDate)
+        }
+        return .noOverlap
+    }
+
+    var isReminderCreationUnavailable: Bool {
+        switch availabilityState {
+        case .noCommonWorkday, .noCommonWorkingHours, .invalidSchedule:
+            return true
+        case .contactableNow, .todayRestDay, .nextAvailable, .noOverlap:
+            return false
+        }
     }
 
     /// 与时钟列表一致的可联系状态提示
     var overlapStatusText: String {
-        let overlap = overlap
-        if overlap.isCurrentlyOverlapping {
-            return String(localized: "clock.working.now")
+        switch availabilityState {
+        case .contactableNow:
+            return String(localized: "detail.contactable.now")
+        case .noCommonWorkday:
+            return String(localized: "detail.contactable.noCommonWorkday")
+        case .noCommonWorkingHours:
+            return String(localized: "detail.contactable.noCommonWorkingHours")
+        case .todayRestDay:
+            return restDayStatusText ?? String(localized: "detail.workdays.restDay")
+        case .nextAvailable(let nextOverlapDate):
+            return String(
+                format: String(localized: "detail.contactable.next"),
+                nextOverlapText(nextOverlapDate)
+            )
+        case .noOverlap, .invalidSchedule:
+            return String(localized: "detail.contactable.noNext")
         }
-        if let restDayStatusText {
-            return restDayStatusText
-        }
-        if let nextOverlapDate = overlap.nextOverlapDate {
-            return nextOverlapText(nextOverlapDate)
-        }
-        return String(localized: "clock.working.none")
     }
 
     var isLocalRestDay: Bool {
@@ -238,8 +444,8 @@ final class CityDetailViewModel: ObservableObject {
         )
     }
 
-    /// 可联系槽位（按本地 30 分钟时间轴排列）。提醒时间使用本地槽位，
-    /// 目标城市对应时刻由同一绝对时刻换算得到。
+    /// 每日时间模板（按本地 30 分钟时间轴排列），只检查每天工作时间。
+    /// 该模板继续用于休息日兼容和已有提醒校验；新提醒改用每周可提醒模板。
     var contactableSlots: [ContactableSlot] {
         guard let targetTZ = TimeZone(identifier: city.timezoneId),
               let localTZ = TimeZone(identifier: localTimezoneId) else {
@@ -345,7 +551,12 @@ final class CityDetailViewModel: ObservableObject {
         targetWorkStartMinutes = resolvedTargetHours.startMinutes
         targetWorkEndMinutes = resolvedTargetHours.endMinutes
         city.updateWorkHours(resolvedTargetHours)
-        city.updateWorkdays(targetWorkdays)
+        guard city.updateWorkdays(targetWorkdays) else {
+            targetWorkdays = city.workdays
+            reminderStatus = String(localized: "detail.workdays.invalid")
+            reminderStatusIsError = true
+            return false
+        }
         try? CityService.shared.modelContainer?.mainContext.save()
         NotificationCenter.default.post(name: .cityStoreDidChange, object: nil)
         return targetWorkdaysChanged
@@ -377,6 +588,30 @@ final class CityDetailViewModel: ObservableObject {
         weekdayPolicy: CityReminderWeekdayPolicy
     ) async -> Bool {
         reminderStatus = nil
+        switch availabilityState {
+        case .noCommonWorkday:
+            reminderStatus = CityReminderError.noCommonWorkday.localizedDescription
+            reminderStatusIsError = true
+            return false
+        case .noCommonWorkingHours:
+            reminderStatus = String(localized: "city.reminder.error.no-common-hours")
+            reminderStatusIsError = true
+            return false
+        case .invalidSchedule:
+            reminderStatus = CityReminderError.invalidTimezone.localizedDescription
+            reminderStatusIsError = true
+            return false
+        case .contactableNow, .todayRestDay, .nextAvailable, .noOverlap:
+            break
+        }
+        guard weeklyContactableSlots.contains(where: {
+            $0.localMinuteOfDay == localMinuteOfDay
+                && $0.targetMinuteOfDay == targetMinuteOfDay
+        }) else {
+            reminderStatus = String(localized: "city.reminder.error.no-common-hours")
+            reminderStatusIsError = true
+            return false
+        }
         guard !hasReminder(atLocalMinute: localMinuteOfDay) else {
             reminderStatus = String(localized: "city.reminder.duplicate")
             reminderStatusIsError = true

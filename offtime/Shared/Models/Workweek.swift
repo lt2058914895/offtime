@@ -26,7 +26,7 @@ struct Workweek: OptionSet, Hashable, Codable, Sendable {
     static let everyDay: Workweek = [
         .monday, .tuesday, .wednesday, .thursday, .friday, .saturday, .sunday
     ]
-    static let `default` = mondayToFriday
+    static let `default` = everyDay
 
     static let validRawValueMask = 0b1111111
 
@@ -144,7 +144,7 @@ enum WeekdayDisplayOrder {
     }
 }
 
-enum WorkweekDay: Int, CaseIterable, Identifiable {
+enum WorkweekDay: Int, CaseIterable, Identifiable, Hashable {
     case monday = 1
     case tuesday = 2
     case wednesday = 3

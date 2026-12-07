@@ -59,16 +59,32 @@
 "weekday.sun.short" = "Sun";
 
 // MARK: - City Detail
-"detail.contactable.period" = "Shared Contactable Time";
+"detail.contactable.period" = "Contactable Time";
+"detail.contactable.now" = "Contactable now";
+"detail.contactable.next" = "Next contactable: %@";
+"detail.contactable.noNext" = "No contactable time";
+"detail.contactable.localTimeBasis" = "Shown in %@ time";
+"detail.contactable.everyDay" = "Every day";
+"detail.contactable.dayRange" = "%@–%@";
 "detail.contactable.range" = "%@–%@ (%@%@)";
 "detail.contactable.none" = "No contactable time. Try adjusting your contactable hours.";
+"detail.contactable.noCommonWorkday" = "No shared days";
+"detail.contactable.noCommonWorkday.title" = "No shared contactable days";
+"detail.contactable.noCommonWorkday.detail" = "The two workweeks do not overlap.";
+"detail.contactable.noCommonWorkingHours" = "No time overlap";
+"detail.contactable.noCommonWorkingHours.title" = "Shared workdays, but no overlapping daily hours";
+"detail.contactable.noCommonWorkingHours.detail" = "Adjust the start or end time for either city.";
+"detail.contactable.invalid.title" = "Unable to calculate shared contactable time";
+"detail.contactable.invalid.detail" = "Check the time zones for the current and target cities.";
+"detail.contactable.workweeks" = "My contactable days: %@\nTarget city contactable days: %@";
+"detail.contactable.editLocal" = "Edit my contactable days";
+"detail.contactable.editTarget" = "Edit target city settings";
 "detail.current.time.prefix" = "Now";
 "detail.work.start" = "Start";
 "detail.work.end" = "End";
 "detail.work.dailyHours" = "Daily Contactable Hours";
-"detail.rules.title" = "Contactable Hours Settings";
-"detail.rules.hint" = "Defaults to Mon–Fri, 9:00–18:00, and can be adjusted.";
-"detail.rules.2" = "Shared contactable time is the overlap of both cities’ contactable hours.";
+"detail.rules.title" = "%@ Contactable Hours Settings";
+"detail.rules.hint" = "Defaults to every day, 8:00–22:00, and can be adjusted.";
 "detail.hours" = "h";
 "detail.localWorkHours.title" = "My Contactable Hours";
 "detail.localWorkHours.editHint" = "Open global contactable hours settings";
@@ -85,11 +101,15 @@
 "detail.workdays.expandHint" = "Expand the contactable day selector.";
 "detail.workdays.collapseHint" = "Collapse the contactable day selector.";
 "detail.workdays.restDay" = "Rest Day";
+"detail.workdays.invalid" = "Keep at least one contactable day";
 "detail.workdays.separator" = ", ";
-"detail.contactable.restDay" = "Today is a rest day. Next reachable time: %@";
+"detail.contactable.restDay" = "Next contactable: %@";
 "city.reminder.title" = "Reminder Settings";
-"city.reminder.hint" = "Tap a period to add or remove its reminder.";
+"city.reminder.hint" = "Triggers in %@ time; tap a period to add or remove its reminder.";
 "city.reminder.empty" = "No reminder periods available";
+"city.reminder.unavailable.title" = "New reminders are unavailable here";
+"city.reminder.noCommonWorkday.detail" = "Adjust either city's contactable days first.";
+"city.reminder.noCommonWorkingHours.detail" = "Adjust either city's daily contactable hours first.";
 "city.reminder.add" = "Add Reminder";
 "city.reminder.cancel" = "Cancel Reminder";
 "city.reminder.remove" = "Remove reminder";
@@ -104,8 +124,12 @@
 "city.reminder.error.authorization" = "Notifications are disabled. Enable them in Settings.";
 "city.reminder.error.timezone" = "The selected city time zone is unavailable.";
 "city.reminder.error.invalid-time" = "Reminder time must use 30-minute increments.";
+"city.reminder.error.no-common-workday" = "The current and target cities have no contactable days in common. Adjust either workweek.";
+"city.reminder.error.no-common-hours" = "The cities share workdays, but their daily contactable hours do not overlap.";
 "city.reminder.outdated" = "Reminders outside contactable hours";
+"city.reminder.existing.unavailable" = "Existing reminders affected by the current schedule";
 "city.reminder.remove.outdated" = "Remove outdated reminder";
+"city.reminder.remove.blocked" = "Remove reminder affected by the current schedule";
 
 // MARK: - City Picker
 "city.picker.title" = "Add City";
@@ -119,6 +143,8 @@
 "city.no.results" = "No cities found";
 "city.hint.add" = "Add this city";
 "city.hint.select" = "Select this city";
+"city.current.badge" = "Current city";
+"city.current.hint" = "Your current city does not need to be added to the clock list";
 "city.try.different" = "Try different keywords";
 "city.data.not.found" = "City data file not found";
 
@@ -334,6 +360,8 @@
 "reminder.status.notToday" = "Not today";
 "reminder.status.restDaySkip" = "Rest-day skip: %@";
 "reminder.status.notificationsOff" = "Notifications off";
+"reminder.status.noCommonWorkday" = "No shared days";
+"reminder.status.noCommonWorkday.detail" = "The two workweeks do not overlap. Adjust either workweek to restore this reminder.";
 "reminder.status.paused" = "Paused";
 "reminder.status.paused.detail" = "Resume to keep the original schedule";
 "reminder.section.paused" = "Paused";

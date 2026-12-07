@@ -3,6 +3,21 @@ import XCTest
 @testable import offtime
 
 final class MinuteTimeTests: XCTestCase {
+    func testProductDefaultsUseEveryDayAndEightToTwentyTwo() {
+        XCTAssertEqual(Workweek.default, .everyDay)
+        XCTAssertEqual(WorkHours.default, WorkHours(
+            startMinutes: 8 * 60,
+            endMinutes: 22 * 60
+        ))
+        XCTAssertEqual(AppSettings.defaults.localWorkdays, .everyDay)
+        XCTAssertEqual(AppSettings.defaults.localWorkHours, WorkHours.default)
+        XCTAssertFalse(WorkHours.default.isAllDay)
+        XCTAssertTrue(WorkHours(
+            startMinutes: 0,
+            endMinutes: MinuteTime.minutesPerDay
+        ).isAllDay)
+    }
+
     func testStepAlignmentOnlyAcceptsThirtyMinuteBoundaries() {
         XCTAssertTrue(MinuteTime.isTimeOfDayAlignedToStep(9 * 60))
         XCTAssertTrue(MinuteTime.isTimeOfDayAlignedToStep(9 * 60 + 30))

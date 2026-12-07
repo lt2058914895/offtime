@@ -35,6 +35,7 @@ struct ReminderListView: View {
         case remindedToday
         case notToday
         case notificationsOff
+        case noCommonWorkday
 
         var title: String {
             switch self {
@@ -50,6 +51,8 @@ struct ReminderListView: View {
                 return String(localized: "reminder.status.notToday")
             case .notificationsOff:
                 return String(localized: "reminder.status.notificationsOff")
+            case .noCommonWorkday:
+                return String(localized: "reminder.status.noCommonWorkday")
             }
         }
 
@@ -67,6 +70,8 @@ struct ReminderListView: View {
                 return "calendar"
             case .notificationsOff:
                 return "bell.slash.fill"
+            case .noCommonWorkday:
+                return "calendar.badge.exclamationmark"
             }
         }
 
@@ -76,7 +81,7 @@ struct ReminderListView: View {
                 return .secondary
             case .pending:
                 return .green
-            case .dueSoon:
+            case .dueSoon, .noCommonWorkday:
                 return .orange
             case .remindedToday, .notToday:
                 return .secondary
@@ -506,9 +511,14 @@ struct ReminderListView: View {
         let status = displayStatus(for: reminder, now: now)
         let timing = scheduleText(for: reminder, now: now)
         let isLocalReminder = reminder.timezoneId == reminder.targetTimezoneId
-        let restDayDetail = status == .notToday
-            ? restDaySkipDetail(for: reminder, now: now)
-            : nil
+        let statusDetail: String? = switch status {
+        case .notToday:
+            restDaySkipDetail(for: reminder, now: now)
+        case .noCommonWorkday:
+            String(localized: "reminder.status.noCommonWorkday.detail")
+        default:
+            nil
+        }
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
                 Text(weekdayPolicyText(for: reminder))
@@ -584,12 +594,12 @@ struct ReminderListView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let restDayDetail {
+            if let statusDetail {
                 HStack(alignment: .center, spacing: 6) {
-                    Image(systemName: "moon.zzz.fill")
+                    Image(systemName: status.icon)
                         .font(.caption2)
 
-                    Text(restDayDetail)
+                    Text(statusDetail)
                         .font(.caption2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -709,12 +719,31 @@ struct ReminderListView: View {
             return .pending
         }
 
+        let workdays = resolvedWorkdays(for: reminder)
+        if reminder.weekdayPolicy.includesTargetCity,
+           TimeZone(identifier: reminder.targetTimezoneId) == nil {
+            return .notToday
+        }
+        if reminder.weekdayPolicy.requiresWeekdayFiltering,
+           CityReminderScheduler.repeatWeekdays(
+               after: now,
+               timezoneId: reminder.timezoneId,
+               hour: reminder.hour,
+               minute: reminder.minute,
+               targetTimezoneId: reminder.targetTimezoneId,
+               localWorkdays: workdays.local,
+               targetWorkdays: workdays.target,
+               weekdayPolicy: reminder.weekdayPolicy
+           ).isEmpty {
+            return .noCommonWorkday
+        }
+
         if !CityReminderScheduler.isAllowedOccurrence(
                at: todayOccurrence,
                timezoneId: reminder.timezoneId,
                targetTimezoneId: reminder.targetTimezoneId,
-               localWorkdays: resolvedWorkdays(for: reminder).local,
-               targetWorkdays: resolvedWorkdays(for: reminder).target,
+               localWorkdays: workdays.local,
+               targetWorkdays: workdays.target,
                weekdayPolicy: reminder.weekdayPolicy
            ) {
             return .notToday

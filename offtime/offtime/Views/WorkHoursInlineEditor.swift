@@ -39,6 +39,7 @@ struct WorkHoursInlineEditor: View {
                     range: MinuteTime.stepMinutes...MinuteTime.minutesPerDay
                 )
             }
+
         }
     }
 

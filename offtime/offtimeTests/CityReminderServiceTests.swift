@@ -189,6 +189,11 @@ final class CityReminderServiceTests: XCTestCase {
 
     func testWeekdayReminderPersistsOneModelAndSchedulesFiveNotifications() async throws {
         let mock = MockNotificationCenter()
+        let cityID = insertCity(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Europe/London"
+        )
         let fixedNow = try date(
             timezoneId: "Asia/Shanghai",
             year: 2026,
@@ -200,11 +205,12 @@ final class CityReminderServiceTests: XCTestCase {
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            now: { fixedNow }
+            now: { fixedNow },
+            localWorkdays: { .mondayToFriday }
         )
 
         let group = try await service.addReminder(
-            cityID: UUID(),
+            cityID: cityID,
             cityName: "北京",
             timezoneId: "Asia/Shanghai",
             hour: 10,
@@ -222,6 +228,11 @@ final class CityReminderServiceTests: XCTestCase {
 
     func testBothCitiesWeekdayReminderSchedulesOnlyCommonWeekdays() async throws {
         let mock = MockNotificationCenter()
+        let cityID = insertCity(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "America/Los_Angeles"
+        )
         let fixedNow = try date(
             timezoneId: "Asia/Shanghai",
             year: 2026,
@@ -233,11 +244,12 @@ final class CityReminderServiceTests: XCTestCase {
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            now: { fixedNow }
+            now: { fixedNow },
+            localWorkdays: { .mondayToFriday }
         )
 
         let group = try await service.addReminder(
-            cityID: UUID(),
+            cityID: cityID,
             cityName: "北京",
             timezoneId: "Asia/Shanghai",
             hour: 9,
@@ -254,6 +266,93 @@ final class CityReminderServiceTests: XCTestCase {
         )
     }
 
+    func testDisjointBothCityWorkweeksReportNoCommonWorkday() async throws {
+        let mock = MockNotificationCenter()
+        let cityID = UUID()
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workdayMaskRaw: Workweek.tuesday.rawValue
+        )
+        city.id = cityID
+        context.insert(city)
+        try context.save()
+
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container,
+            localWorkdays: { .monday }
+        )
+
+        do {
+            _ = try await service.addReminder(
+                cityID: cityID,
+                cityName: "北京",
+                timezoneId: "Asia/Shanghai",
+                hour: 9,
+                minute: 0,
+                weekdayPolicy: .bothCities,
+                targetTimezoneId: "Asia/Shanghai",
+                targetHour: 9,
+                targetMinute: 0
+            )
+            XCTFail("Expected noCommonWorkday")
+        } catch {
+            XCTAssertEqual(error as? CityReminderError, .noCommonWorkday)
+        }
+
+        XCTAssertTrue(try context.fetch(FetchDescriptor<ReminderModel>()).isEmpty)
+        XCTAssertTrue(mock.requests.isEmpty)
+    }
+
+    func testWorkweekChangeToDisjointDaysKeepsReminderAndClearsSchedule() async throws {
+        let mock = MockNotificationCenter()
+        let cityID = UUID()
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        city.id = cityID
+        context.insert(city)
+        try context.save()
+
+        var localWorkdays = Workweek.mondayToFriday
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container,
+            localWorkdays: { localWorkdays }
+        )
+        let group = try await service.addReminder(
+            cityID: cityID,
+            cityName: "北京",
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 0,
+            weekdayPolicy: .bothCities,
+            targetTimezoneId: "Asia/Shanghai",
+            targetHour: 9,
+            targetMinute: 0
+        )
+        XCTAssertFalse(mock.requests.isEmpty)
+
+        localWorkdays = .monday
+        city.updateWorkdays(.tuesday)
+        try context.save()
+        let report = await service.rescheduleRemindersForWorkdayChanges(
+            localWorkdayChanged: true,
+            targetCityID: cityID
+        )
+
+        XCTAssertEqual(report.noCommonWorkdayCount, 1)
+        XCTAssertTrue(report.failures.isEmpty)
+        XCTAssertTrue(mock.requests.isEmpty)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<ReminderModel>()).count, 1)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<ReminderModel>()).first?.id.uuidString, group.id)
+    }
+
     func testCurrentCityWeekdayReminderSchedulesLocalWorkdays() async throws {
         let mock = MockNotificationCenter()
         let fixedNow = try date(
@@ -267,7 +366,8 @@ final class CityReminderServiceTests: XCTestCase {
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            now: { fixedNow }
+            now: { fixedNow },
+            localWorkdays: { .mondayToFriday }
         )
 
         let group = try await service.addReminder(
@@ -290,6 +390,11 @@ final class CityReminderServiceTests: XCTestCase {
 
     func testTargetCityWeekdayReminderSchedulesDaysThatAreWorkdaysThere() async throws {
         let mock = MockNotificationCenter()
+        let cityID = insertCity(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "America/Los_Angeles"
+        )
         let fixedNow = try date(
             timezoneId: "Asia/Shanghai",
             year: 2026,
@@ -301,11 +406,12 @@ final class CityReminderServiceTests: XCTestCase {
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            now: { fixedNow }
+            now: { fixedNow },
+            localWorkdays: { .mondayToFriday }
         )
 
         let group = try await service.addReminder(
-            cityID: UUID(),
+            cityID: cityID,
             cityName: "北京",
             timezoneId: "Asia/Shanghai",
             hour: 9,
@@ -503,8 +609,13 @@ final class CityReminderServiceTests: XCTestCase {
     }
 
     func testUpdateReminderPolicyPersistsAndReschedules() async throws {
+        let cityID = insertCity(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "America/Los_Angeles"
+        )
         let reminder = ReminderModel(
-            cityID: UUID(),
+            cityID: cityID,
             cityName: "北京",
             timezoneId: "Asia/Shanghai",
             hour: 9,
@@ -529,7 +640,8 @@ final class CityReminderServiceTests: XCTestCase {
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            now: { fixedNow }
+            now: { fixedNow },
+            localWorkdays: { .mondayToFriday }
         )
 
         try await service.updateReminderPolicy(
@@ -724,7 +836,13 @@ final class CityReminderServiceTests: XCTestCase {
 
     func testSynchronizeReplacesStaleWeekdayNotifications() async throws {
         let cityID = UUID()
-        let city = CityModel(cityName: "北京", cityEn: "Beijing", timezoneId: "Asia/Shanghai", sortIndex: 0)
+        let city = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            sortIndex: 0,
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
         city.id = cityID
         context.insert(city)
         try context.save()
@@ -761,7 +879,8 @@ final class CityReminderServiceTests: XCTestCase {
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            now: { fixedNow }
+            now: { fixedNow },
+            localWorkdays: { .mondayToFriday }
         )
 
         await service.synchronize()
@@ -1076,6 +1195,24 @@ final class CityReminderServiceTests: XCTestCase {
             BuiltInReminderSoundProvider().fingerprint(for: .alarm)
         )
         XCTAssertNotNil(refreshedRequest.content.sound)
+    }
+
+    @discardableResult
+    private func insertCity(
+        cityName: String,
+        cityEn: String,
+        timezoneId: String,
+        workdays: Workweek = .mondayToFriday
+    ) -> UUID {
+        let city = CityModel(
+            cityName: cityName,
+            cityEn: cityEn,
+            timezoneId: timezoneId,
+            workdayMaskRaw: workdays.rawValue
+        )
+        context.insert(city)
+        try? context.save()
+        return city.id
     }
 
     private func legacyNotificationRequest(for group: CityReminderGroup) -> UNNotificationRequest {

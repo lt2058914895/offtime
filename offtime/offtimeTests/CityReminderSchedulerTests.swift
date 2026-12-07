@@ -11,6 +11,8 @@ final class CityReminderSchedulerTests: XCTestCase {
                 hour: 9,
                 minute: 0,
                 targetTimezoneId: "America/Los_Angeles",
+                localWorkdays: .mondayToFriday,
+                targetWorkdays: .mondayToFriday,
                 weekdayPolicy: .bothCities
             )
         )
@@ -30,6 +32,8 @@ final class CityReminderSchedulerTests: XCTestCase {
                 hour: 9,
                 minute: 0,
                 targetTimezoneId: "America/Los_Angeles",
+                localWorkdays: .mondayToFriday,
+                targetWorkdays: .mondayToFriday,
                 weekdayPolicy: .bothCities
             )
         )
@@ -75,6 +79,8 @@ final class CityReminderSchedulerTests: XCTestCase {
                 hour: 9,
                 minute: 0,
                 targetTimezoneId: "America/Los_Angeles",
+                localWorkdays: .mondayToFriday,
+                targetWorkdays: .mondayToFriday,
                 weekdayPolicy: .bothCities
             )
         )
@@ -108,6 +114,7 @@ final class CityReminderSchedulerTests: XCTestCase {
                 hour: 9,
                 minute: 0,
                 targetTimezoneId: "America/Los_Angeles",
+                localWorkdays: .mondayToFriday,
                 weekdayPolicy: .currentCity
             )
         )
@@ -141,6 +148,8 @@ final class CityReminderSchedulerTests: XCTestCase {
                 hour: 9,
                 minute: 0,
                 targetTimezoneId: "America/Los_Angeles",
+                localWorkdays: .everyDay,
+                targetWorkdays: .mondayToFriday,
                 weekdayPolicy: .targetCity
             )
         )
@@ -218,6 +227,8 @@ final class CityReminderSchedulerTests: XCTestCase {
             hour: 9,
             minute: 0,
             targetTimezoneId: "America/Los_Angeles",
+            localWorkdays: .mondayToFriday,
+            targetWorkdays: .mondayToFriday,
             weekdayPolicy: .bothCities
         )
 
@@ -240,6 +251,7 @@ final class CityReminderSchedulerTests: XCTestCase {
             hour: 9,
             minute: 0,
             targetTimezoneId: "America/Los_Angeles",
+            localWorkdays: .mondayToFriday,
             weekdayPolicy: .currentCity
         )
 
@@ -262,6 +274,8 @@ final class CityReminderSchedulerTests: XCTestCase {
             hour: 9,
             minute: 0,
             targetTimezoneId: "America/Los_Angeles",
+            localWorkdays: .everyDay,
+            targetWorkdays: .mondayToFriday,
             weekdayPolicy: .targetCity
         )
 

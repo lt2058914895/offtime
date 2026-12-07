@@ -67,7 +67,11 @@ struct OnboardingView: View {
 
             VStack(spacing: 12) {
                 ForEach(viewModel.quickCities) { city in
-                    Button { toggleCity(city) } label: {
+                    let isCurrent = isCurrentCity(city)
+                    Button {
+                        guard !isCurrent else { return }
+                        toggleCity(city)
+                    } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn)).font(.body).fontWeight(.medium)
@@ -76,15 +80,30 @@ struct OnboardingView: View {
                                 }
                             }
                             Spacer()
-                            Image(systemName: viewModel.isAdded(city) ? "checkmark.circle.fill" : "plus.circle")
-                                .font(.title3)
-                                .foregroundColor(viewModel.isAdded(city) ? .green : .accentColor)
+                            if isCurrent {
+                                Text(String(localized: "city.current.badge"))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundColor(.accentColor)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(Color.accentColor.opacity(0.12))
+                                    .clipShape(Capsule())
+                            } else {
+                                Image(systemName: viewModel.isAdded(city) ? "checkmark.circle.fill" : "plus.circle")
+                                    .font(.title3)
+                                    .foregroundColor(viewModel.isAdded(city) ? .green : .accentColor)
+                            }
                         }
                         .padding(14)
                         .background(Color(.secondarySystemBackground))
                         .cornerRadius(12)
                     }
                     .buttonStyle(.plain)
+                    .disabled(isCurrent)
+                    .opacity(isCurrent ? 0.65 : 1)
+                    .accessibilityHint(String(localized: isCurrent
+                        ? "city.current.hint"
+                        : "city.hint.add"))
                 }
             }
             .padding(.horizontal)
@@ -149,7 +168,24 @@ struct OnboardingView: View {
     }
 
     private func toggleCity(_ city: OnboardingViewModel.QuickCity) {
+        guard !isCurrentCity(city) else { return }
         viewModel.toggle(city)
+    }
+
+    private func isCurrentCity(_ city: OnboardingViewModel.QuickCity) -> Bool {
+        let timezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
+        let matched = CityService.matchCity(
+            cityName: appEnvironment.settings.currentCityName ?? "",
+            timezoneId: timezoneId
+        )
+        return CityIdentity.isSameCity(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            timezoneId: city.timezoneId,
+            otherCityName: appEnvironment.settings.currentCityName ?? matched.name,
+            otherCityEn: appEnvironment.settings.currentCityEn ?? matched.en,
+            otherTimezoneId: timezoneId
+        )
     }
 
     private func featureRow(icon: String, title: LocalizedStringKey, desc: LocalizedStringKey) -> some View {

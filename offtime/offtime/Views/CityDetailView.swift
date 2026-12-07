@@ -66,8 +66,8 @@ struct CityDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                workHoursCard
                 overlapCard
+                workHoursCard
                 reminderCard
             }
             .padding()
@@ -171,15 +171,39 @@ struct CityDetailView: View {
         )
     }
 
+    private var localCityDisplayName: String {
+        CityDisplay.primaryName(
+            cityName: viewModel.localCityName,
+            cityEn: viewModel.localCityEn
+        )
+    }
+
+    private var targetCityDisplayName: String {
+        CityDisplay.primaryName(
+            cityName: viewModel.city.cityName,
+            cityEn: viewModel.city.cityEn
+        )
+    }
+
     // MARK: - Contactable Hours Settings（本地 + 目标城市合并卡片）
 
     private var workHoursCard: some View {
         detailCard {
             VStack(alignment: .leading, spacing: 16) {
-                cardHeader(
-                    title: "detail.rules.title",
-                    subtitle: "detail.rules.hint"
-                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(
+                        format: String(localized: "detail.rules.title"),
+                        targetCityDisplayName
+                    ))
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                    Text(String(localized: "detail.rules.hint"))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 dashedDivider()
 
@@ -192,7 +216,7 @@ struct CityDetailView: View {
                     timeText: viewModel.cityTime,
                     crossDay: viewModel.targetCrossDay,
                     hourlyHighlight: viewModel.targetHalfHourlyWorking,
-                    highlightColor: .blue,
+                    highlightColor: viewModel.isTargetRestDay ? restDayTimelineHighlight : .blue,
                     nowHour: viewModel.targetNowHour,
                     workStartMinutes: $viewModel.targetWorkStartMinutes,
                     workEndMinutes: $viewModel.targetWorkEndMinutes,
@@ -289,6 +313,14 @@ struct CityDetailView: View {
         return offset.hasPrefix("+") ? .green : .red
     }
 
+    private var restDayBadgeBackground: Color {
+        Color.orange.opacity(0.14)
+    }
+
+    private var restDayTimelineHighlight: Color {
+        Color.blue.opacity(0.3)
+    }
+
     private func cityWorkHoursSection(
         dstStatus: String?,
         countryCode: String,
@@ -372,7 +404,7 @@ struct CityDetailView: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .foregroundColor(.orange)
-                            .background(Color.orange.opacity(0.14))
+                            .background(restDayBadgeBackground)
                             .clipShape(Capsule())
                     }
                     Spacer(minLength: 12)
@@ -418,37 +450,182 @@ struct CityDetailView: View {
     private var overlapCard: some View {
         detailCard {
             VStack(alignment: .leading, spacing: 16) {
-                cardHeader(
-                    title: "detail.contactable.period",
-                    subtitle: "detail.rules.2"
-                ) {
-                    HStack(spacing: 2) {
-                        Image(systemName: viewModel.overlap.isCurrentlyOverlapping ? "phone.fill" : "phone")
-                        Text(viewModel.overlapStatusText)
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(viewModel.overlap.isCurrentlyOverlapping ? .green : .secondary)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "detail.contactable.period"))
+                        .font(.headline)
+                        .foregroundColor(.primary)
+
+                    Text(String(
+                        format: String(localized: "detail.contactable.localTimeBasis"),
+                        localCityDisplayName
+                    ))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                }
+                if isContactStatusVisible {
+                    contactStatusRow
                 }
                 dashedDivider()
-                TimelineBar(
-                    hourlyHighlight: viewModel.overlap.halfHourlyOverlap,
-                    highlightColor: .green,
-                    nowHour: viewModel.localNowHour
-                )
-                Text(viewModel.overlapSummary)
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
-                    .foregroundColor(viewModel.overlap.isCurrentlyOverlapping ? .green : .primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 12)
-                    .background(viewModel.overlap.isCurrentlyOverlapping ? Color.green.opacity(0.2) : Color.indigo.opacity(0.2))
-                    .cornerRadius(10)
+                switch viewModel.availabilityState {
+                case .noCommonWorkday:
+                    unavailableScheduleContent(
+                        title: "detail.contactable.noCommonWorkday.title",
+                        detail: "detail.contactable.noCommonWorkday.detail"
+                    )
+                case .noCommonWorkingHours:
+                    unavailableScheduleContent(
+                        title: "detail.contactable.noCommonWorkingHours.title",
+                        detail: "detail.contactable.noCommonWorkingHours.detail"
+                    )
+                case .invalidSchedule:
+                    unavailableScheduleContent(
+                        title: "detail.contactable.invalid.title",
+                        detail: "detail.contactable.invalid.detail"
+                    )
+                case .contactableNow, .todayRestDay, .nextAvailable, .noOverlap:
+                    weeklyScheduleContent
+                }
             }
         }
+    }
+
+    private var isContactStatusVisible: Bool {
+        switch viewModel.availabilityState {
+        case .contactableNow, .todayRestDay, .nextAvailable, .noOverlap:
+            return true
+        case .noCommonWorkday, .noCommonWorkingHours, .invalidSchedule:
+            return false
+        }
+    }
+
+    private var contactStatusRow: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: viewModel.overlap.isCurrentlyOverlapping ? "phone.fill" : "phone")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(viewModel.overlap.isCurrentlyOverlapping ? .green : .secondary)
+
+            Text(viewModel.overlapStatusText)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(viewModel.overlap.isCurrentlyOverlapping ? .green : .primary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            viewModel.overlap.isCurrentlyOverlapping
+                ? Color.green.opacity(0.12)
+                : Color.indigo.opacity(0.08)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var weeklyScheduleContent: some View {
+        let groups = viewModel.weeklyContactableScheduleGroups
+
+        return VStack(spacing: 0) {
+            ForEach(groups) { group in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(viewModel.weekdayLabel(for: group))
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minWidth: 82, alignment: .leading)
+
+                    VStack(alignment: .trailing, spacing: 3) {
+                        ForEach(group.ranges) { range in
+                            Text(range.text)
+                                .font(.subheadline.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundColor(.primary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(.vertical, 9)
+                .accessibilityElement(children: .combine)
+
+                if group.id != groups.last?.id {
+                    Divider()
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .background(
+            viewModel.overlap.isCurrentlyOverlapping
+                ? Color.green.opacity(0.12)
+                : Color.indigo.opacity(0.1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func unavailableScheduleContent(
+        title: LocalizedStringKey,
+        detail: LocalizedStringKey
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "calendar.badge.exclamationmark")
+                    .font(.headline)
+                    .foregroundColor(.orange)
+                    .frame(width: 28, height: 28)
+                    .background(Color.orange.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.headline)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Text(String(
+                format: String(localized: "detail.contactable.workweeks"),
+                viewModel.localWorkdays.summary,
+                viewModel.targetWorkdays.summary
+            ))
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    scheduleEditActions
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    scheduleEditActions
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color.orange.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var scheduleEditActions: some View {
+        NavigationLink {
+            LocalWorkHoursSettingsView()
+        } label: {
+            Text(String(localized: "detail.contactable.editLocal"))
+                .font(.caption.weight(.semibold))
+        }
+        .buttonStyle(.borderless)
+
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isTargetWorkweekExpanded = true
+            }
+        } label: {
+            Text(String(localized: "detail.contactable.editTarget"))
+                .font(.caption.weight(.semibold))
+        }
+        .buttonStyle(.borderless)
     }
 
     // MARK: - City Reminder
@@ -456,14 +633,28 @@ struct CityDetailView: View {
     private var reminderCard: some View {
         detailCard {
             VStack(alignment: .leading, spacing: 12) {
-                cardHeader(
-                    title: "city.reminder.title",
-                    subtitle: "city.reminder.hint"
-                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "city.reminder.title"))
+                        .font(.headline)
+                        .foregroundColor(.primary)
+
+                    Text(String(
+                        format: String(localized: "city.reminder.hint"),
+                        localCityDisplayName
+                    ))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 dashedDivider()
 
-                let contactableSlots = viewModel.contactableSlots
-                if !contactableSlots.isEmpty {
+                let reminderCreationUnavailable = viewModel.isReminderCreationUnavailable
+                let contactableSlots = reminderCreationUnavailable
+                    ? []
+                    : viewModel.weeklyContactableSlots
+                if reminderCreationUnavailable {
+                    reminderUnavailableContent
+                } else if !contactableSlots.isEmpty {
                     ForEach(contactableSlots) { slot in
                         ReminderRow(
                             targetMinuteOfDay: slot.targetMinuteOfDay,
@@ -493,21 +684,28 @@ struct CityDetailView: View {
                         .padding(.vertical, 8)
                 }
 
-                let orphaned = viewModel.orphanedReminders
-                if !orphaned.isEmpty {
+                let unavailableReminders = reminderCreationUnavailable
+                    ? viewModel.reminders
+                    : viewModel.orphanedReminders
+                if !unavailableReminders.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 4) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.caption2)
                                 .foregroundColor(.orange)
-                            Text(String(localized: "city.reminder.outdated"))
+                            Text(String(localized: reminderCreationUnavailable
+                                ? "city.reminder.existing.unavailable"
+                                : "city.reminder.outdated"))
                                 .font(.caption2)
                                 .foregroundColor(.orange)
                         }
-                        ForEach(orphaned) { reminder in
+                        ForEach(unavailableReminders) { reminder in
                             OrphanedReminderRow(
                                 reminder: reminder,
                                 cityName: CityDisplay.primaryName(cityName: viewModel.city.cityName, cityEn: viewModel.city.cityEn),
+                                removalAccessibilityLabel: String(localized: reminderCreationUnavailable
+                                    ? "city.reminder.remove.blocked"
+                                    : "city.reminder.remove.outdated"),
                                 isProcessing: processingReminderSlots.contains(
                                     reminder.hour * MinuteTime.minutesPerHour + reminder.minute
                                 ),
@@ -533,6 +731,35 @@ struct CityDetailView: View {
                 }
             }
         }
+    }
+
+    private var reminderUnavailableContent: some View {
+        let detailKey: LocalizedStringKey = switch viewModel.availabilityState {
+        case .noCommonWorkday:
+            "city.reminder.noCommonWorkday.detail"
+        case .noCommonWorkingHours:
+            "city.reminder.noCommonWorkingHours.detail"
+        default:
+            "city.reminder.empty"
+        }
+
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "calendar.badge.exclamationmark")
+                .font(.caption)
+                .foregroundColor(.orange)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(String(localized: "city.reminder.unavailable.title"))
+                    .font(.caption.weight(.semibold))
+                Text(detailKey)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.orange.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func toggleReminder(
@@ -577,7 +804,7 @@ struct CityDetailView: View {
         @ViewBuilder accessory: () -> some View = { EmptyView() }
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.headline)
@@ -758,6 +985,7 @@ private struct ReminderRow: View, Equatable {
 private struct OrphanedReminderRow: View {
     let reminder: CityReminderGroup
     let cityName: String
+    let removalAccessibilityLabel: String
     let isProcessing: Bool
     let onRemove: () -> Void
 
@@ -809,7 +1037,7 @@ private struct OrphanedReminderRow: View {
         .padding(.vertical, 10)
         .background(Color.orange.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 14))
-        .accessibilityLabel(String(localized: "city.reminder.remove.outdated"))
+        .accessibilityLabel(removalAccessibilityLabel)
     }
 }
 

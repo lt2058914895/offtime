@@ -7,6 +7,20 @@ struct CityPickerView: View {
     @Environment(\.dismiss) private var dismiss
     
     let onCitySelected: (CitySuggestion) -> Void
+
+    init(
+        onCitySelected: @escaping (CitySuggestion) -> Void,
+        currentCityName: String? = nil,
+        currentCityEn: String? = nil,
+        currentTimezoneId: String? = nil
+    ) {
+        self.onCitySelected = onCitySelected
+        _viewModel = StateObject(wrappedValue: CityPickerViewModel(
+            currentCityName: currentCityName,
+            currentCityEn: currentCityEn,
+            currentTimezoneId: currentTimezoneId
+        ))
+    }
     
     var body: some View {
         ZStack {
@@ -41,6 +55,10 @@ struct CityPickerView: View {
     
     private func selectCity(_ city: CitySuggestion) {
         Task {
+            if viewModel.isCurrentCity(city) {
+                toastMessage = String(localized: "city.current.hint")
+                return
+            }
             let exists = await viewModel.checkCityExists(cityEn: city.cityEn, timezoneId: city.timezoneId)
             if exists {
                 toastMessage = String(localized: "clock.city.exists")

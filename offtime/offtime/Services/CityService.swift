@@ -68,6 +68,10 @@ final class CityService {
         context: ModelContext? = nil
     ) throws {
         let ctx = try resolveContext(context)
+        if let workdays,
+           !Workweek.isValidStoredRawValue(workdays.rawValue) {
+            throw CityError.invalidWorkweek
+        }
 
         // 判重：规范化英文名 + 时区 联合唯一（中文名不参与，避免同名不同城误判）
         if try findExisting(cityEn: cityEn, timezoneId: timezoneId, context: ctx) != nil {
@@ -199,7 +203,10 @@ final class CityService {
         guard let city = try ctx.fetch(fetch).first else {
             throw CityError.notFound
         }
-        let sanitized = Workweek(storedRawValue: workdays.rawValue)
+        guard Workweek.isValidStoredRawValue(workdays.rawValue) else {
+            throw CityError.invalidWorkweek
+        }
+        let sanitized = Workweek(rawValue: workdays.rawValue)
         guard city.workdays != sanitized else { return false }
         city.updateWorkdays(sanitized)
         try ctx.save()
@@ -293,6 +300,7 @@ final class CityService {
 enum CityError: Error, Equatable {
     case alreadyExists
     case notFound
+    case invalidWorkweek
     case databaseError(String)
     case storeUnavailable
 }

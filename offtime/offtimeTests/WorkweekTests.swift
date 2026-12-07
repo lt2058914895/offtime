@@ -76,12 +76,72 @@ final class WorkweekTests: XCTestCase {
         XCTAssertTrue(Workweek.mondayToFriday.contains(date: monday, timeZone: timezone))
     }
 
-    func testInvalidStoredValuesFallBackToMondayToFriday() {
-        XCTAssertEqual(Workweek(storedRawValue: nil), .mondayToFriday)
-        XCTAssertEqual(Workweek(storedRawValue: 0), .mondayToFriday)
-        XCTAssertEqual(Workweek(storedRawValue: -1), .mondayToFriday)
-        XCTAssertEqual(Workweek(storedRawValue: 0b1000000 | 0b10000000), .mondayToFriday)
+    func testInvalidStoredValuesFallBackToEveryDay() {
+        XCTAssertEqual(Workweek(storedRawValue: nil), .everyDay)
+        XCTAssertEqual(Workweek(storedRawValue: 0), .everyDay)
+        XCTAssertEqual(Workweek(storedRawValue: -1), .everyDay)
+        XCTAssertEqual(Workweek(storedRawValue: 0b1000000 | 0b10000000), .everyDay)
         XCTAssertEqual(Workweek(storedRawValue: 0b1000000), .sunday)
+    }
+
+    @MainActor
+    func testEmptyWorkweekCannotBeWrittenToModelOrSettings() {
+        let city = CityModel(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            workdayMaskRaw: Workweek.everyDay.rawValue
+        )
+        XCTAssertFalse(city.updateWorkdays(Workweek(rawValue: 0)))
+        XCTAssertEqual(city.workdays, .everyDay)
+
+        let newCity = CityModel(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workdayMaskRaw: Workweek(rawValue: 0).rawValue
+        )
+        XCTAssertEqual(newCity.workdayMaskRaw, Workweek.everyDay.rawValue)
+
+        var settings = AppSettings.defaults
+        settings.localWorkdays = Workweek(rawValue: 0)
+        XCTAssertEqual(settings.localWorkdays, .everyDay)
+    }
+
+    @MainActor
+    func testCityServiceRejectsEmptyWorkweek() throws {
+        let container = try ModelContainer(
+            for: CityModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let city = CityModel(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            workdayMaskRaw: Workweek.everyDay.rawValue
+        )
+        context.insert(city)
+        try context.save()
+
+        XCTAssertThrowsError(try CityService.shared.addCity(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "Asia/Shanghai",
+            workdays: Workweek(rawValue: 0),
+            context: context
+        )) { error in
+            XCTAssertEqual(error as? CityError, .invalidWorkweek)
+        }
+
+        XCTAssertThrowsError(try CityService.shared.updateWorkdays(
+            id: city.id,
+            workdays: Workweek(rawValue: 0),
+            context: context
+        )) { error in
+            XCTAssertEqual(error as? CityError, .invalidWorkweek)
+        }
+        XCTAssertEqual(city.workdays, .everyDay)
     }
 
     func testPresetMatchingFallsBackToCustom() throws {
@@ -94,7 +154,7 @@ final class WorkweekTests: XCTestCase {
     }
 
     @MainActor
-    func testLegacyCityWorkdaysMigrateToMondayToFriday() {
+    func testLegacyCityWorkdaysMigrateToEveryDay() {
         let city = CityModel(
             cityName: "上海",
             cityEn: "Shanghai",
@@ -102,9 +162,9 @@ final class WorkweekTests: XCTestCase {
         )
 
         XCTAssertNil(city.workdayMaskRaw)
-        XCTAssertEqual(city.workdays, .mondayToFriday)
+        XCTAssertEqual(city.workdays, .everyDay)
         XCTAssertTrue(city.migrateLegacyWorkdaysIfNeeded())
-        XCTAssertEqual(city.workdayMaskRaw, Workweek.mondayToFriday.rawValue)
+        XCTAssertEqual(city.workdayMaskRaw, Workweek.everyDay.rawValue)
         XCTAssertFalse(city.migrateLegacyWorkdaysIfNeeded())
     }
 

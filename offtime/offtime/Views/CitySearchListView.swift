@@ -222,12 +222,15 @@ struct CitySearchListView: View {
     // MARK: - 城市行
 
     private func cityRow(_ city: CitySuggestion, countryName: String?) -> some View {
+        let isCurrent = showAddButton && viewModel.isCurrentCity(city)
         let isAdded = showAddButton
             && viewModel.addedCityKeys.contains(
                 CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
             )
+        let isDisabled = isCurrent || isAdded
 
         return Button(action: {
+            guard !isDisabled else { return }
             onCitySelected(city)
         }) {
             HStack(spacing: 12) {
@@ -257,7 +260,15 @@ struct CitySearchListView: View {
                     .monospacedDigit()
 
                 if showAddButton {
-                    if isAdded {
+                    if isCurrent {
+                        Text(String(localized: "city.current.badge"))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundColor(.accentColor)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.accentColor.opacity(0.12))
+                            .clipShape(Capsule())
+                    } else if isAdded {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.title3)
                             .foregroundColor(.green)
@@ -274,9 +285,12 @@ struct CitySearchListView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(isAdded ? 0.7 : 1)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.65 : 1)
         .listRowBackground(Color(.secondarySystemGroupedBackground))
-        .accessibilityHint(showAddButton ? String(localized: "city.hint.add") : String(localized: "city.hint.select"))
+        .accessibilityHint(isCurrent
+            ? String(localized: "city.current.hint")
+            : String(localized: showAddButton ? "city.hint.add" : "city.hint.select"))
     }
 
     /// 副标题：搜索时附加国家名，避免同名城市混淆；城市名与英文名相同时不重复显示

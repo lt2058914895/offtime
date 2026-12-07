@@ -29,6 +29,35 @@ struct ClockListView: View {
 
     private var localCityName: String? {
         appEnvironment.settings.currentCityName
+            ?? CityService.matchCity(
+                cityName: "",
+                timezoneId: localTimezoneId
+            ).name
+    }
+
+    private var localCityEn: String? {
+        appEnvironment.settings.currentCityEn
+            ?? CityService.matchCity(
+                cityName: "",
+                timezoneId: localTimezoneId
+            ).en
+    }
+
+    /// 当前城市不作为目标城市展示；数据库记录保留，以便切换当前城市后恢复。
+    private var visibleCities: [CityModel] {
+        viewModel.visibleCities(
+            currentCityName: localCityName,
+            currentCityEn: localCityEn,
+            currentTimezoneId: localTimezoneId
+        )
+    }
+
+    private var visibleCityIDs: Set<UUID> {
+        Set(visibleCities.map(\.id))
+    }
+
+    private var allVisibleSelected: Bool {
+        !visibleCities.isEmpty && viewModel.selectedCityIds == visibleCityIDs
     }
 
     /// Timer 只在「App 在前台」且「当前是时钟 Tab」时运行：
@@ -56,7 +85,7 @@ struct ClockListView: View {
                     iphoneLayout
                 }
                 
-                if viewModel.cities.isEmpty && viewModel.viewState == .idle {
+                if visibleCities.isEmpty && viewModel.viewState == .idle {
                     EmptyStateView()
                 }
                 
@@ -68,7 +97,7 @@ struct ClockListView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    if !viewModel.cities.isEmpty {
+                    if !visibleCities.isEmpty {
                         Button(isEditing ? String(localized: "common.done") : String(localized: "clock.manage")) {
                             toggleEditMode()
                         }
@@ -89,13 +118,17 @@ struct ClockListView: View {
                     CityPickerView(onCitySelected: { city in
                         viewModel.addCity(cityName: city.cityName, cityEn: city.cityEn, timezoneId: city.timezoneId, country: city.country)
                         path.removeLast()
-                    })
+                    },
+                    currentCityName: localCityName,
+                    currentCityEn: localCityEn,
+                    currentTimezoneId: localTimezoneId
+                    )
                 case .contactPage:
                     ContactView()
                 case .citySelector:
                     EmptyView()
                 case .cityDetail(let cityId):
-                    if let city = viewModel.cities.first(where: { $0.id == cityId }) {
+                    if let city = visibleCities.first(where: { $0.id == cityId }) {
                         CityDetailView(city: city)
                     } else {
                         EmptyView()
@@ -119,9 +152,9 @@ struct ClockListView: View {
             .onChange(of: appEnvironment.settings.use24Hour) { _, newValue in
                 viewModel.use24Hour = newValue
             }
-            .onChange(of: viewModel.cities.isEmpty) { _, isEmpty in
-                // 城市全部删除后自动退出编辑模式并清空勾选
-                if isEmpty && isEditing {
+            .onChange(of: visibleCities.map(\.id)) { _, visibleIDs in
+                viewModel.selectedCityIds.formIntersection(Set(visibleIDs))
+                if visibleIDs.isEmpty && isEditing {
                     withAnimation {
                         isEditing = false
                     }
@@ -174,10 +207,14 @@ struct ClockListView: View {
     private var editActionBar: some View {
         HStack(spacing: 12) {
             Button {
-                viewModel.toggleSelectAll()
+                if allVisibleSelected {
+                    viewModel.clearSelection()
+                } else {
+                    viewModel.selectCities(ids: visibleCities.map(\.id))
+                }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: viewModel.allSelected ? "checkmark.circle.fill" : "circle")
+                    Image(systemName: allVisibleSelected ? "checkmark.circle.fill" : "circle")
                     Text(String(localized: "clock.select.all"))
                 }
             }
@@ -230,12 +267,12 @@ struct ClockListView: View {
             }
             List {
                 if isEditing {
-                    ForEach(viewModel.cities) { city in
+                    ForEach(visibleCities) { city in
                         clockListCell(city)
                     }
                     .onMove(perform: move)
                 } else {
-                    ForEach(viewModel.cities) { city in
+                    ForEach(visibleCities) { city in
                         clockListCell(city)
                     }
                 }
@@ -260,11 +297,14 @@ struct ClockListView: View {
             workingHoursOverlap: viewModel.getWorkingHoursOverlap(
                 city: city,
                 localTimezoneId: localTimezoneId,
+                localCityName: localCityName,
+                localCityEn: localCityEn,
                 localWorkHours: appEnvironment.settings.localWorkHours,
                 localWorkdays: appEnvironment.settings.localWorkdays
             ),
             localTimezoneId: localTimezoneId,
             localCityName: localCityName,
+            localCityEn: localCityEn,
             isEditMode: isEditing,
             isSelected: viewModel.selectedCityIds.contains(city.id),
             onToggleSelection: {
@@ -300,7 +340,7 @@ struct ClockListView: View {
                     GridItem(.flexible(), spacing: 16),
                     GridItem(.flexible(), spacing: 16)
                 ], spacing: 16) {
-                    ForEach(viewModel.cities) { city in
+                    ForEach(visibleCities) { city in
                        ClockGridCell(
                            city: city,
                            time: viewModel.getLocalTime(city: city),
@@ -313,11 +353,14 @@ struct ClockListView: View {
                         workingHoursOverlap: viewModel.getWorkingHoursOverlap(
                             city: city,
                             localTimezoneId: localTimezoneId,
+                            localCityName: localCityName,
+                            localCityEn: localCityEn,
                             localWorkHours: appEnvironment.settings.localWorkHours,
                             localWorkdays: appEnvironment.settings.localWorkdays
                         ),
                         localTimezoneId: localTimezoneId,
                         localCityName: localCityName,
+                        localCityEn: localCityEn,
                         isEditMode: isEditing,
                             isSelected: viewModel.selectedCityIds.contains(city.id),
                             onToggleSelection: {
@@ -348,8 +391,9 @@ struct ClockListView: View {
     }
     
     private func move(from source: IndexSet, to destination: Int) {
-        viewModel.cities.move(fromOffsets: source, toOffset: destination)
-        viewModel.reorderCities(viewModel.cities)
+        var reordered = visibleCities
+        reordered.move(fromOffsets: source, toOffset: destination)
+        viewModel.reorderCities(reordered)
     }
     
     /// 切换管理模式；退出时清空勾选，避免残留选中状态
@@ -376,6 +420,7 @@ struct ClockListCell: View {
     let workingHoursOverlap: WorkingHoursOverlap
     let localTimezoneId: String
     let localCityName: String?
+    let localCityEn: String?
     var isEditMode: Bool = false
     var isSelected: Bool = false
     var onToggleSelection: () -> Void = {}
@@ -386,8 +431,14 @@ struct ClockListCell: View {
 
     /// 是否为设置页当前城市（城市名+时区均匹配才标记"本地"）
     private var isLocal: Bool {
-        guard let localCityName else { return false }
-        return city.timezoneId == localTimezoneId && city.cityName == localCityName
+        CityIdentity.isSameCity(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            timezoneId: city.timezoneId,
+            otherCityName: localCityName,
+            otherCityEn: localCityEn,
+            otherTimezoneId: localTimezoneId
+        )
     }
     
     var body: some View {
@@ -527,6 +578,7 @@ struct ClockGridCell: View {
     let workingHoursOverlap: WorkingHoursOverlap
     let localTimezoneId: String
     let localCityName: String?
+    let localCityEn: String?
     var isEditMode: Bool = false
     var isSelected: Bool = false
     var onToggleSelection: () -> Void = {}
@@ -537,8 +589,14 @@ struct ClockGridCell: View {
 
     /// 是否为设置页当前城市（城市名+时区均匹配才标记"本地"）
     private var isLocal: Bool {
-        guard let localCityName else { return false }
-        return city.timezoneId == localTimezoneId && city.cityName == localCityName
+        CityIdentity.isSameCity(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            timezoneId: city.timezoneId,
+            otherCityName: localCityName,
+            otherCityEn: localCityEn,
+            otherTimezoneId: localTimezoneId
+        )
     }
 
     var body: some View {

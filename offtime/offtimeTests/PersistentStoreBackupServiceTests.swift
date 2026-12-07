@@ -21,6 +21,7 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         service = nil
     }
 
+    @MainActor
     func testCreateBackupCopiesStoreSidecarsAndManifest() throws {
         try "database".write(to: storeURL, atomically: true, encoding: .utf8)
         try "wal".write(to: walURL, atomically: true, encoding: .utf8)
@@ -42,6 +43,13 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: backupURL.appendingPathComponent("manifest.json").path
         ))
+        let manifestData = try Data(
+            contentsOf: backupURL.appendingPathComponent("manifest.json")
+        )
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let manifest = try decoder.decode(StoreBackupManifest.self, from: manifestData)
+        XCTAssertEqual(manifest.schemaVersion, AppStoreSchemaV2.versionIdentifier.description)
     }
 
     func testCreateBackupIfNeededCreatesFirstBackup() throws {
@@ -162,13 +170,14 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         XCTAssertEqual(replacedDatabase, "broken-database")
     }
 
-    func testMigrationPlanRegistersCurrentSchema() {
+    func testMigrationPlanRegistersV1AndCurrentSchema() {
         XCTAssertEqual(
             AppStoreMigrationPlan.schemas.map { ObjectIdentifier($0) },
-            [ObjectIdentifier(AppStoreSchemaV1.self)]
+            [ObjectIdentifier(AppStoreSchemaV1.self), ObjectIdentifier(AppStoreSchemaV2.self)]
         )
-        XCTAssertTrue(AppStoreMigrationPlan.stages.isEmpty)
+        XCTAssertEqual(AppStoreMigrationPlan.stages.count, 1)
         XCTAssertEqual(AppStoreSchemaV1.models.count, 3)
+        XCTAssertEqual(AppStoreSchemaV2.models.count, 3)
     }
 
     private func backupURLs() throws -> [URL] {

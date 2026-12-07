@@ -11,16 +11,16 @@ final class CityModel {
     var country: String = ""
     var sortIndex: Int
     /// 旧版整点字段：保留写入，供旧版本回退读取；新逻辑只读取分钟字段。
-    var workStartHour: Int = 9
-    var workEndHour: Int = 18
-    var localWorkStart: Int = 9
-    var localWorkEnd: Int = 18
+    var workStartHour: Int = 8
+    var workEndHour: Int = 22
+    var localWorkStart: Int = 8
+    var localWorkEnd: Int = 22
     /// 分钟制工作时段（距离当天 00:00 的分钟数）。为兼容旧库，缺失时回退到整点字段。
     var workStartMinutes: Int?
     var workEndMinutes: Int?
     var localWorkStartMinutes: Int?
     var localWorkEndMinutes: Int?
-    /// 目标城市每周工作日。缺失或非法时回退周一至周五。
+    /// 目标城市每周工作日。缺失或非法时回退每天。
     var workdayMaskRaw: Int?
     
     init(
@@ -30,10 +30,10 @@ final class CityModel {
         timezoneId: String,
         country: String = "",
         sortIndex: Int = 0,
-        workStartHour: Int = 9,
-        workEndHour: Int = 18,
-        localWorkStart: Int = 9,
-        localWorkEnd: Int = 18,
+        workStartHour: Int = 8,
+        workEndHour: Int = 22,
+        localWorkStart: Int = 8,
+        localWorkEnd: Int = 22,
         workStartMinutes: Int? = nil,
         workEndMinutes: Int? = nil,
         localWorkStartMinutes: Int? = nil,
@@ -48,6 +48,13 @@ final class CityModel {
             startMinutes: localWorkStartMinutes ?? localWorkStart * MinuteTime.minutesPerHour,
             endMinutes: localWorkEndMinutes ?? localWorkEnd * MinuteTime.minutesPerHour
         )
+        let resolvedWorkdayMaskRaw: Int?
+        if let workdayMaskRaw,
+           !Workweek.isValidStoredRawValue(workdayMaskRaw) {
+            resolvedWorkdayMaskRaw = Workweek.everyDay.rawValue
+        } else {
+            resolvedWorkdayMaskRaw = workdayMaskRaw
+        }
 
         self.id = id
         self.cityName = cityName
@@ -63,7 +70,7 @@ final class CityModel {
         self.workEndMinutes = targetHours.end
         self.localWorkStartMinutes = currentHours.start
         self.localWorkEndMinutes = currentHours.end
-        self.workdayMaskRaw = workdayMaskRaw
+        self.workdayMaskRaw = resolvedWorkdayMaskRaw
     }
 }
 
@@ -90,7 +97,7 @@ extension CityModel {
         ).sanitized()
     }
 
-    /// 目标城市每周工作日。旧数据或非法值回退周一至周五。
+    /// 目标城市每周工作日。旧数据或非法值回退每天。
     var workdays: Workweek {
         Workweek(storedRawValue: workdayMaskRaw)
     }
@@ -111,8 +118,13 @@ extension CityModel {
         localWorkEnd = MinuteTime.hour(of: sanitized.endMinutes)
     }
 
-    func updateWorkdays(_ workweek: Workweek) {
+    @discardableResult
+    func updateWorkdays(_ workweek: Workweek) -> Bool {
+        guard Workweek.isValidStoredRawValue(workweek.rawValue) else {
+            return false
+        }
         workdayMaskRaw = workweek.rawValue
+        return true
     }
 
     /// 把旧数据中的整点字段补写成分钟字段。返回是否发生了修改。
@@ -132,13 +144,13 @@ extension CityModel {
         return true
     }
 
-    /// 旧库没有工作日字段时补写周一至周五，保证升级后默认行为不变。
+    /// 旧库没有工作日字段时补写每天，与当前产品默认值保持一致。
     @discardableResult
     func migrateLegacyWorkdaysIfNeeded() -> Bool {
         guard !Workweek.isValidStoredRawValue(workdayMaskRaw ?? 0) else {
             return false
         }
-        workdayMaskRaw = Workweek.mondayToFriday.rawValue
+        workdayMaskRaw = Workweek.everyDay.rawValue
         return true
     }
 }
@@ -369,7 +381,7 @@ extension AppSettings {
         currentCityEn: nil,
         localWorkStartMinutes: MinuteTime.defaultWorkStartMinutes,
         localWorkEndMinutes: MinuteTime.defaultWorkEndMinutes,
-        localWorkdayMask: Workweek.mondayToFriday.rawValue
+        localWorkdayMask: Workweek.everyDay.rawValue
     )
 
     var localWorkHours: WorkHours {
@@ -388,7 +400,10 @@ extension AppSettings {
 
     var localWorkdays: Workweek {
         get { Workweek(storedRawValue: localWorkdayMask) }
-        set { localWorkdayMask = newValue.rawValue }
+        set {
+            guard Workweek.isValidStoredRawValue(newValue.rawValue) else { return }
+            localWorkdayMask = newValue.rawValue
+        }
     }
 
     static var storedLocalWorkdays: Workweek {
