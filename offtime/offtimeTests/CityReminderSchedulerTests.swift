@@ -23,6 +23,39 @@ final class CityReminderSchedulerTests: XCTestCase {
         )
     }
 
+    func testNextOccurrenceSkipsNonexistentTimeOnSpringForward() throws {
+        let after = try date(
+            timezoneId: "America/New_York",
+            year: 2026,
+            month: 3,
+            day: 8,
+            hour: 1,
+            minute: 0
+        )
+        let occurrence = try XCTUnwrap(
+            CityReminderScheduler.nextOccurrence(
+                after: after,
+                timezoneId: "America/New_York",
+                hour: 2,
+                minute: 30,
+                targetTimezoneId: "America/New_York",
+                weekdayPolicy: .everyDay
+            )
+        )
+
+        XCTAssertEqual(
+            occurrence,
+            try date(
+                timezoneId: "America/New_York",
+                year: 2026,
+                month: 3,
+                day: 9,
+                hour: 2,
+                minute: 30
+            )
+        )
+    }
+
     func testWeekdayOnlyReminderSkipsWeekend() throws {
         let after = try date(year: 2026, month: 8, day: 21, hour: 10, minute: 0)
         let occurrence = try XCTUnwrap(

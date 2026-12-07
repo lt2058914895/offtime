@@ -140,6 +140,85 @@ final class CityReminderServiceTests: XCTestCase {
         XCTAssertTrue(mock.requests.isEmpty)
     }
 
+    func testAddReminderRejectsInvalidTargetTime() async throws {
+        let mock = MockNotificationCenter()
+        let service = CityReminderService(notificationCenter: mock, modelContainer: container)
+
+        do {
+            _ = try await service.addReminder(
+                cityID: UUID(),
+                cityName: "上海",
+                timezoneId: "Asia/Shanghai",
+                hour: 9,
+                minute: 0,
+                weekdayPolicy: .everyDay,
+                targetTimezoneId: "Asia/Tokyo",
+                targetHour: 10,
+                targetMinute: 60
+            )
+            XCTFail("Expected invalid target time")
+        } catch {
+            XCTAssertEqual(error as? CityReminderError, .invalidTime)
+        }
+
+        XCTAssertTrue(try context.fetch(FetchDescriptor<ReminderModel>()).isEmpty)
+        XCTAssertTrue(mock.requests.isEmpty)
+    }
+
+    func testScheduledTargetTimeFollowsNextOccurrenceAcrossDST() async throws {
+        let cityID = insertCity(
+            cityName: "纽约",
+            cityEn: "New York",
+            timezoneId: "America/New_York"
+        )
+        let beforeDST = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 3,
+            day: 7,
+            hour: 8,
+            minute: 0
+        )
+        let afterDST = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 3,
+            day: 9,
+            hour: 8,
+            minute: 0
+        )
+        let mock = MockNotificationCenter()
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container,
+            now: { beforeDST }
+        )
+
+        _ = try await service.addReminder(
+            cityID: cityID,
+            cityName: "纽约",
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 0,
+            weekdayPolicy: .everyDay,
+            targetTimezoneId: "America/New_York",
+            targetHour: 20,
+            targetMinute: 0
+        )
+
+        XCTAssertEqual(mock.requests.first?.content.userInfo["targetHour"] as? Int, 20)
+
+        let refreshedService = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container,
+            now: { afterDST }
+        )
+        await refreshedService.synchronize()
+
+        XCTAssertEqual(mock.requests.first?.content.userInfo["targetHour"] as? Int, 21)
+        XCTAssertEqual(mock.requests.first?.content.userInfo["targetMinute"] as? Int, 0)
+    }
+
     func testLegacyWeekdaysOnlyModelFallsBackToBothCitiesPolicy() throws {
         let reminder = ReminderModel(
             cityID: UUID(),

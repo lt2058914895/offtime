@@ -236,6 +236,49 @@ final class CityDetailAvailabilityTests: XCTestCase {
         XCTAssertFalse(viewModel.isTargetRestDay)
     }
 
+    func testWeeklyScheduleIncludesDSTShiftedOccurrenceFromSecondWeek() throws {
+        let date = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 3,
+            day: 2,
+            hour: 10
+        )
+        let city = CityModel(
+            cityName: "纽约",
+            cityEn: "New York",
+            timezoneId: "America/New_York",
+            workStartMinutes: 0,
+            workEndMinutes: 60,
+            workdayMaskRaw: Workweek.monday.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = date
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 12 * 60, endMinutes: 13 * 60),
+            workdays: .monday
+        )
+
+        XCTAssertTrue(viewModel.weeklyContactableSlots.contains {
+            $0.localMinuteOfDay == 12 * 60 && $0.targetMinuteOfDay == 0
+        })
+        XCTAssertEqual(
+            viewModel.weeklyContactableScheduleGroups,
+            [
+                WeeklyContactableScheduleGroup(
+                    weekdays: [.monday],
+                    ranges: [
+                        ContactableTimeRange(
+                            startMinuteOfDay: 12 * 60,
+                            endMinuteOfDay: 13 * 60
+                        )
+                    ]
+                )
+            ]
+        )
+    }
+
     private func makeDate(
         timezoneId: String,
         year: Int,

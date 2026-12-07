@@ -107,30 +107,36 @@ extension TimezoneService {
         let isCurrentlyOverlapping = isOverlapping(at: date)
         var nextOverlapDate: Date?
 
-        // 当前不在重叠中时，找到下一个 30 分钟粒度的可联系起点。
-        // 覆盖完整一周再加一天，确保仅周三工作等自定义单日工作周也能找到下一次。
-        if !isCurrentlyOverlapping {
-            outerLoop: for dayOffset in 0...7 {
-                guard let dayStart = localCalendar.date(
-                    byAdding: .day,
-                    value: dayOffset,
-                    to: localStartOfDay
-                ) else { continue }
+        // 当前不在重叠中时，沿真实的半小时边界向后找。
+        // 使用 Calendar.nextDate 而不是按墙上时间重建 48 个槽位，
+        // 这样秋令时重复的 01:00 / 01:30 两次出现都能参与搜索。
+        if !isCurrentlyOverlapping,
+           let endDate = localCalendar.date(byAdding: .day, value: 8, to: localStartOfDay) {
+            func nextHalfHourBoundary(after date: Date) -> Date? {
+                let onTheHour = localCalendar.nextDate(
+                    after: date,
+                    matching: DateComponents(minute: 0, second: 0),
+                    matchingPolicy: .nextTime,
+                    repeatedTimePolicy: .first,
+                    direction: .forward
+                )
+                let onTheHalfHour = localCalendar.nextDate(
+                    after: date,
+                    matching: DateComponents(minute: 30, second: 0),
+                    matchingPolicy: .nextTime,
+                    repeatedTimePolicy: .first,
+                    direction: .forward
+                )
+                return [onTheHour, onTheHalfHour].compactMap { $0 }.min()
+            }
 
-                for slot in 0..<MinuteTime.slotCount {
-                    let minuteOfDay = slot * MinuteTime.stepMinutes
-                    guard let slotDate = MinuteTime.date(
-                        on: dayStart,
-                        minuteOfDay: minuteOfDay,
-                        calendar: localCalendar
-                    ), slotDate > date else {
-                        continue
-                    }
-                    if isOverlapping(at: slotDate) {
-                        nextOverlapDate = slotDate
-                        break outerLoop
-                    }
+            var candidate = nextHalfHourBoundary(after: date)
+            while let slotDate = candidate, slotDate < endDate {
+                if isOverlapping(at: slotDate) {
+                    nextOverlapDate = slotDate
+                    break
                 }
+                candidate = nextHalfHourBoundary(after: slotDate)
             }
         }
 

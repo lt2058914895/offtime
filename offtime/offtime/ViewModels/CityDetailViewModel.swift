@@ -164,7 +164,20 @@ final class CityDetailViewModel: ObservableObject {
 
     /// 可联系重叠时段（以本地 24 小时为轴，双方均在各自工作时段内）
     var overlap: WorkingHoursOverlap {
-        timezoneService.getWorkingHoursOverlap(
+        let key = OverlapKey(
+            date: currentDate,
+            localTimezoneId: localTimezoneId,
+            targetTimezoneId: city.timezoneId,
+            localWorkHours: localWorkHours,
+            targetWorkHours: targetWorkHours,
+            localWorkdays: localWorkdays,
+            targetWorkdays: targetWorkdays
+        )
+        if let cachedOverlap, cachedOverlap.key == key {
+            return cachedOverlap.value
+        }
+
+        let overlap = timezoneService.getWorkingHoursOverlap(
             timezoneId: city.timezoneId,
             date: currentDate,
             localTimezoneId: localTimezoneId,
@@ -175,6 +188,8 @@ final class CityDetailViewModel: ObservableObject {
             localWorkdays: localWorkdays,
             targetWorkdays: targetWorkdays
         )
+        cachedOverlap = (key, overlap)
+        return overlap
     }
 
     private struct WeeklyScheduleAnalysis {
@@ -183,9 +198,59 @@ final class CityDetailViewModel: ObservableObject {
         let rangesByWeekday: [WorkweekDay: [ContactableTimeRange]]
     }
 
+    private struct WeeklyAnalysisKey: Equatable {
+        let date: Date
+        let localTimezoneId: String
+        let targetTimezoneId: String
+        let localWorkHours: WorkHours
+        let targetWorkHours: WorkHours
+        let localWorkdays: Workweek
+        let targetWorkdays: Workweek
+    }
+
+    private struct OverlapKey: Equatable {
+        let date: Date
+        let localTimezoneId: String
+        let targetTimezoneId: String
+        let localWorkHours: WorkHours
+        let targetWorkHours: WorkHours
+        let localWorkdays: Workweek
+        let targetWorkdays: Workweek
+    }
+
+    private var cachedWeeklyAnalysis: (key: WeeklyAnalysisKey, value: WeeklyScheduleAnalysis?)?
+    private var cachedOverlap: (key: OverlapKey, value: WorkingHoursOverlap)?
+
     /// 扫描未来 8 个本地自然日，区分“没有共同工作日”和“有共同工作日但没有时间交集”。
     /// 工作日与每日时间都使用同一绝对时刻在双方时区下的当地日期判断。
     private func analyzeNextWeek() -> WeeklyScheduleAnalysis? {
+        guard let localTimezone = TimeZone(identifier: localTimezoneId) else {
+            return nil
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = localTimezone
+        guard let localDay = calendar.dateInterval(of: .day, for: currentDate)?.start else {
+            return nil
+        }
+        let key = WeeklyAnalysisKey(
+            date: localDay,
+            localTimezoneId: localTimezoneId,
+            targetTimezoneId: city.timezoneId,
+            localWorkHours: localWorkHours,
+            targetWorkHours: targetWorkHours,
+            localWorkdays: localWorkdays,
+            targetWorkdays: targetWorkdays
+        )
+        if let cachedWeeklyAnalysis, cachedWeeklyAnalysis.key == key {
+            return cachedWeeklyAnalysis.value
+        }
+
+        let analysis = makeWeeklyScheduleAnalysis()
+        cachedWeeklyAnalysis = (key, analysis)
+        return analysis
+    }
+
+    private func makeWeeklyScheduleAnalysis() -> WeeklyScheduleAnalysis? {
         guard let targetTZ = TimeZone(identifier: city.timezoneId),
               let localTZ = TimeZone(identifier: localTimezoneId) else {
             return nil
@@ -216,12 +281,6 @@ final class CityDetailViewModel: ObservableObject {
             let localWeekday = WorkweekDay(
                 calendarWeekday: localCalendar.component(.weekday, from: localDay)
             )
-            let shouldRecordWeekday = localWeekday.map {
-                minutesByWeekday[$0] == nil
-            } ?? false
-            if let localWeekday, shouldRecordWeekday {
-                minutesByWeekday[localWeekday] = []
-            }
 
             for localMinute in stride(
                 from: 0,
@@ -249,7 +308,7 @@ final class CityDetailViewModel: ObservableObject {
                     continue
                 }
 
-                if let localWeekday, shouldRecordWeekday {
+                if let localWeekday {
                     minutesByWeekday[localWeekday, default: []].insert(localMinute)
                 }
                 if slotsByMinute[localMinute] == nil {

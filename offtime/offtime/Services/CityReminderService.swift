@@ -56,6 +56,7 @@ enum CityReminderError: LocalizedError, Equatable {
     case invalidTimezone
     case invalidTime
     case noCommonWorkday
+    case persistenceFailed
 
     var errorDescription: String? {
         switch self {
@@ -67,6 +68,8 @@ enum CityReminderError: LocalizedError, Equatable {
             return String(localized: "city.reminder.error.invalid-time")
         case .noCommonWorkday:
             return String(localized: "city.reminder.error.no-common-workday")
+        case .persistenceFailed:
+            return String(localized: "city.reminder.error.persistence")
         }
     }
 }
@@ -113,6 +116,28 @@ enum CityReminderScheduler {
     private static let weekdayRange = 1...7
     private static let maxSearchDays = 21
 
+    /// 指定本地自然日内的墙上时刻。夏令时跳过的不存在时刻返回 nil。
+    static func sameDayOccurrence(
+        on date: Date,
+        timezoneId: String,
+        hour: Int,
+        minute: Int
+    ) -> Date? {
+        guard let timezone = TimeZone(identifier: timezoneId) else {
+            return nil
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        guard let dayStart = calendar.dateInterval(of: .day, for: date)?.start else {
+            return nil
+        }
+        return MinuteTime.date(
+            on: dayStart,
+            minuteOfDay: hour * MinuteTime.minutesPerHour + minute,
+            calendar: calendar
+        )
+    }
+
     static func nextOccurrence(
         after date: Date,
         timezoneId: String,
@@ -134,25 +159,23 @@ enum CityReminderScheduler {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timezone
 
-        var components = calendar.dateComponents([.year, .month, .day], from: date)
-        components.hour = hour
-        components.minute = minute
-        components.second = 0
-
-        guard var occurrence = calendar.date(from: components) else {
+        guard let todayStart = calendar.dateInterval(of: .day, for: date)?.start else {
             return nil
         }
+        let minuteOfDay = hour * MinuteTime.minutesPerHour + minute
 
-        if occurrence <= date {
-            occurrence = calendar.date(byAdding: .day, value: 1, to: occurrence) ?? occurrence
-        }
+        for dayOffset in 0..<maxSearchDays {
+            guard let localDay = calendar.date(byAdding: .day, value: dayOffset, to: todayStart),
+                  let occurrence = MinuteTime.date(
+                      on: localDay,
+                      minuteOfDay: minuteOfDay,
+                      calendar: calendar
+                  ),
+                  occurrence > date else {
+                continue
+            }
 
-        guard weekdayPolicy.requiresWeekdayFiltering else {
-            return occurrence
-        }
-
-        for _ in 0..<maxSearchDays {
-            if isAllowedOccurrence(
+            if !weekdayPolicy.requiresWeekdayFiltering || isAllowedOccurrence(
                 at: occurrence,
                 timezoneId: timezoneId,
                 targetTimezoneId: targetTimezoneId,
@@ -162,10 +185,6 @@ enum CityReminderScheduler {
             ) {
                 return occurrence
             }
-            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: occurrence) else {
-                return nil
-            }
-            occurrence = nextDay
         }
 
         return nil
@@ -251,24 +270,32 @@ enum CityReminderScheduler {
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timezone
+        guard let todayStart = calendar.dateInterval(of: .day, for: date)?.start else {
+            return []
+        }
+        let minuteOfDay = hour * MinuteTime.minutesPerHour + minute
+        var firstOccurrenceByWeekday: [Int: Date] = [:]
+
+        for dayOffset in 0..<maxSearchDays {
+            guard let localDay = calendar.date(byAdding: .day, value: dayOffset, to: todayStart),
+                  let occurrence = MinuteTime.date(
+                      on: localDay,
+                      minuteOfDay: minuteOfDay,
+                      calendar: calendar
+                  ),
+                  occurrence > date else {
+                continue
+            }
+            let weekday = calendar.component(.weekday, from: occurrence)
+            if firstOccurrenceByWeekday[weekday] == nil {
+                firstOccurrenceByWeekday[weekday] = occurrence
+            }
+        }
 
         return weekdayRange.compactMap { weekday in
-            var components = DateComponents()
-            components.weekday = weekday
-            components.hour = hour
-            components.minute = minute
-            components.second = 0
-
-            guard let occurrence = calendar.nextDate(
-                after: date,
-                matching: components,
-                matchingPolicy: .nextTime,
-                repeatedTimePolicy: .first,
-                direction: .forward
-            ) else {
+            guard let occurrence = firstOccurrenceByWeekday[weekday] else {
                 return nil
             }
-
             return isAllowedOccurrence(
                 at: occurrence,
                 timezoneId: timezoneId,
@@ -303,7 +330,7 @@ enum CityReminderScheduler {
 
 @MainActor
 final class CityReminderService {
-    private static let scheduleVersion = 8
+    private static let scheduleVersion = 9
     private static var localizationIdentifier: String {
         Bundle.main.preferredLocalizations.first ?? "en"
     }
@@ -369,8 +396,13 @@ final class CityReminderService {
         triggerCityName: String? = nil,
         triggerCityEn: String? = nil
     ) async throws -> CityReminderGroup {
-        guard MinuteTime.isValidClockTime(hour: hour, minute: minute) else {
+        guard MinuteTime.isValidClockTime(hour: hour, minute: minute),
+              MinuteTime.isValidClockTime(hour: targetHour, minute: targetMinute) else {
             throw CityReminderError.invalidTime
+        }
+        guard TimeZone(identifier: timezoneId) != nil,
+              TimeZone(identifier: targetTimezoneId) != nil else {
+            throw CityReminderError.invalidTimezone
         }
 
         let reminderID = UUID().uuidString
@@ -390,7 +422,12 @@ final class CityReminderService {
         )
 
         try await schedule(group)
-        upsert(group)
+        do {
+            try upsert(group)
+        } catch {
+            await cancelScheduledNotifications(for: group.id)
+            throw error
+        }
         NotificationCenter.default.post(name: .reminderStoreDidChange, object: nil)
         return group
     }
@@ -415,10 +452,10 @@ final class CityReminderService {
         return models.map { $0.toGroup() }
     }
 
-    func removeReminder(id: String) async {
+    func removeReminder(id: String) async throws {
         let existing = reminderModel(withID: id)
         if let existing {
-            deleteModels(withIDs: [existing.id])
+            try deleteModels(withIDs: [existing.id])
         }
         await cancelScheduledNotifications(for: id)
         NotificationCenter.default.post(name: .reminderStoreDidChange, object: nil)
@@ -429,7 +466,7 @@ final class CityReminderService {
     }
 
     /// 批量删除多个城市的提醒，统一保存并只发一次变更通知。
-    func deleteReminders(cityIDs: [UUID]) async {
+    func deleteReminders(cityIDs: [UUID]) async throws {
         let uniqueCityIDs = Set(cityIDs)
         guard !uniqueCityIDs.isEmpty else { return }
 
@@ -439,11 +476,11 @@ final class CityReminderService {
             let fetch = FetchDescriptor<ReminderModel>(
                 predicate: #Predicate { $0.cityID == idToFind }
             )
-            reminders.append(contentsOf: (try? fetchModels(fetch)) ?? [])
+            reminders.append(contentsOf: try fetchModels(fetch))
         }
         guard !reminders.isEmpty else { return }
 
-        deleteModels(withIDs: Set(reminders.map(\.id)))
+        try deleteModels(withIDs: Set(reminders.map(\.id)))
         for reminder in reminders {
             await cancelScheduledNotifications(for: reminder.id.uuidString)
         }
@@ -460,7 +497,11 @@ final class CityReminderService {
         let requests = await notificationCenter.pendingNotificationRequests()
         let pendingGroups = requests.compactMap(Self.group(from:))
         for group in pendingGroups where reminderModel(withID: group.id) == nil {
-            upsert(group)
+            do {
+                try upsert(group)
+            } catch {
+                report.failures.append(error.localizedDescription)
+            }
         }
 
         let reminders = await allReminders()
@@ -475,7 +516,11 @@ final class CityReminderService {
 
         let authorizationStatus = await notificationCenter.notificationAuthorizationStatus()
         guard Self.canDeliverNotifications(for: authorizationStatus) else {
-            await cleanupOrphanedReminders()
+            do {
+                try await cleanupOrphanedReminders()
+            } catch {
+                report.failures.append(error.localizedDescription)
+            }
             report.skippedForAuthorization = true
             return report
         }
@@ -487,6 +532,12 @@ final class CityReminderService {
             )
             let expectedSound = resolvedSound()
             let expectedSoundFingerprint = soundProvider.fingerprint(for: expectedSound)
+            let expectedBody = notificationBody(
+                targetTimezoneId: reminder.targetTimezoneId,
+                targetDate: nextOccurrence(for: reminder, after: referenceDate),
+                fallbackHour: reminder.targetHour,
+                fallbackMinute: reminder.targetMinute
+            )
             let reminderRequests = requests.filter {
                 $0.identifier.hasPrefix("\(reminder.id)-")
             }
@@ -496,18 +547,24 @@ final class CityReminderService {
                     || ($0.content.userInfo["localization"] as? String) != Self.localizationIdentifier
                     || ($0.content.userInfo["reminderSoundFingerprint"] as? String)
                         != expectedSoundFingerprint
+                    || $0.content.body != expectedBody
             }
             if expectedIdentifiers != scheduledIdentifiers || needsContentRefresh {
                 do {
                     try await schedule(reminder, requestAuthorization: false)
                     report.scheduledCount += 1
                 } catch {
+                    await cancelScheduleIfRuleInvalid(error, reminderID: reminder.id)
                     record(error, in: &report)
                 }
             }
         }
 
-        await cleanupOrphanedReminders()
+        do {
+            try await cleanupOrphanedReminders()
+        } catch {
+            report.failures.append(error.localizedDescription)
+        }
         return report
     }
 
@@ -518,11 +575,21 @@ final class CityReminderService {
             return
         }
 
+        let originalReminder = reminder
         reminder.weekdayPolicy = weekdayPolicy
-        if !reminder.isPaused {
-            try await schedule(reminder, requestAuthorization: false)
+        var didScheduleNewPolicy = false
+        do {
+            if !reminder.isPaused {
+                try await schedule(reminder, requestAuthorization: false)
+                didScheduleNewPolicy = true
+            }
+            try upsert(reminder)
+        } catch {
+            if didScheduleNewPolicy, !originalReminder.isPaused {
+                try? await schedule(originalReminder, requestAuthorization: false)
+            }
+            throw error
         }
-        upsert(reminder)
         NotificationCenter.default.post(name: .reminderStoreDidChange, object: nil)
     }
 
@@ -541,6 +608,7 @@ final class CityReminderService {
                 try await schedule(reminder, requestAuthorization: false)
                 report.scheduledCount += 1
             } catch {
+                await cancelScheduleIfRuleInvalid(error, reminderID: reminder.id)
                 record(error, in: &report)
             }
         }
@@ -579,6 +647,7 @@ final class CityReminderService {
                 try await schedule(reminder, requestAuthorization: false)
                 report.scheduledCount += 1
             } catch {
+                await cancelScheduleIfRuleInvalid(error, reminderID: reminder.id)
                 record(error, in: &report)
             }
         }
@@ -594,12 +663,21 @@ final class CityReminderService {
 
         if isPaused {
             reminder.isPaused = true
-            upsert(reminder)
+            try upsert(reminder)
             await cancelPendingNotifications(for: id)
         } else {
             reminder.isPaused = false
-            try await schedule(reminder, requestAuthorization: false)
-            upsert(reminder)
+            var didSchedule = false
+            do {
+                try await schedule(reminder, requestAuthorization: false)
+                didSchedule = true
+                try upsert(reminder)
+            } catch {
+                if didSchedule {
+                    await cancelPendingNotifications(for: id)
+                }
+                throw error
+            }
         }
         NotificationCenter.default.post(name: .reminderStoreDidChange, object: nil)
     }
@@ -619,6 +697,11 @@ final class CityReminderService {
         } else {
             report.failures.append(error.localizedDescription)
         }
+    }
+
+    private func cancelScheduleIfRuleInvalid(_ error: Error, reminderID: String) async {
+        guard error as? CityReminderError == .noCommonWorkday else { return }
+        await cancelPendingNotifications(for: reminderID)
     }
 
     // MARK: - Scheduling
@@ -651,8 +734,9 @@ final class CityReminderService {
             }
         }
 
-        let allIdentifiers = allNotificationIdentifiers(for: reminder.id)
-        await notificationCenter.removePendingNotificationRequests(withIdentifiers: allIdentifiers)
+        let referenceDate = now()
+        let nextOccurrence = nextOccurrence(for: reminder, after: referenceDate)
+        let targetClock = targetClockTime(for: reminder, at: nextOccurrence)
 
         let content = UNMutableNotificationContent()
         let city = cityModel(withID: reminder.cityID)
@@ -666,18 +750,24 @@ final class CityReminderService {
         )
         content.body = notificationBody(
             targetTimezoneId: reminder.targetTimezoneId,
-            targetHour: reminder.targetHour,
-            targetMinute: reminder.targetMinute
+            targetDate: nextOccurrence,
+            fallbackHour: targetClock.hour,
+            fallbackMinute: targetClock.minute
         )
         let sound = resolvedSound()
         content.sound = soundProvider.notificationSound(for: sound)
-        content.userInfo = userInfo(for: reminder, sound: sound)
+        content.userInfo = userInfo(
+            for: reminder,
+            sound: sound,
+            targetHour: targetClock.hour,
+            targetMinute: targetClock.minute
+        )
 
         let weekdays: [Int?]
         if reminder.weekdayPolicy.requiresWeekdayFiltering {
             let workdays = resolvedWorkdays(for: reminder)
             let repeatDays = CityReminderScheduler.repeatWeekdays(
-                after: now(),
+                after: referenceDate,
                 timezoneId: reminder.timezoneId,
                 hour: reminder.hour,
                 minute: reminder.minute,
@@ -760,7 +850,44 @@ final class CityReminderService {
         return (localWorkdaysProvider(), target)
     }
 
-    private func userInfo(for reminder: CityReminderGroup, sound: ReminderSound) -> [String: Any] {
+    private func nextOccurrence(
+        for reminder: CityReminderGroup,
+        after date: Date
+    ) -> Date? {
+        let workdays = resolvedWorkdays(for: reminder)
+        return CityReminderScheduler.nextOccurrence(
+            after: date,
+            timezoneId: reminder.timezoneId,
+            hour: reminder.hour,
+            minute: reminder.minute,
+            targetTimezoneId: reminder.targetTimezoneId,
+            localWorkdays: workdays.local,
+            targetWorkdays: workdays.target,
+            weekdayPolicy: reminder.weekdayPolicy
+        )
+    }
+
+    private func targetClockTime(
+        for reminder: CityReminderGroup,
+        at date: Date?
+    ) -> (hour: Int, minute: Int) {
+        guard let date,
+              let timezone = TimeZone(identifier: reminder.targetTimezoneId) else {
+            return (reminder.targetHour, reminder.targetMinute)
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        let hour = calendar.component(.hour, from: date)
+        let minute = calendar.component(.minute, from: date)
+        return (hour, minute)
+    }
+
+    private func userInfo(
+        for reminder: CityReminderGroup,
+        sound: ReminderSound,
+        targetHour: Int,
+        targetMinute: Int
+    ) -> [String: Any] {
         var info: [String: Any] = [
             "reminderID": reminder.id,
             "cityID": reminder.cityID.uuidString,
@@ -771,8 +898,8 @@ final class CityReminderService {
             "weekdayPolicy": reminder.weekdayPolicy.rawValue,
             "weekdaysOnly": reminder.weekdayPolicy.legacyWeekdaysOnly,
             "targetTimezoneId": reminder.targetTimezoneId,
-            "targetHour": reminder.targetHour,
-            "targetMinute": reminder.targetMinute,
+            "targetHour": targetHour,
+            "targetMinute": targetMinute,
             "scheduleVersion": Self.scheduleVersion,
             "localization": Self.localizationIdentifier,
             "reminderSoundID": sound.rawValue,
@@ -912,17 +1039,13 @@ final class CityReminderService {
 
     private func notificationBody(
         targetTimezoneId: String,
-        targetHour: Int,
-        targetMinute: Int
+        targetDate: Date?,
+        fallbackHour: Int,
+        fallbackMinute: Int
     ) -> String {
-        let timezone = TimeZone(identifier: targetTimezoneId) ?? .current
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timezone
-        var components = calendar.dateComponents([.year, .month, .day], from: now())
-        components.hour = targetHour
-        components.minute = targetMinute
-        guard let date = calendar.date(from: components) else {
-            return String(format: "%02d:%02d", targetHour, targetMinute)
+        guard let targetDate,
+              let timezone = TimeZone(identifier: targetTimezoneId) else {
+            return String(format: "%02d:%02d", fallbackHour, fallbackMinute)
         }
 
         let formatter = DateFormatter()
@@ -933,7 +1056,7 @@ final class CityReminderService {
 
         return String(
             format: String(localized: "city.reminder.contactable.body"),
-            formatter.string(from: date)
+            formatter.string(from: targetDate)
         )
     }
 }

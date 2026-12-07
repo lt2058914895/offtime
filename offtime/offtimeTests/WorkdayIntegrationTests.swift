@@ -100,6 +100,42 @@ final class WorkdayIntegrationTests: XCTestCase {
         )
     }
 
+    func testNextOverlapUsesSecondRepeatedHourAfterFallBack() throws {
+        let firstOneFortyFive = try date(
+            timezoneId: "America/New_York",
+            year: 2026,
+            month: 11,
+            day: 1,
+            hour: 1,
+            minute: 45
+        )
+        let firstOneOClock = try date(
+            timezoneId: "America/New_York",
+            year: 2026,
+            month: 11,
+            day: 1,
+            hour: 1
+        )
+
+        let overlap = service.getWorkingHoursOverlap(
+            timezoneId: "America/New_York",
+            date: firstOneFortyFive,
+            localTimezoneId: "America/New_York",
+            localWorkStartMinutes: 60,
+            localWorkEndMinutes: 90,
+            targetWorkStartMinutes: 60,
+            targetWorkEndMinutes: 90,
+            localWorkdays: .everyDay,
+            targetWorkdays: .everyDay
+        )
+
+        XCTAssertFalse(overlap.isCurrentlyOverlapping)
+        XCTAssertEqual(
+            overlap.nextOverlapDate,
+            firstOneOClock.addingTimeInterval(60 * 60)
+        )
+    }
+
     func testMeetingRestDayIsNotWorkingButStillProducesDegradedSlots() throws {
         let saturday = try date(
             timezoneId: "Asia/Shanghai",
@@ -339,7 +375,8 @@ final class WorkdayIntegrationTests: XCTestCase {
         year: Int,
         month: Int,
         day: Int,
-        hour: Int
+        hour: Int,
+        minute: Int = 0
     ) throws -> Date {
         let timezone = try XCTUnwrap(TimeZone(identifier: timezoneId))
         var calendar = Calendar(identifier: .gregorian)
@@ -350,7 +387,8 @@ final class WorkdayIntegrationTests: XCTestCase {
                     year: year,
                     month: month,
                     day: day,
-                    hour: hour
+                    hour: hour,
+                    minute: minute
                 )
             )
         )

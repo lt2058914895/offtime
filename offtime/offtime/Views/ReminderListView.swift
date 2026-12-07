@@ -287,7 +287,7 @@ struct ReminderListView: View {
     private func deleteConfirmationMessage(for reminder: CityReminderGroup) -> String {
         let cityName = cityDisplayName(for: reminder)
         let triggerTime = formatTime(reminder.hour, reminder.minute)
-        let targetTime = formatTime(reminder.targetHour, reminder.targetMinute)
+        let targetTime = scheduleText(for: reminder, now: now).targetTime
         return "\(triggerTime) (\(cityName) \(targetTime))"
     }
 
@@ -703,20 +703,17 @@ struct ReminderListView: View {
         guard viewModel.isNotificationDeliveryAvailable else {
             return .notificationsOff
         }
-        guard let timezone = TimeZone(identifier: reminder.timezoneId) else {
+        guard TimeZone(identifier: reminder.timezoneId) != nil else {
             return .pending
         }
 
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timezone
-
-        var components = calendar.dateComponents([.year, .month, .day], from: now)
-        components.hour = reminder.hour
-        components.minute = reminder.minute
-        components.second = 0
-
-        guard let todayOccurrence = calendar.date(from: components) else {
-            return .pending
+        guard let todayOccurrence = CityReminderScheduler.sameDayOccurrence(
+            on: now,
+            timezoneId: reminder.timezoneId,
+            hour: reminder.hour,
+            minute: reminder.minute
+        ) else {
+            return .notToday
         }
 
         let workdays = resolvedWorkdays(for: reminder)
@@ -800,20 +797,17 @@ struct ReminderListView: View {
     }
 
     private func restDaySkipDetail(for reminder: CityReminderGroup, now: Date) -> String? {
-        guard reminder.weekdayPolicy.requiresWeekdayFiltering,
-              let timezone = TimeZone(identifier: reminder.timezoneId) else {
+        guard reminder.weekdayPolicy.requiresWeekdayFiltering else {
             return nil
         }
 
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timezone
-        var components = calendar.dateComponents([.year, .month, .day], from: now)
-        components.hour = reminder.hour
-        components.minute = reminder.minute
-        components.second = 0
-
         let workdays = resolvedWorkdays(for: reminder)
-        guard let todayOccurrence = calendar.date(from: components),
+        guard let todayOccurrence = CityReminderScheduler.sameDayOccurrence(
+                  on: now,
+                  timezoneId: reminder.timezoneId,
+                  hour: reminder.hour,
+                  minute: reminder.minute
+              ),
               !CityReminderScheduler.isAllowedOccurrence(
                   at: todayOccurrence,
                   timezoneId: reminder.timezoneId,
