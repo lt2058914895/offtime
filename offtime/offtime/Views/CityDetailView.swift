@@ -225,10 +225,7 @@ struct CityDetailView: View {
     }
 
     private var localWorkHoursTitle: String {
-        String(
-            format: String(localized: "detail.localWorkHours.title"),
-            localCityDisplayName
-        )
+        String(localized: "detail.localWorkHours.title")
     }
 
     private var localWorkHoursChevron: some View {

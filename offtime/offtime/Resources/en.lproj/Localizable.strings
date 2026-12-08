@@ -88,7 +88,7 @@
 "detail.work.dailyHours" = "Daily Contactable Hours";
 "detail.rules.title" = "Their Contactable Hours (%@)";
 "detail.hours" = "h";
-"detail.localWorkHours.title" = "My Contactable Hours (%@)";
+"detail.localWorkHours.title" = "My Contactable Hours";
 "detail.localWorkHours.editHint" = "Open my contactable hours settings";
 "detail.work.hours.action.edit" = "Edit";
 "detail.workdays.title" = "Weekly Contactable Days";

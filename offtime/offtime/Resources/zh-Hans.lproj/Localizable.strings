@@ -88,7 +88,7 @@
 "detail.work.dailyHours" = "每天可联系时间";
 "detail.rules.title" = "对方的可联系时间（%@）";
 "detail.hours" = "小时";
-"detail.localWorkHours.title" = "我的可联系时间（%@）";
+"detail.localWorkHours.title" = "我的可联系时间";
 "detail.localWorkHours.editHint" = "打开我的可联系时间设置";
 "detail.work.hours.action.edit" = "修改";
 "detail.workdays.title" = "每周可联系日";
