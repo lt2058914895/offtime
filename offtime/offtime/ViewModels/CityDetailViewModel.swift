@@ -595,7 +595,13 @@ final class CityDetailViewModel: ObservableObject {
     }
 
     func loadReminders() async {
-        reminders = await reminderService.reminders(for: city.id)
+        do {
+            reminders = try await reminderService.reminders(for: city.id)
+        } catch {
+            reminders = []
+            reminderStatus = error.localizedDescription
+            reminderStatusIsError = true
+        }
     }
 
     /// 为可联系时段添加提醒：固定使用添加时的当前城市时间。
@@ -750,10 +756,15 @@ final class CityDetailViewModel: ObservableObject {
     }
 
     func removeReminder(_ reminder: CityReminderGroup) async {
-        await reminderService.removeReminder(id: reminder.id)
-        await loadReminders()
-        reminderStatus = nil
-        reminderStatusIsError = false
+        do {
+            try await reminderService.removeReminder(id: reminder.id)
+            await loadReminders()
+            reminderStatus = nil
+            reminderStatusIsError = false
+        } catch {
+            reminderStatus = error.localizedDescription
+            reminderStatusIsError = true
+        }
     }
 
     func updateReminderPolicy(

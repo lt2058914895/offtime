@@ -594,7 +594,7 @@ private struct LockWidgetMock: View {
                         .font(.system(size: 9, weight: .medium))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.5)
+                        .minimumScaleFactor(0.75)
                         .foregroundColor(.secondary)
                 }
                 .padding(.horizontal, 5)
@@ -631,7 +631,7 @@ private struct LockWidgetMock: View {
             Text(city.displayName)
                 .font(.system(size: 10, weight: .medium))
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.75)
 
             Spacer(minLength: 4)
 
@@ -725,7 +725,7 @@ private struct WidgetMock: View {
                 .font(.system(size: option.timeSize(width), weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.75)
             Spacer(minLength: 2)
             dateLine(city, width: width)
         }
@@ -758,7 +758,7 @@ private struct WidgetMock: View {
             Text(city.displayName)
                 .font(.system(size: option.titleSize(width), weight: .semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.75)
         }
     }
 
@@ -767,7 +767,7 @@ private struct WidgetMock: View {
             .font(.system(size: option.dateSize(width)))
             .foregroundColor(.secondary)
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(0.75)
     }
 
     private func mockDateText(relation: String?) -> String {

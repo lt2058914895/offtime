@@ -21,6 +21,9 @@
 "db.read.failed.restart" = "Failed to read database, please try restarting the app";
 "storage.unavailable.title" = "Local Data Unavailable";
 "storage.unavailable.message" = "Please close and reopen the app to try again.";
+"storage.ephemeral.message" = "To prevent new data from being lost when the app closes, access is paused. Restart the app; if the problem persists, contact us from Settings.";
+"storage.recovered.title" = "A New Local Database Was Created";
+"storage.recovered.message" = "The previous database could not be recovered and has been quarantined. The app is currently showing an empty database. Contact us from Settings for further help.";
 
 // MARK: - Clock List
 "clock.title" = "World Clock";
@@ -125,6 +128,8 @@
 "city.reminder.error.authorization" = "Notifications are disabled. Enable them in Settings.";
 "city.reminder.error.timezone" = "The selected city time zone is unavailable.";
 "city.reminder.error.invalid-time" = "Reminder time must use 30-minute increments.";
+"city.reminder.error.persistence" = "The reminder couldn’t be saved. Try again.";
+"city.reminder.error.notification-limit" = "Too many reminders are scheduled. Delete some reminders and try again.";
 "city.reminder.error.no-common-workday" = "You and they have no contactable days in common. Adjust either side's weekly contactable days.";
 "city.reminder.error.no-common-hours" = "You share contactable days, but your daily contactable hours don't overlap.";
 "city.reminder.existing.unavailable" = "Existing reminders (currently unavailable)";
@@ -162,7 +167,7 @@
 "meeting.work.hours" = "Contactable Hours";
 "meeting.settings.duration" = "Duration";
 "meeting.settings.duration.format" = "%d min";
-"meeting.settings.range" = "Date (local time)";
+"meeting.settings.range" = "Date";
 "meeting.slots.title" = "Recommended Times";
 "meeting.slots.subtitle" = "Prioritizes times when everyone is contactable and flags unavailable or resting cities";
 "meeting.slots.start.meta" = "%d start times · %d min each";
@@ -207,6 +212,7 @@
 "meeting.reminder.error.authorization" = "Allow %@ to send notifications to use in-app schedule reminders.";
 "meeting.reminder.error.timePassed" = "The reminder time has passed. Choose a later reminder.";
 "meeting.reminder.error.schedule" = "Couldn’t create the in-app reminder. Please try again.";
+"meeting.reminder.error.limit" = "Too many reminders are scheduled. Delete some reminders and try again.";
 "meeting.reminder.body.started" = "Already started";
 "meeting.reminder.body.minutesRemaining" = "Starts in %d minutes";
 "meeting.reminder.body.hoursRemaining" = "Starts in %d hours";

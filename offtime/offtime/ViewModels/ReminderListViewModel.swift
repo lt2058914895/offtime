@@ -25,7 +25,12 @@ final class ReminderListViewModel: ObservableObject {
 
     func loadReminders() async {
         isLoading = true
-        reminders = await reminderService.allReminders()
+        do {
+            reminders = try await reminderService.allReminders()
+        } catch {
+            reminders = []
+            errorMessage = error.localizedDescription
+        }
         isNotificationDeliveryAvailable = await reminderService.isNotificationDeliveryAvailable()
         loadCityCache()
         isLoading = false
@@ -36,8 +41,12 @@ final class ReminderListViewModel: ObservableObject {
     }
 
     func deleteReminder(_ reminder: CityReminderGroup) async {
-        await reminderService.removeReminder(id: reminder.id)
-        reminders.removeAll { $0.id == reminder.id }
+        do {
+            try await reminderService.removeReminder(id: reminder.id)
+            reminders.removeAll { $0.id == reminder.id }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     func updateReminderPolicy(_ reminder: CityReminderGroup, to policy: CityReminderWeekdayPolicy) async {

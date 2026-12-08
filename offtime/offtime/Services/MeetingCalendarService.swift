@@ -213,7 +213,7 @@ final class MeetingCalendarService {
 
     private var hasCalendarAccess: Bool {
         let status = EKEventStore.authorizationStatus(for: .event)
-        return status == .fullAccess || status == .authorized
+        return status == .fullAccess
     }
 
     private func requestCalendarAccess() async -> Bool {

@@ -109,6 +109,7 @@ struct ClockListView: View {
                     }) {
                         Image(systemName: "plus")
                     }
+                    .accessibilityIdentifier("clock.addCity")
                     .accessibilityLabel(String(localized: "accessibility.add.city"))
                 }
             }

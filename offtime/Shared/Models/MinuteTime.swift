@@ -4,7 +4,7 @@ import Foundation
 ///
 /// 可联系时段与提醒时间在内部统一使用“距离当天 00:00 的分钟数”表示，
 /// 业务层只接受 30 分钟步进；展示层再格式化为 `HH:mm` 或 `24:00`。
-enum MinuteTime {
+nonisolated enum MinuteTime {
     static let stepMinutes = 30
     static let minutesPerHour = 60
     static let minutesPerDay = 24 * minutesPerHour
@@ -154,7 +154,7 @@ enum MinuteTime {
 }
 
 /// 一段以分钟表示的工作时段。
-struct WorkHours: Equatable, Hashable {
+nonisolated struct WorkHours: Equatable, Hashable, Sendable {
     var startMinutes: Int
     var endMinutes: Int
 

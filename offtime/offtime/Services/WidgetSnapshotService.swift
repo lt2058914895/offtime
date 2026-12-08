@@ -3,10 +3,10 @@ import SwiftData
 import WidgetKit
 import os
 
-@MainActor
-enum WidgetSnapshotService {
+nonisolated enum WidgetSnapshotService {
     nonisolated private static let logger = Logger(subsystem: "lt.offtime", category: "WidgetSnapshotService")
 
+    @MainActor
     static func publish(modelContainer: ModelContainer, settings: AppSettings) {
         let localTimezoneId = settings.currentCityTimezoneId ?? TimeZone.current.identifier
         let use24Hour = settings.use24Hour
@@ -19,8 +19,8 @@ enum WidgetSnapshotService {
         let currentCityName = settings.currentCityName ?? matchedCurrentCity.name
         let currentCityEn = settings.currentCityEn ?? matchedCurrentCity.en
 
-        Task.detached(priority: .utility) {
-            publishSnapshot(
+        Task {
+            await WidgetSnapshotPublisher.shared.publish(
                 modelContainer: modelContainer,
                 localTimezoneId: localTimezoneId,
                 currentCityName: currentCityName,
@@ -32,7 +32,7 @@ enum WidgetSnapshotService {
         }
     }
 
-    nonisolated private static func publishSnapshot(
+    nonisolated fileprivate static func publishSnapshot(
         modelContainer: ModelContainer,
         localTimezoneId: String,
         currentCityName: String,
@@ -92,4 +92,28 @@ enum WidgetSnapshotService {
         }
     }
 
+}
+
+private actor WidgetSnapshotPublisher {
+    static let shared = WidgetSnapshotPublisher()
+
+    func publish(
+        modelContainer: ModelContainer,
+        localTimezoneId: String,
+        currentCityName: String,
+        currentCityEn: String,
+        use24Hour: Bool,
+        themeMode: WidgetThemeMode?,
+        widgetTheme: ThemeStyleConfiguration
+    ) {
+        WidgetSnapshotService.publishSnapshot(
+            modelContainer: modelContainer,
+            localTimezoneId: localTimezoneId,
+            currentCityName: currentCityName,
+            currentCityEn: currentCityEn,
+            use24Hour: use24Hour,
+            themeMode: themeMode,
+            widgetTheme: widgetTheme
+        )
+    }
 }

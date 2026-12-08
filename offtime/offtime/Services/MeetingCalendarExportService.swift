@@ -291,7 +291,7 @@ enum MeetingCalendarExportService {
             .replacingOccurrences(of: "\r", with: "\\n")
     }
 
-    private static func folded(_ line: String) -> String {
+    nonisolated private static func folded(_ line: String) -> String {
         var result = ""
         var current = ""
         var currentBytes = 0

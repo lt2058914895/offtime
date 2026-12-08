@@ -1,6 +1,6 @@
 import Foundation
 
-struct MeetingParticipant: Identifiable, Hashable {
+nonisolated struct MeetingParticipant: Identifiable, Hashable, Sendable {
     let id: String
     let cityName: String
     let cityEn: String
@@ -61,7 +61,7 @@ struct MeetingParticipant: Identifiable, Hashable {
     }
 }
 
-struct MeetingOverlap: Equatable {
+nonisolated struct MeetingOverlap: Equatable, Sendable {
     /// 48 个本地半小时槽。
     let halfHourlyOverlap: [Bool]
     /// 兼容旧调用：任一半小时槽重叠即视为该小时有重叠。
@@ -74,7 +74,7 @@ struct MeetingOverlap: Equatable {
     let isCurrentlyOverlapping: Bool
 }
 
-struct MeetingWindow: Identifiable, Hashable {
+nonisolated struct MeetingWindow: Identifiable, Hashable, Sendable {
     /// 由起止小时派生，保证同一窗口多次计算时身份稳定
     var id: String { "\(startHour)-\(endHour)" }
     let startHour: Int
@@ -84,7 +84,7 @@ struct MeetingWindow: Identifiable, Hashable {
 }
 
 /// 参与者在某个时刻的可参会状态
-enum MeetingParticipantState: Equatable {
+nonisolated enum MeetingParticipantState: Equatable, Sendable {
     /// 工作时间
     case working
     /// 非工作且不在固定免打扰时段
@@ -94,7 +94,7 @@ enum MeetingParticipantState: Equatable {
 }
 
 /// 候选档期：给定时长与本地可选范围生成的推荐，附带打分统计
-struct MeetingSlot: Identifiable, Hashable {
+nonisolated struct MeetingSlot: Identifiable, Hashable, Sendable {
     var id: String { "\(Int(startDate.timeIntervalSince1970))-\(durationMinutes)" }
     let startDate: Date
     let segmentStart: Date
@@ -109,7 +109,7 @@ struct MeetingSlot: Identifiable, Hashable {
 
 /// 一个连续状态时段内的候选开始时间。
 /// endDate 表示状态时段结束时间，不一定表示会议结束时间。
-struct MeetingSlotGroup: Identifiable, Hashable {
+nonisolated struct MeetingSlotGroup: Identifiable, Hashable, Sendable {
     var id: String {
         "\(Int(startDate.timeIntervalSince1970))-\(Int(endDate.timeIntervalSince1970))-\(tier)"
     }
@@ -125,7 +125,7 @@ struct MeetingSlotGroup: Identifiable, Hashable {
 }
 
 /// 限制最长全员重叠的约束类型
-enum MeetingConstraintKind: Equatable {
+nonisolated enum MeetingConstraintKind: Equatable, Sendable {
     /// 上班时间较晚，限制了重叠窗口的开始
     case start
     /// 下班时间较早，限制了重叠窗口的结束
@@ -133,7 +133,7 @@ enum MeetingConstraintKind: Equatable {
 }
 
 /// 需要牺牲/调整工作时间的城市
-struct MeetingConstraint: Identifiable, Hashable {
+nonisolated struct MeetingConstraint: Identifiable, Hashable, Sendable {
     let participant: MeetingParticipant
     let kind: MeetingConstraintKind
 

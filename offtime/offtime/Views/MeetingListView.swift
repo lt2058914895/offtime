@@ -368,7 +368,7 @@ struct MeetingListView: View {
                     .font(.system(.title2, design: .rounded).weight(.bold))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(isFinished ? Color.secondary : Color.primary)
                     .layoutPriority(1)
 
@@ -382,7 +382,7 @@ struct MeetingListView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.75)
                     .fixedSize(horizontal: true, vertical: false)
                     .accessibilityElement(children: .combine)
                 }

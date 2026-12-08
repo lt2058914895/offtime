@@ -6,6 +6,7 @@ enum MeetingReminderServiceError: LocalizedError, Equatable {
     case authorizationDenied
     case reminderDatePassed
     case schedulingFailed
+    case notificationLimitReached
 
     var errorDescription: String? {
         switch self {
@@ -18,6 +19,8 @@ enum MeetingReminderServiceError: LocalizedError, Equatable {
             return String(localized: "meeting.reminder.error.timePassed")
         case .schedulingFailed:
             return String(localized: "meeting.reminder.error.schedule")
+        case .notificationLimitReached:
+            return String(localized: "meeting.reminder.error.limit")
         }
     }
 
@@ -122,6 +125,11 @@ final class MeetingReminderService {
         ]
 
         let identifier = Self.notificationIdentifier(for: meeting.id)
+        let pending = await center.pendingNotificationRequests()
+        let occupiedSlots = pending.filter { $0.identifier != identifier }.count
+        guard occupiedSlots < 64 else {
+            throw MeetingReminderServiceError.notificationLimitReached
+        }
         let request = UNNotificationRequest(
             identifier: identifier,
             content: content,

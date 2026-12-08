@@ -261,7 +261,7 @@ struct ConverterView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
+                                    .minimumScaleFactor(0.75)
                             }
                             Text("·")
                                 .font(.caption)
@@ -441,7 +441,7 @@ struct ConverterView: View {
             .fontWeight(.medium)
             .foregroundColor(Color(.systemGray3))
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.75)
     }
 
     private var currentTimeButton: some View {
@@ -454,7 +454,7 @@ struct ConverterView: View {
                 Text(String(localized: "converter.current.time"))
                     .font(.caption)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.75)
             }
             .foregroundColor(.accentColor)
         }
@@ -500,7 +500,7 @@ struct ConverterView: View {
                     .font(.body.weight(.semibold))
                     .foregroundColor(Color(.label))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)

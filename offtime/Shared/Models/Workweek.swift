@@ -3,7 +3,7 @@ import Foundation
 /// 每周固定重复的工作日集合。
 ///
 /// bit 0 为周一，bit 6 为周日，与 `cities.json` 的 ISO 星期编号保持一致。
-struct Workweek: OptionSet, Hashable, Codable, Sendable {
+nonisolated struct Workweek: OptionSet, Hashable, Codable, Sendable {
     let rawValue: Int
 
     static let monday = Workweek(rawValue: 1 << 0)
@@ -128,7 +128,7 @@ struct Workweek: OptionSet, Hashable, Codable, Sendable {
 /// 一周在界面中的起始顺序。
 ///
 /// 仅用于展示；`Workweek` 的 bitmask 与 ISO 顺序始终以周一为起点。
-enum WeekdayDisplayOrder {
+nonisolated enum WeekdayDisplayOrder {
     static var days: [WorkweekDay] {
         days(forFirstWeekday: Calendar.autoupdatingCurrent.firstWeekday)
     }
@@ -144,7 +144,7 @@ enum WeekdayDisplayOrder {
     }
 }
 
-enum WorkweekDay: Int, CaseIterable, Identifiable, Hashable {
+nonisolated enum WorkweekDay: Int, CaseIterable, Identifiable, Hashable, Sendable {
     case monday = 1
     case tuesday = 2
     case wednesday = 3
@@ -192,7 +192,7 @@ enum WorkweekDay: Int, CaseIterable, Identifiable, Hashable {
     }
 }
 
-enum WorkweekPreset: String, CaseIterable, Identifiable {
+nonisolated enum WorkweekPreset: String, CaseIterable, Identifiable, Sendable {
     case mondayToFriday
     case sundayToThursday
     case mondayToSaturday

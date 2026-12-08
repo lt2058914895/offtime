@@ -21,6 +21,9 @@
 "db.read.failed.restart" = "数据库读取失败，请尝试重启App";
 "storage.unavailable.title" = "本地数据暂时无法打开";
 "storage.unavailable.message" = "请关闭并重新打开 App 重试。";
+"storage.ephemeral.message" = "为避免新增数据在关闭 App 后丢失，当前已暂停使用。请重启 App；如果问题持续出现，请通过设置页联系我们。";
+"storage.recovered.title" = "已创建新的本地数据库";
+"storage.recovered.message" = "原数据库无法恢复，已隔离保留。当前显示的是一个空数据库；如需进一步排查，请通过设置页联系我们。";
 
 // MARK: - Clock List
 "clock.title" = "世界时钟";
@@ -125,6 +128,8 @@
 "city.reminder.error.authorization" = "未开启通知权限，请在系统设置中开启";
 "city.reminder.error.timezone" = "所选城市时区不可用";
 "city.reminder.error.invalid-time" = "提醒时间需以 30 分钟为单位";
+"city.reminder.error.persistence" = "无法保存提醒，请稍后重试";
+"city.reminder.error.notification-limit" = "提醒安排过多，请先删除部分提醒";
 "city.reminder.error.no-common-workday" = "你和对方没有共同的可联系日，请调整你或对方的可联系日。";
 "city.reminder.error.no-common-hours" = "双方有共同可联系日，但每天的可联系时间对不上。";
 "city.reminder.existing.unavailable" = "已有提醒（当前暂不可用）";
@@ -162,7 +167,7 @@
 "meeting.work.hours" = "可联系时间";
 "meeting.settings.duration" = "时长";
 "meeting.settings.duration.format" = "%d 分钟";
-"meeting.settings.range" = "日期（本地）";
+"meeting.settings.range" = "日期";
 "meeting.slots.title" = "推荐时段";
 "meeting.slots.subtitle" = "优先展示全员可联系时间，并标注不可联系与休息情况";
 "meeting.slots.start.meta" = "%d 个开始时间 · 每段 %d 分钟";
@@ -207,6 +212,7 @@
 "meeting.reminder.error.authorization" = "请允许“%@”发送通知，才能使用应用内日程提醒。";
 "meeting.reminder.error.timePassed" = "提醒时间已经过去，请选择更晚的提醒时间。";
 "meeting.reminder.error.schedule" = "应用内提醒创建失败，请稍后重试。";
+"meeting.reminder.error.limit" = "提醒数量过多，系统无法继续安排。请删除部分提醒后重试。";
 "meeting.reminder.body.started" = "已经开始";
 "meeting.reminder.body.minutesRemaining" = "%d 分钟后开始";
 "meeting.reminder.body.hoursRemaining" = "%d 小时后开始";

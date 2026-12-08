@@ -23,7 +23,11 @@ struct offtimeApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if let modelContainer = appEnvironment.modelContainer {
+                if appEnvironment.isUsingEphemeralStore {
+                    StorageUnavailableView(
+                        message: String(localized: "storage.ephemeral.message")
+                    )
+                } else if let modelContainer = appEnvironment.modelContainer {
                     Group {
                         if appEnvironment.onboardingCompleted {
                             MainTabView()
@@ -43,6 +47,19 @@ struct offtimeApp: App {
                 get: { appEnvironment.reminderSyncMessage },
                 set: { appEnvironment.reminderSyncMessage = $0 }
             ))
+            .alert(
+                String(localized: "storage.recovered.title"),
+                isPresented: Binding(
+                    get: { appEnvironment.storageRecoveryMessage != nil },
+                    set: { if !$0 { appEnvironment.storageRecoveryMessage = nil } }
+                )
+            ) {
+                Button(String(localized: "common.ok")) {
+                    appEnvironment.storageRecoveryMessage = nil
+                }
+            } message: {
+                Text(appEnvironment.storageRecoveryMessage ?? "")
+            }
             .task {
                 appEnvironment.setup()
                 await appEnvironment.synchronizeCalendarSchedules()
@@ -80,6 +97,8 @@ struct offtimeApp: App {
 }
 
 private struct StorageUnavailableView: View {
+    var message: String = String(localized: "storage.unavailable.message")
+
     var body: some View {
         ContentUnavailableView {
             Label(
@@ -87,7 +106,7 @@ private struct StorageUnavailableView: View {
                 systemImage: "exclamationmark.triangle.fill"
             )
         } description: {
-            Text(String(localized: "storage.unavailable.message"))
+            Text(message)
         }
     }
 }

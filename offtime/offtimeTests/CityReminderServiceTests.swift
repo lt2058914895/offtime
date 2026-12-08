@@ -20,6 +20,7 @@ private final class MockNotificationCenter: UserNotificationCenterProtocol {
         if let addError {
             throw addError
         }
+        requests.removeAll { $0.identifier == request.identifier }
         requests.append(request)
     }
 
@@ -39,6 +40,11 @@ private final class MockNotificationCenter: UserNotificationCenterProtocol {
     func notificationAuthorizationStatus() async -> UNAuthorizationStatus {
         authorizationStatus
     }
+}
+
+@MainActor
+private final class ReminderSoundBox {
+    var value: ReminderSound = .system
 }
 
 @MainActor
@@ -624,7 +630,7 @@ final class CityReminderServiceTests: XCTestCase {
             targetMinute: 0
         )
 
-        await service.removeReminder(id: group.id)
+        try await service.removeReminder(id: group.id)
 
         XCTAssertEqual(try context.fetch(FetchDescriptor<ReminderModel>()).count, 0)
         XCTAssertEqual(mock.requests.count, 0)
@@ -649,7 +655,7 @@ final class CityReminderServiceTests: XCTestCase {
 
         // 已送达的通知不再出现在 pending 列表中，删除提醒时仍应清理通知中心里的记录。
         mock.requests = []
-        await service.removeReminder(id: group.id)
+        try await service.removeReminder(id: group.id)
 
         XCTAssertTrue(mock.removedDeliveredIdentifiers.last?.contains("\(group.id)-daily") == true)
         XCTAssertTrue(mock.removedDeliveredIdentifiers.last?.contains("\(group.id)-3") == true)
@@ -739,6 +745,122 @@ final class CityReminderServiceTests: XCTestCase {
             mock.requests.first?.content.userInfo["weekdayPolicy"] as? String,
             CityReminderWeekdayPolicy.bothCities.rawValue
         )
+    }
+
+    func testUpdateReminderPolicyRemovesStaleDailyNotification() async throws {
+        let cityID = insertCity(
+            cityName: "北京",
+            cityEn: "Beijing",
+            timezoneId: "America/Los_Angeles"
+        )
+        let fixedNow = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 8,
+            day: 23,
+            hour: 10,
+            minute: 0
+        )
+        let mock = MockNotificationCenter()
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container,
+            now: { fixedNow },
+            localWorkdays: { .mondayToFriday }
+        )
+        let reminder = try await service.addReminder(
+            cityID: cityID,
+            cityName: "北京",
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 0,
+            weekdayPolicy: .everyDay,
+            targetTimezoneId: "America/Los_Angeles",
+            targetHour: 18,
+            targetMinute: 0
+        )
+        XCTAssertEqual(mock.requests.map(\.identifier), ["\(reminder.id)-daily"])
+
+        try await service.updateReminderPolicy(
+            id: reminder.id,
+            weekdayPolicy: .bothCities
+        )
+
+        let identifiers = mock.requests.map(\.identifier)
+        XCTAssertFalse(identifiers.contains("\(reminder.id)-daily"))
+        XCTAssertEqual(
+            Set(identifiers),
+            Set([3, 4, 5, 6].map { "\(reminder.id)-\($0)" })
+        )
+    }
+
+    func testAddReminderRollsBackNotificationWhenPersistenceFails() async throws {
+        let mock = MockNotificationCenter()
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: nil
+        )
+
+        do {
+            _ = try await service.addReminder(
+                cityID: UUID(),
+                cityName: "上海",
+                timezoneId: "Asia/Shanghai",
+                hour: 9,
+                minute: 0,
+                weekdayPolicy: .everyDay,
+                targetTimezoneId: "Asia/Tokyo",
+                targetHour: 10,
+                targetMinute: 0
+            )
+            XCTFail("Expected persistence failure")
+        } catch let error as CityReminderError {
+            XCTAssertEqual(error, .persistenceFailed)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        XCTAssertTrue(mock.requests.isEmpty)
+    }
+
+    func testAddReminderRejectsExhaustedCityNotificationBudget() async throws {
+        let mock = MockNotificationCenter()
+        for index in 0..<48 {
+            let content = UNMutableNotificationContent()
+            content.userInfo = ["reminderID": "existing-\(index)"]
+            mock.requests.append(
+                UNNotificationRequest(
+                    identifier: "existing-\(index)-daily",
+                    content: content,
+                    trigger: nil
+                )
+            )
+        }
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container
+        )
+
+        do {
+            _ = try await service.addReminder(
+                cityID: UUID(),
+                cityName: "上海",
+                timezoneId: "Asia/Shanghai",
+                hour: 9,
+                minute: 0,
+                weekdayPolicy: .everyDay,
+                targetTimezoneId: "Asia/Tokyo",
+                targetHour: 10,
+                targetMinute: 0
+            )
+            XCTFail("Expected notification limit error")
+        } catch let error as CityReminderError {
+            XCTAssertEqual(error, .notificationLimitReached)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        XCTAssertEqual(mock.requests.count, 48)
     }
 
     func testPauseReminderPersistsStateAndCancelsPendingNotifications() async throws {
@@ -1031,11 +1153,11 @@ final class CityReminderServiceTests: XCTestCase {
 
     func testDefaultSoundChangeReschedulesAllActiveReminders() async throws {
         let mock = MockNotificationCenter()
-        var defaultSound: ReminderSound = .system
+        let defaultSound = ReminderSoundBox()
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            defaultSound: { defaultSound },
+            defaultSound: { defaultSound.value },
             isProUnlocked: { true }
         )
         let inherited = try await service.addReminder(
@@ -1061,7 +1183,7 @@ final class CityReminderServiceTests: XCTestCase {
             targetMinute: 0
         )
 
-        defaultSound = .alarm
+        defaultSound.value = .alarm
         await service.rescheduleRemindersForSoundChange()
 
         let inheritedRequest = try XCTUnwrap(
@@ -1115,11 +1237,11 @@ final class CityReminderServiceTests: XCTestCase {
 
     func testSoundRescheduleReportsFailures() async throws {
         let mock = MockNotificationCenter()
-        var defaultSound: ReminderSound = .system
+        let defaultSound = ReminderSoundBox()
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            defaultSound: { defaultSound },
+            defaultSound: { defaultSound.value },
             isProUnlocked: { true }
         )
 
@@ -1135,23 +1257,27 @@ final class CityReminderServiceTests: XCTestCase {
             targetMinute: 0
         )
 
-        defaultSound = .alarm
+        defaultSound.value = .alarm
         mock.addError = CocoaError(.fileWriteUnknown)
         let report = await service.rescheduleRemindersForSoundChange()
 
         XCTAssertTrue(report.hasFailures)
         XCTAssertEqual(report.failures.count, 1)
         XCTAssertEqual(report.scheduledCount, 0)
-        XCTAssertTrue(mock.requests.isEmpty)
+        XCTAssertEqual(mock.requests.count, 1)
+        XCTAssertEqual(
+            mock.requests.first?.content.userInfo["reminderSoundID"] as? String,
+            ReminderSound.system.rawValue
+        )
     }
 
     func testPausedReminderIsNotRescheduledForGlobalSoundChange() async throws {
         let mock = MockNotificationCenter()
-        var defaultSound: ReminderSound = .system
+        let defaultSound = ReminderSoundBox()
         let service = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            defaultSound: { defaultSound }
+            defaultSound: { defaultSound.value }
         )
         let group = try await service.addReminder(
             cityID: UUID(),
@@ -1166,7 +1292,7 @@ final class CityReminderServiceTests: XCTestCase {
         )
         try await service.setReminderPaused(id: group.id, isPaused: true)
 
-        defaultSound = .alarm
+        defaultSound.value = .alarm
         await service.rescheduleRemindersForSoundChange()
 
         let model = try XCTUnwrap(try context.fetch(FetchDescriptor<ReminderModel>()).first)
@@ -1186,11 +1312,11 @@ final class CityReminderServiceTests: XCTestCase {
         context.insert(city)
 
         let mock = MockNotificationCenter()
-        var defaultSound: ReminderSound = .system
+        let defaultSound = ReminderSoundBox()
         let firstService = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            defaultSound: { defaultSound }
+            defaultSound: { defaultSound.value }
         )
         _ = try await firstService.addReminder(
             cityID: cityID,
@@ -1204,11 +1330,11 @@ final class CityReminderServiceTests: XCTestCase {
             targetMinute: 0
         )
 
-        defaultSound = .gentleMarimba
+        defaultSound.value = .gentleMarimba
         let secondService = CityReminderService(
             notificationCenter: mock,
             modelContainer: container,
-            defaultSound: { defaultSound }
+            defaultSound: { defaultSound.value }
         )
         await secondService.synchronize()
 

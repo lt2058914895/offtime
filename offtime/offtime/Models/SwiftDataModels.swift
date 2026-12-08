@@ -234,7 +234,7 @@ final class MeetingModel {
 // MARK: - 城市提醒
 
 /// 提醒在哪些城市的工作日触发。具体星期由各城市的工作周配置决定。
-enum CityReminderWeekdayPolicy: String, CaseIterable, Codable, Identifiable {
+nonisolated enum CityReminderWeekdayPolicy: String, CaseIterable, Codable, Identifiable, Sendable {
     case bothCities
     case targetCity
     case currentCity
@@ -367,10 +367,10 @@ struct AppSettings: Equatable, Codable {
 }
 
 extension AppSettings {
-    static let localWorkdayDefaultsKey = "settings_localWorkdayMask"
-    static let localWorkStartDefaultsKey = "settings_localWorkStartMinutes"
-    static let localWorkEndDefaultsKey = "settings_localWorkEndMinutes"
-    static let localWorkHoursMigrationDefaultsKey = "settings_localWorkHoursMigrated"
+    nonisolated static let localWorkdayDefaultsKey = "settings_localWorkdayMask"
+    nonisolated static let localWorkStartDefaultsKey = "settings_localWorkStartMinutes"
+    nonisolated static let localWorkEndDefaultsKey = "settings_localWorkEndMinutes"
+    nonisolated static let localWorkHoursMigrationDefaultsKey = "settings_localWorkHoursMigrated"
 
     static let defaults = AppSettings(
         use24Hour: Locale.systemUses24Hour,
@@ -406,12 +406,12 @@ extension AppSettings {
         }
     }
 
-    static var storedLocalWorkdays: Workweek {
+    nonisolated static var storedLocalWorkdays: Workweek {
         let rawValue = UserDefaults.standard.object(forKey: localWorkdayDefaultsKey) as? Int
         return Workweek(storedRawValue: rawValue)
     }
 
-    static var storedLocalWorkHours: WorkHours {
+    nonisolated static var storedLocalWorkHours: WorkHours {
         let defaults = UserDefaults.standard
         guard let startMinutes = defaults.object(forKey: localWorkStartDefaultsKey) as? Int,
               let endMinutes = defaults.object(forKey: localWorkEndDefaultsKey) as? Int else {

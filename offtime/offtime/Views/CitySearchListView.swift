@@ -11,57 +11,58 @@ struct CitySearchListView: View {
     var body: some View {
         ZStack {
             ScrollViewReader { proxy in
-                List {
-                    if viewModel.isSearching {
-                        searchContent
-                    } else {
-                        browseContent
-                    }
-                }
-                .listStyle(.insetGrouped)
-                .scrollDismissesKeyboard(.immediately)
-                .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
                     searchBar
-                }
-                .coordinateSpace(name: "citySearchList")
-                .onPreferenceChange(CityScrollOffsetKey.self) { offset in
-                    let newValue = offset < -240
-                    if isFarFromTop != newValue {
-                        isFarFromTop = newValue
-                    }
-                }
-                .overlay(alignment: .trailing) {
-                    if !viewModel.isSearching && viewModel.viewState == .idle {
-                        indexBar { code in
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                proxy.scrollTo(code, anchor: .top)
-                            }
+
+                    List {
+                        if viewModel.isSearching {
+                            searchContent
+                        } else {
+                            browseContent
                         }
                     }
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if showBackToTop {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.3)) {
-                                if let firstGroupCode = viewModel.cityGroups.first?.code {
-                                    proxy.scrollTo(firstGroupCode, anchor: .top)
+                    .listStyle(.insetGrouped)
+                    .scrollDismissesKeyboard(.immediately)
+                    .coordinateSpace(name: "citySearchList")
+                    .onPreferenceChange(CityScrollOffsetKey.self) { offset in
+                        let newValue = offset < -240
+                        if isFarFromTop != newValue {
+                            isFarFromTop = newValue
+                        }
+                    }
+                    .overlay(alignment: .trailing) {
+                        if !viewModel.isSearching && viewModel.viewState == .idle {
+                            indexBar { code in
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    proxy.scrollTo(code, anchor: .top)
                                 }
                             }
-                        } label: {
-                            VStack(spacing: 1) {
-                                Image(systemName: "arrow.up")
-                                    .font(.headline.weight(.semibold))
-                                Text(String(localized: "city.back.to.top.short"))
-                                    .font(.caption2.weight(.medium))
-                            }
-                            .foregroundColor(.white)
-                            .frame(width: 46, height: 46)
-                            .background(Circle().fill(Color.accentColor))
-                            .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
                         }
-                        .padding(.trailing, 18)
-                        .padding(.bottom, 28)
-                        .accessibilityLabel(String(localized: "city.back.to.top"))
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if showBackToTop {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.3)) {
+                                    if let firstGroupCode = viewModel.cityGroups.first?.code {
+                                        proxy.scrollTo(firstGroupCode, anchor: .top)
+                                    }
+                                }
+                            } label: {
+                                VStack(spacing: 1) {
+                                    Image(systemName: "arrow.up")
+                                        .font(.headline.weight(.semibold))
+                                    Text(String(localized: "city.back.to.top.short"))
+                                        .font(.caption2.weight(.medium))
+                                }
+                                .foregroundColor(.white)
+                                .frame(width: 46, height: 46)
+                                .background(Circle().fill(Color.accentColor))
+                                .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
+                            }
+                            .padding(.trailing, 18)
+                            .padding(.bottom, 28)
+                            .accessibilityLabel(String(localized: "city.back.to.top"))
+                        }
                     }
                 }
             }
@@ -330,6 +331,7 @@ struct CitySearchListView: View {
             TextField(String(localized: "city.search.placeholder"), text: $searchText)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .accessibilityIdentifier("city.search.field")
                 .accessibilityLabel(String(localized: "city.search.placeholder"))
             if !searchText.isEmpty {
                 Button {

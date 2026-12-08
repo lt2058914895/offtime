@@ -207,7 +207,7 @@ struct MeetingScheduleSheet: View {
                 }
                 Text(destination.actionTitle)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.75)
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Color.white)

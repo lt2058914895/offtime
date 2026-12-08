@@ -51,12 +51,13 @@ final class UserNotificationCenterAdapter: UserNotificationCenterProtocol {
     }
 }
 
-enum CityReminderError: LocalizedError, Equatable {
+nonisolated enum CityReminderError: LocalizedError, Equatable, Sendable {
     case authorizationDenied
     case invalidTimezone
     case invalidTime
     case noCommonWorkday
     case persistenceFailed
+    case notificationLimitReached
 
     var errorDescription: String? {
         switch self {
@@ -70,12 +71,14 @@ enum CityReminderError: LocalizedError, Equatable {
             return String(localized: "city.reminder.error.no-common-workday")
         case .persistenceFailed:
             return String(localized: "city.reminder.error.persistence")
+        case .notificationLimitReached:
+            return String(localized: "city.reminder.error.notification-limit")
         }
     }
 }
 
 /// 一次提醒调度/同步的结果，用于把失败反馈到 UI。
-struct ReminderSchedulingReport {
+nonisolated struct ReminderSchedulingReport: Sendable {
     var scheduledCount = 0
     var failures: [String] = []
     var noCommonWorkdayCount = 0
@@ -84,7 +87,7 @@ struct ReminderSchedulingReport {
     var hasFailures: Bool { !failures.isEmpty }
 }
 
-struct CityReminderGroup: Identifiable, Equatable {
+nonisolated struct CityReminderGroup: Identifiable, Equatable, Sendable {
     let id: String
     let cityID: UUID
     let cityName: String
@@ -331,6 +334,9 @@ enum CityReminderScheduler {
 @MainActor
 final class CityReminderService {
     private static let scheduleVersion = 9
+    /// 为会议提醒预留配额，避免城市提醒占满系统允许的待发通知。
+    private static let maxCityNotificationRequests = 48
+    private static let notificationQueue = SerialAsyncQueue()
     private static var localizationIdentifier: String {
         Bundle.main.preferredLocalizations.first ?? "en"
     }
@@ -396,6 +402,36 @@ final class CityReminderService {
         triggerCityName: String? = nil,
         triggerCityEn: String? = nil
     ) async throws -> CityReminderGroup {
+        try await serialized {
+            try await self.addReminderTransaction(
+                cityID: cityID,
+                cityName: cityName,
+                timezoneId: timezoneId,
+                hour: hour,
+                minute: minute,
+                weekdayPolicy: weekdayPolicy,
+                targetTimezoneId: targetTimezoneId,
+                targetHour: targetHour,
+                targetMinute: targetMinute,
+                triggerCityName: triggerCityName,
+                triggerCityEn: triggerCityEn
+            )
+        }
+    }
+
+    private func addReminderTransaction(
+        cityID: UUID,
+        cityName: String,
+        timezoneId: String,
+        hour: Int,
+        minute: Int,
+        weekdayPolicy: CityReminderWeekdayPolicy,
+        targetTimezoneId: String,
+        targetHour: Int,
+        targetMinute: Int,
+        triggerCityName: String?,
+        triggerCityEn: String?
+    ) async throws -> CityReminderGroup {
         guard MinuteTime.isValidClockTime(hour: hour, minute: minute),
               MinuteTime.isValidClockTime(hour: targetHour, minute: targetMinute) else {
             throw CityReminderError.invalidTime
@@ -421,6 +457,7 @@ final class CityReminderService {
             triggerCityEn: triggerCityEn
         )
 
+        try await ensureNotificationCapacity(for: group)
         try await schedule(group)
         do {
             try upsert(group)
@@ -432,41 +469,53 @@ final class CityReminderService {
         return group
     }
 
-    func reminders(for cityID: UUID) async -> [CityReminderGroup] {
+    func reminders(for cityID: UUID) async throws -> [CityReminderGroup] {
         let id = cityID
         var fetch = FetchDescriptor<ReminderModel>(
             predicate: #Predicate { $0.cityID == id },
             sortBy: [SortDescriptor(\.hour), SortDescriptor(\.minute), SortDescriptor(\.id)]
         )
         fetch.fetchLimit = 64
-        guard let models = try? fetchModels(fetch) else { return [] }
-        return models.map { $0.toGroup() }
+        return try fetchModels(fetch).map { $0.toGroup() }
     }
 
     /// 获取所有城市的提醒列表
-    func allReminders() async -> [CityReminderGroup] {
+    func allReminders() async throws -> [CityReminderGroup] {
         let fetch = FetchDescriptor<ReminderModel>(
             sortBy: [SortDescriptor(\.hour), SortDescriptor(\.minute), SortDescriptor(\.cityName), SortDescriptor(\.id)]
         )
-        guard let models = try? fetchModels(fetch) else { return [] }
-        return models.map { $0.toGroup() }
+        return try fetchModels(fetch).map { $0.toGroup() }
     }
 
-    func removeReminder(id: String) async {
-        let existing = reminderModel(withID: id)
+    func removeReminder(id: String) async throws {
+        try await serialized {
+            try await self.removeReminderTransaction(id: id)
+        }
+    }
+
+    private func removeReminderTransaction(id: String) async throws {
+        let existing = try reminderModel(withID: id)
         if let existing {
-            deleteModels(withIDs: [existing.id])
+            try deleteModels(withIDs: [existing.id])
         }
         await cancelScheduledNotifications(for: id)
         NotificationCenter.default.post(name: .reminderStoreDidChange, object: nil)
     }
 
     func deleteReminders(cityID: UUID) async throws {
-        try await deleteReminders(cityIDs: [cityID])
+        try await serialized {
+            try await self.deleteRemindersTransaction(cityIDs: [cityID])
+        }
     }
 
     /// 批量删除多个城市的提醒，统一保存并只发一次变更通知。
     func deleteReminders(cityIDs: [UUID]) async throws {
+        try await serialized {
+            try await self.deleteRemindersTransaction(cityIDs: cityIDs)
+        }
+    }
+
+    private func deleteRemindersTransaction(cityIDs: [UUID]) async throws {
         let uniqueCityIDs = Set(cityIDs)
         guard !uniqueCityIDs.isEmpty else { return }
 
@@ -487,16 +536,40 @@ final class CityReminderService {
         NotificationCenter.default.post(name: .reminderStoreDidChange, object: nil)
     }
 
+    private func serialized<T: Sendable>(
+        _ operation: @escaping @MainActor @Sendable () async throws -> T
+    ) async throws -> T {
+        try await Self.notificationQueue.runThrowing {
+            @MainActor in
+            try await operation()
+        }
+    }
+
+    private func serializedNonThrowing<T: Sendable>(
+        _ operation: @escaping @MainActor @Sendable () async -> T
+    ) async -> T {
+        await Self.notificationQueue.run {
+            @MainActor in
+            await operation()
+        }
+    }
+
     /// 启动时同步两套存储：
     /// 1. 把旧版本仅存在于通知中心的提醒迁移到 SwiftData。
     /// 2. 恢复被用户或系统删除的待发通知。
     /// 3. 清理城市已经不存在后的孤立提醒。
     @discardableResult
     func synchronize() async -> ReminderSchedulingReport {
+        await serializedNonThrowing {
+            await self.synchronizeTransaction()
+        }
+    }
+
+    private func synchronizeTransaction() async -> ReminderSchedulingReport {
         var report = ReminderSchedulingReport()
         let requests = await notificationCenter.pendingNotificationRequests()
         let pendingGroups = requests.compactMap(Self.group(from:))
-        for group in pendingGroups where reminderModel(withID: group.id) == nil {
+        for group in pendingGroups where (try? reminderModel(withID: group.id)) == nil {
             do {
                 try upsert(group)
             } catch {
@@ -504,7 +577,13 @@ final class CityReminderService {
             }
         }
 
-        let reminders = await allReminders()
+        let reminders: [CityReminderGroup]
+        do {
+            reminders = try await allReminders()
+        } catch {
+            report.failures.append(error.localizedDescription)
+            return report
+        }
         for reminder in reminders where reminder.isPaused {
             let hasPendingRequests = requests.contains {
                 $0.identifier.hasPrefix("\(reminder.id)-")
@@ -570,7 +649,19 @@ final class CityReminderService {
 
     /// 更新提醒重复方式，并按新规则重建通知。
     func updateReminderPolicy(id: String, weekdayPolicy: CityReminderWeekdayPolicy) async throws {
-        guard var reminder = await allReminders().first(where: { $0.id == id }),
+        try await serialized {
+            try await self.updateReminderPolicyTransaction(
+                id: id,
+                weekdayPolicy: weekdayPolicy
+            )
+        }
+    }
+
+    private func updateReminderPolicyTransaction(
+        id: String,
+        weekdayPolicy: CityReminderWeekdayPolicy
+    ) async throws {
+        guard var reminder = try await allReminders().first(where: { $0.id == id }),
               reminder.weekdayPolicy != weekdayPolicy else {
             return
         }
@@ -579,6 +670,7 @@ final class CityReminderService {
         reminder.weekdayPolicy = weekdayPolicy
         var didScheduleNewPolicy = false
         do {
+            try await ensureNotificationCapacity(for: reminder)
             if !reminder.isPaused {
                 try await schedule(reminder, requestAuthorization: false)
                 didScheduleNewPolicy = true
@@ -596,13 +688,25 @@ final class CityReminderService {
     /// 全局提醒音效改变后，重建所有启用中的提醒通知。
     @discardableResult
     func rescheduleRemindersForSoundChange() async -> ReminderSchedulingReport {
+        await serializedNonThrowing {
+            await self.rescheduleRemindersForSoundChangeTransaction()
+        }
+    }
+
+    private func rescheduleRemindersForSoundChangeTransaction() async -> ReminderSchedulingReport {
         var report = ReminderSchedulingReport()
         guard await isNotificationDeliveryAvailable() else {
             report.skippedForAuthorization = true
             return report
         }
 
-        let reminders = await allReminders()
+        let reminders: [CityReminderGroup]
+        do {
+            reminders = try await allReminders()
+        } catch {
+            report.failures.append(error.localizedDescription)
+            return report
+        }
         for reminder in reminders where !reminder.isPaused {
             do {
                 try await schedule(reminder, requestAuthorization: false)
@@ -624,6 +728,18 @@ final class CityReminderService {
         localWorkdayChanged: Bool = false,
         targetCityID: UUID? = nil
     ) async -> ReminderSchedulingReport {
+        await serializedNonThrowing {
+            await self.rescheduleRemindersForWorkdayChangesTransaction(
+                localWorkdayChanged: localWorkdayChanged,
+                targetCityID: targetCityID
+            )
+        }
+    }
+
+    private func rescheduleRemindersForWorkdayChangesTransaction(
+        localWorkdayChanged: Bool,
+        targetCityID: UUID?
+    ) async -> ReminderSchedulingReport {
         var report = ReminderSchedulingReport()
         guard localWorkdayChanged || targetCityID != nil else { return report }
         guard await isNotificationDeliveryAvailable() else {
@@ -631,7 +747,13 @@ final class CityReminderService {
             return report
         }
 
-        let reminders = await allReminders()
+        let reminders: [CityReminderGroup]
+        do {
+            reminders = try await allReminders()
+        } catch {
+            report.failures.append(error.localizedDescription)
+            return report
+        }
         let affectedReminders = reminders.filter { reminder in
             guard !reminder.isPaused else { return false }
             let localAffected = localWorkdayChanged
@@ -656,7 +778,13 @@ final class CityReminderService {
 
     /// 暂停或恢复单条提醒。暂停时撤销待发通知，恢复时按原规则重新排程。
     func setReminderPaused(id: String, isPaused: Bool) async throws {
-        guard var reminder = await allReminders().first(where: { $0.id == id }),
+        try await serialized {
+            try await self.setReminderPausedTransaction(id: id, isPaused: isPaused)
+        }
+    }
+
+    private func setReminderPausedTransaction(id: String, isPaused: Bool) async throws {
+        guard var reminder = try await allReminders().first(where: { $0.id == id }),
               reminder.isPaused != isPaused else {
             return
         }
@@ -799,6 +927,31 @@ final class CityReminderService {
         } catch {
             await notificationCenter.removePendingNotificationRequests(withIdentifiers: addedIdentifiers)
             throw error
+        }
+
+        let staleIdentifiers = Set(allNotificationIdentifiers(for: reminder.id))
+            .subtracting(addedIdentifiers)
+        if !staleIdentifiers.isEmpty {
+            await notificationCenter.removePendingNotificationRequests(
+                withIdentifiers: Array(staleIdentifiers)
+            )
+        }
+    }
+
+    private func ensureNotificationCapacity(for reminder: CityReminderGroup) async throws {
+        let pending = await notificationCenter.pendingNotificationRequests()
+        let otherCityNotificationCount = pending.filter { request in
+            guard let reminderID = request.content.userInfo["reminderID"] as? String else {
+                return false
+            }
+            return reminderID != reminder.id
+        }.count
+        let plannedCount = scheduledNotificationIdentifiers(
+            for: reminder,
+            after: now()
+        ).count
+        guard otherCityNotificationCount + plannedCount <= Self.maxCityNotificationRequests else {
+            throw CityReminderError.notificationLimitReached
         }
     }
 
@@ -951,15 +1104,19 @@ final class CityReminderService {
     // MARK: - Persistence
 
     private func fetchModels<T>(_ fetch: FetchDescriptor<T>) throws -> [T] where T: PersistentModel {
-        guard let modelContainer else { return [] }
+        guard let modelContainer else {
+            throw CityReminderError.persistenceFailed
+        }
         let context = modelContainer.mainContext
         return try context.fetch(fetch)
     }
 
-    private func reminderModel(withID id: String) -> ReminderModel? {
-        guard let reminderID = UUID(uuidString: id) else { return nil }
+    private func reminderModel(withID id: String) throws -> ReminderModel? {
+        guard let reminderID = UUID(uuidString: id) else {
+            throw CityReminderError.persistenceFailed
+        }
         let fetch = FetchDescriptor<ReminderModel>(predicate: #Predicate { $0.id == reminderID })
-        return try? fetchModels(fetch).first
+        return try fetchModels(fetch).first
     }
 
     private func cityModel(withID id: UUID) -> CityModel? {
@@ -967,11 +1124,15 @@ final class CityReminderService {
         return try? fetchModels(fetch).first
     }
 
-    private func upsert(_ reminder: CityReminderGroup) {
-        guard let reminderID = UUID(uuidString: reminder.id) else { return }
-        guard let modelContainer else { return }
+    private func upsert(_ reminder: CityReminderGroup) throws {
+        guard let reminderID = UUID(uuidString: reminder.id) else {
+            throw CityReminderError.persistenceFailed
+        }
+        guard let modelContainer else {
+            throw CityReminderError.persistenceFailed
+        }
         let context = modelContainer.mainContext
-        let existing = reminderModel(withID: reminder.id)
+        let existing = try reminderModel(withID: reminder.id)
         let model = existing ?? ReminderModel(
             id: reminderID,
             cityID: reminder.cityID,
@@ -1003,26 +1164,30 @@ final class CityReminderService {
         if existing == nil {
             context.insert(model)
         }
-        try? context.save()
+        try context.save()
     }
 
-    private func deleteModels(withIDs ids: Set<UUID>) {
+    private func deleteModels(withIDs ids: Set<UUID>) throws {
         guard !ids.isEmpty else { return }
-        guard let modelContainer else { return }
+        guard let modelContainer else {
+            throw CityReminderError.persistenceFailed
+        }
         let context = modelContainer.mainContext
-        let reminders = (try? context.fetch(FetchDescriptor<ReminderModel>())) ?? []
+        let reminders = try context.fetch(FetchDescriptor<ReminderModel>())
         for reminder in reminders where ids.contains(reminder.id) {
             context.delete(reminder)
         }
-        try? context.save()
+        try context.save()
     }
 
-    private func cleanupOrphanedReminders() async {
-        guard let modelContainer else { return }
+    private func cleanupOrphanedReminders() async throws {
+        guard let modelContainer else {
+            throw CityReminderError.persistenceFailed
+        }
         let context = modelContainer.mainContext
-        let cities = (try? context.fetch(FetchDescriptor<CityModel>())) ?? []
+        let cities = try context.fetch(FetchDescriptor<CityModel>())
         let validCityIDs = Set(cities.map(\.id))
-        let reminders = (try? context.fetch(FetchDescriptor<ReminderModel>())) ?? []
+        let reminders = try context.fetch(FetchDescriptor<ReminderModel>())
 
         let orphaned = reminders.filter { !validCityIDs.contains($0.cityID) }
         guard !orphaned.isEmpty else { return }
@@ -1030,7 +1195,7 @@ final class CityReminderService {
         for reminder in orphaned {
             context.delete(reminder)
         }
-        try? context.save()
+        try context.save()
 
         for reminder in orphaned {
             await cancelScheduledNotifications(for: reminder.id.uuidString)

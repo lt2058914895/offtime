@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum ThemeAccentColor: Int, Codable, Hashable, CaseIterable, Identifiable {
+nonisolated enum ThemeAccentColor: Int, Codable, Hashable, CaseIterable, Identifiable, Sendable {
     case blue = 0
     case purple = 1
     case green = 2
@@ -43,7 +43,7 @@ enum ThemeAccentColor: Int, Codable, Hashable, CaseIterable, Identifiable {
     }
 }
 
-struct ThemeStyleConfiguration: Codable, Hashable {
+nonisolated struct ThemeStyleConfiguration: Codable, Hashable, Sendable {
     var accentColor: ThemeAccentColor?
     var customAccentColor: ThemeColor?
     var backgroundColor: ThemeColor?
@@ -68,7 +68,7 @@ struct ThemeStyleConfiguration: Codable, Hashable {
     }
 }
 
-enum ThemeBackgroundPhoto: Int, Codable, Hashable, CaseIterable, Identifiable {
+nonisolated enum ThemeBackgroundPhoto: Int, Codable, Hashable, CaseIterable, Identifiable, Sendable {
     case sunset = 0
     case ocean = 1
     case forest = 2
@@ -95,7 +95,7 @@ enum ThemeBackgroundPhoto: Int, Codable, Hashable, CaseIterable, Identifiable {
     }
 }
 
-struct ThemeColor: Codable, Hashable {
+nonisolated struct ThemeColor: Codable, Hashable, Sendable {
     var red: Double
     var green: Double
     var blue: Double

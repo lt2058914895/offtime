@@ -10,7 +10,7 @@ import os
 ///
 /// 兼容：旧版本写在 UserDefaults（`legacyStorageKey`），这里保留读取回退，
 /// 已装用户升级后不会因为换了存储位置而读到空数据。
-enum WidgetSnapshotStore {
+nonisolated enum WidgetSnapshotStore {
     static let appGroupID = "group.lt.offtime"
     /// 旧版本的存储位置（UserDefaults），仅用于读取回退
     private static let legacyStorageKey = "widget.snapshot.v1"

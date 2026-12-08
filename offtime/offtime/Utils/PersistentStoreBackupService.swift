@@ -122,15 +122,15 @@ struct PersistentStoreBackupService {
         try fileManager.createDirectory(at: quarantinedURL, withIntermediateDirectories: true)
 
         var movedItems: [(source: URL, destination: URL)] = []
-        for suffix in Self.storeFileSuffixes {
-            let source = Self.storeFileURL(storeURL, suffix: suffix)
-            guard fileManager.fileExists(atPath: source.path) else { continue }
-            let destination = quarantinedURL.appendingPathComponent(source.lastPathComponent)
-            try fileManager.moveItem(at: source, to: destination)
-            movedItems.append((source, destination))
-        }
-
         do {
+            for suffix in Self.storeFileSuffixes {
+                let source = Self.storeFileURL(storeURL, suffix: suffix)
+                guard fileManager.fileExists(atPath: source.path) else { continue }
+                let destination = quarantinedURL.appendingPathComponent(source.lastPathComponent)
+                try fileManager.moveItem(at: source, to: destination)
+                movedItems.append((source, destination))
+            }
+
             try fileManager.createDirectory(
                 at: storeURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
@@ -145,7 +145,11 @@ struct PersistentStoreBackupService {
                 )
             }
         } catch {
-            try? fileManager.removeItem(at: storeURL)
+            for suffix in Self.storeFileSuffixes {
+                try? fileManager.removeItem(
+                    at: Self.storeFileURL(storeURL, suffix: suffix)
+                )
+            }
             for item in movedItems {
                 try? fileManager.moveItem(at: item.destination, to: item.source)
             }

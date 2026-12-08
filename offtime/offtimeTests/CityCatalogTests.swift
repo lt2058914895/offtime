@@ -34,7 +34,7 @@ final class CityCatalogTests: XCTestCase {
     }
 
     func testValidCountryCodes() {
-        let valid = Set(Locale.isoRegionCodes)
+        let valid = Set(Locale.Region.isoRegions.map(\.identifier))
         let bad = cities.filter { !valid.contains($0.country) }.map(\.cityName)
         XCTAssertTrue(bad.isEmpty, "非法国家码: \(bad)")
     }

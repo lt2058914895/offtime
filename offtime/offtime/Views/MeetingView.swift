@@ -317,6 +317,7 @@ struct MeetingView: View {
                 HStack(spacing: 12) {
                     Text(String(localized: "meeting.settings.range"))
                         .font(.headline)
+                        .accessibilityIdentifier("meeting.settings.date")
                     Spacer(minLength: 0)
                     Menu {
                         ForEach(viewModel.dateOptions, id: \.self) { option in
@@ -346,6 +347,7 @@ struct MeetingView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(String(localized: "meeting.settings.duration"))
                         .font(.headline)
+                        .accessibilityIdentifier("meeting.settings.duration")
                     Picker(String(localized: "meeting.settings.duration"), selection: $viewModel.durationMinutes) {
                         ForEach([30, 60, 90, 120], id: \.self) { minutes in
                             Text(String(format: String(localized: "meeting.settings.duration.format"), minutes))
@@ -464,7 +466,7 @@ struct MeetingView: View {
             .font(.caption2.weight(.semibold))
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(0.75)
             .multilineTextAlignment(.center)
             .layoutPriority(-1)
             .padding(.horizontal, 8)
@@ -729,7 +731,7 @@ private struct SlotDetailSheet: View {
                 .font(.system(.largeTitle, design: .rounded).weight(.bold))
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -843,7 +845,7 @@ private struct SlotDetailSheet: View {
             .font(.caption2.weight(.semibold))
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(0.75)
             .multilineTextAlignment(.center)
             .layoutPriority(-1)
             .padding(.horizontal, 8)
@@ -890,7 +892,7 @@ private struct SlotDetailSheet: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(foreground)
                 .lineLimit(1)
-                .minimumScaleFactor(0.65)
+                .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
                 .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

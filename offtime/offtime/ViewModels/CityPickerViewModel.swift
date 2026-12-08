@@ -37,6 +37,17 @@ final class CityPickerViewModel: ObservableObject {
     private var allCities: [CitySuggestion] = []
     private var cachedCountryNames: [String: String] = [:]
     private var cachedPinyin: [String: String] = [:]
+    private var browseGroups: [CountryGroup] = []
+    private var browseIndexLetters: [String] = []
+
+    private struct CatalogCache {
+        let localeIdentifier: String
+        let cities: [CitySuggestion]
+        let groups: [CountryGroup]
+        let indexLetters: [String]
+    }
+
+    private static var catalogCache: CatalogCache?
 
     var isSearching: Bool { !searchText.isEmpty }
 
@@ -72,8 +83,24 @@ final class CityPickerViewModel: ObservableObject {
             return
         }
 
-        allCities = cities
-        cityGroups = groupByCountry(allCities)
+        let localeIdentifier = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
+        if let cache = Self.catalogCache, cache.localeIdentifier == localeIdentifier {
+            allCities = cache.cities
+            browseGroups = cache.groups
+            browseIndexLetters = cache.indexLetters
+        } else {
+            allCities = cities
+            browseGroups = groupByCountry(allCities)
+            browseIndexLetters = indexLetters
+            Self.catalogCache = CatalogCache(
+                localeIdentifier: localeIdentifier,
+                cities: allCities,
+                groups: browseGroups,
+                indexLetters: browseIndexLetters
+            )
+        }
+        cityGroups = browseGroups
+        indexLetters = browseIndexLetters
         viewState = .idle
     }
 
@@ -211,7 +238,8 @@ final class CityPickerViewModel: ObservableObject {
     private func filterCities(text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else {
-            cityGroups = groupByCountry(allCities)
+            cityGroups = browseGroups
+            indexLetters = browseIndexLetters
             searchResults = []
             matchedCountries = []
             selectedCountry = nil

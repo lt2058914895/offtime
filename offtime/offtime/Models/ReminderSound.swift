@@ -24,7 +24,7 @@ enum ReminderSound: String, CaseIterable, Codable, Identifiable {
 
     var id: String { rawValue }
 
-    var requiresPro: Bool {
+    nonisolated var requiresPro: Bool {
         switch self {
         case .system, .gentleMarimba:
             return false

@@ -10,6 +10,8 @@ final class AppEnvironment: ObservableObject {
     /// SwiftData ModelContainer，App 启动时创建一次，全生命周期复用。
     /// 持久化与内存兜底均失败时为 nil，由根视图展示不可用提示。
     let modelContainer: ModelContainer?
+    /// 持久化数据库无法打开时禁止继续使用临时内存库，避免新增数据静默丢失。
+    let isUsingEphemeralStore: Bool
     
     /// 是否已完成首启引导（新用户为 false，已完成引导的用户为 true）
     @Published var onboardingCompleted: Bool = false
@@ -19,6 +21,8 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var currentDate = Date()
     /// 自动同步提醒失败时的全局提示
     @Published var reminderSyncMessage: String?
+    /// 原数据库无法恢复、已创建空库时的一次性提示。
+    @Published var storageRecoveryMessage: String?
 
     private let logger = Logger(subsystem: "lt.offtime", category: "AppEnvironment")
     private var minuteTimer: Timer?
@@ -36,6 +40,8 @@ final class AppEnvironment: ObservableObject {
         }
 
         let resolvedContainer: ModelContainer?
+        var usesEphemeralStore = false
+        var recoveredStoreAfterFailure = false
         do {
             let config = ModelConfiguration(schema: schema, url: storeURL)
             resolvedContainer = try ModelContainer(
@@ -68,6 +74,7 @@ final class AppEnvironment: ObservableObject {
                         migrationPlan: AppStoreMigrationPlan.self,
                         configurations: [config]
                     )
+                    recoveredStoreAfterFailure = true
                 } catch {
                     logger.error("SwiftData 新存储创建失败，回退内存模式: \(error.localizedDescription)")
                     if let fallbackContainer = try? ModelContainer(
@@ -75,6 +82,7 @@ final class AppEnvironment: ObservableObject {
                         configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
                     ) {
                         resolvedContainer = fallbackContainer
+                        usesEphemeralStore = true
                     } else {
                         logger.error("SwiftData 内存兜底也失败，应用进入存储不可用状态")
                         resolvedContainer = nil
@@ -83,8 +91,12 @@ final class AppEnvironment: ObservableObject {
             }
         }
         modelContainer = resolvedContainer
+        isUsingEphemeralStore = usesEphemeralStore
+        storageRecoveryMessage = recoveredStoreAfterFailure
+            ? String(localized: "storage.recovered.message")
+            : nil
         // 立即注入 CityService，确保任何后续调用都能访问 ModelContext
-        if let resolvedContainer {
+        if let resolvedContainer, !usesEphemeralStore {
             CityService.shared.configure(modelContainer: resolvedContainer)
         }
         observeCityStoreChanges()
@@ -95,6 +107,7 @@ final class AppEnvironment: ObservableObject {
     /// App 启动后调用：加载引导状态与设置
     func setup() {
         loadOnboardingState()
+        guard !isUsingEphemeralStore, modelContainer != nil else { return }
         loadSettings()
         publishWidgetSnapshot()
     }
@@ -134,13 +147,15 @@ final class AppEnvironment: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            guard let self else { return }
             Task { @MainActor in
-                self?.publishWidgetSnapshot()
+                self.publishWidgetSnapshot()
             }
         }
     }
 
     func publishWidgetSnapshot() {
+        guard !isUsingEphemeralStore else { return }
         guard let modelContainer else { return }
         WidgetSnapshotService.publish(modelContainer: modelContainer, settings: settings)
     }
@@ -154,7 +169,7 @@ final class AppEnvironment: ObservableObject {
         // 即使通知权限关闭，也先把已失效的 Pro 音效落回免费音效，
         // 保证设置页与后续重新开启通知时的状态一致。
         ReminderSoundPreferences.resolvedDefault(isProUnlocked: isProUnlocked)
-        guard let modelContainer else {
+        guard !isUsingEphemeralStore, let modelContainer else {
             return ReminderSchedulingReport()
         }
         let reminderService = CityReminderService(
@@ -175,7 +190,7 @@ final class AppEnvironment: ObservableObject {
     /// 用户可能从系统日历删除由 App 创建的事件；回到前台时清理对应的本地日程记录。
     @discardableResult
     func synchronizeCalendarSchedules() async -> Int {
-        guard let modelContainer else { return 0 }
+        guard !isUsingEphemeralStore, let modelContainer else { return 0 }
         let context = modelContainer.mainContext
         guard let meetings = try? context.fetch(FetchDescriptor<MeetingModel>()) else {
             return 0
@@ -450,8 +465,8 @@ final class ReminderRescheduleCoordinator {
     private var worker: Task<Void, Never>?
 
     func request(
-        operation: @escaping @MainActor () async -> ReminderSchedulingReport,
-        completion: @escaping @MainActor (ReminderSchedulingReport) -> Void
+        operation: @escaping @MainActor @Sendable () async -> ReminderSchedulingReport,
+        completion: @escaping @MainActor @Sendable (ReminderSchedulingReport) -> Void
     ) {
         requestedGeneration += 1
         guard worker == nil else { return }

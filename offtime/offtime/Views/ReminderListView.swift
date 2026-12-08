@@ -562,7 +562,7 @@ struct ReminderListView: View {
                 }
                 .foregroundColor(.secondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.65)
+                .minimumScaleFactor(0.75)
 
                 Spacer(minLength: 10)
 
@@ -633,7 +633,7 @@ struct ReminderListView: View {
                 .foregroundColor(.primary)
                 .lineLimit(1)
                 .allowsTightening(true)
-                .minimumScaleFactor(0.4)
+                .minimumScaleFactor(0.75)
                 .layoutPriority(1)
 
             if let secondary {

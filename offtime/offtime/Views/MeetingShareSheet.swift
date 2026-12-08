@@ -530,14 +530,14 @@ private struct MeetingShareCardView: View {
                     .font(.caption)
                     .foregroundStyle(Color(white: 0.42))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.72)
+                    .minimumScaleFactor(0.75)
 
                 Text(localTimeText)
                     .font(.system(.title2, design: .rounded).weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(Color.black)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.75)
                     .layoutPriority(1)
 
                 Spacer(minLength: 0)
