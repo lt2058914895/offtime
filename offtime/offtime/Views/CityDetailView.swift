@@ -425,8 +425,8 @@ struct CityDetailView: View {
             ForEach(groups) { group in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Text(viewModel.weekdayLabel(for: group))
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.green)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.accentColor)
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
                         .frame(width: 104, alignment: .leading)
@@ -434,9 +434,9 @@ struct CityDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(group.ranges) { range in
                             Text(range.text)
-                                .font(.body.weight(.semibold))
+                                .font(.body.weight(.medium))
                                 .monospacedDigit()
-                                .foregroundStyle(Color.green)
+                                .foregroundStyle(Color.accentColor)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -446,18 +446,18 @@ struct CityDetailView: View {
 
                 if group.id != groups.last?.id {
                     Rectangle()
-                        .fill(Color.green.opacity(0.18))
+                        .fill(Color(uiColor: .separator).opacity(0.4))
                         .frame(height: 0.5)
                         .padding(.leading, 118)
                 }
             }
         }
         .padding(.horizontal, 14)
-        .background(Color.green.opacity(0.09))
+        .background(Color.accentColor.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.green.opacity(0.16), lineWidth: 0.5)
+                .strokeBorder(Color.accentColor.opacity(0.14), lineWidth: 0.5)
         }
     }
 
@@ -867,12 +867,12 @@ struct CityDetailView: View {
 
     private func currentTimeMeta(crossDay: String?, timeText: String) -> some View {
         HStack(alignment: .center, spacing: 4) {
-            if let crossDay {
-                CrossDayBadge(label: crossDay)
-            }
             Text(String(localized: "detail.current.time.prefix"))
                 .font(.subheadline)
                 .foregroundColor(.secondary)
+            if let crossDay {
+                CrossDayBadge(label: crossDay)
+            }
             Text(timeText)
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.primary)
