@@ -318,6 +318,8 @@
 // MARK: - Settings
 "settings.title" = "Settings";
 "settings.identity.section" = "My City & Contactable Hours";
+"settings.reminders.section" = "Reminders & Appearance";
+"settings.support.section" = "Support";
 "settings.current.city" = "Current City";
 "settings.current.city.none" = "Not Selected";
 "settings.work.hours" = "My Contactable Hours";

@@ -8,6 +8,7 @@ struct SettingsView: View {
     @EnvironmentObject private var proAccessService: ProAccessService
     @State private var path = NavigationPath()
     @State private var showProPaywall = false
+    @State private var showThemePicker = false
     @AppStorage("settings_defaultReminderSound") private var defaultReminderSoundRaw =
         ReminderSound.system.rawValue
     
@@ -82,6 +83,18 @@ struct SettingsView: View {
         .sheet(isPresented: $showProPaywall) {
             ProPaywallView()
         }
+        .confirmationDialog(
+            String(localized: "settings.theme.section"),
+            isPresented: $showThemePicker,
+            titleVisibility: .visible
+        ) {
+            ForEach(ThemeMode.allCases) { mode in
+                Button(mode.displayName) {
+                    handleThemeChange(mode)
+                }
+            }
+            Button(String(localized: "common.cancel"), role: .cancel) {}
+        }
     }
 
     private var proSection: some View {
@@ -98,6 +111,7 @@ struct SettingsView: View {
                 currentCityRow
             }
             .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
             Button {
                 path.append(AppRoute.localWorkHours)
@@ -105,6 +119,7 @@ struct SettingsView: View {
                 localWorkHoursRow
             }
             .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         } header: {
             Text(String(localized: "settings.identity.section"))
         }
@@ -118,6 +133,7 @@ struct SettingsView: View {
                 reminderRow
             }
             .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
             Button {
                 path.append(AppRoute.reminderSound)
@@ -125,6 +141,7 @@ struct SettingsView: View {
                 reminderSoundSettingsRow
             }
             .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
             Button {
                 path.append(AppRoute.customTheme)
@@ -132,6 +149,9 @@ struct SettingsView: View {
                 customThemeRow
             }
             .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+        } header: {
+            Text(String(localized: "settings.reminders.section"))
         }
     }
 
@@ -143,16 +163,12 @@ struct SettingsView: View {
                 widgetRow
             }
             .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
-            HStack(spacing: 12) {
-                Image(systemName: "clock.fill")
-                    .foregroundColor(.blue)
-                    .font(.title3)
-
-                Text(String(localized: "settings.24hour"))
-
-                Spacer()
-
+            SettingsRow(
+                icon: "clock.fill",
+                title: String(localized: "settings.24hour")
+            ) {
                 Toggle(String(localized: "settings.24hour"), isOn: $viewModel.use24Hour)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -161,12 +177,15 @@ struct SettingsView: View {
                 viewModel.toggle24Hour()
                 appEnvironment.settings.use24Hour = viewModel.use24Hour
             }
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
             themePicker
 
             shareAppLink
             rateAppButton
             contactButton
+        } header: {
+            Text(String(localized: "settings.support.section"))
         }
     }
 
@@ -183,51 +202,37 @@ struct SettingsView: View {
     }
 
     private var currentCityRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "building.2.fill")
-                .foregroundColor(.blue)
-                .font(.title3)
-
-            Text(String(localized: "settings.current.city"))
-                .foregroundColor(.primary)
-
-            Spacer()
-
+        SettingsRow(
+            icon: "building.2.fill",
+            title: String(localized: "settings.current.city")
+        ) {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(currentCityDisplayName ?? String(localized: "settings.current.city.none"))
-                    .foregroundColor(currentCityDisplayName == nil ? .secondary : .primary)
+                    .font(.body)
+                    .foregroundStyle(currentCityDisplayName == nil ? .secondary : .primary)
 
                 if let caption = currentCitySecondaryDisplayName {
                     Text(caption)
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 }
             }
+            .multilineTextAlignment(.trailing)
 
             settingsChevron
         }
     }
 
     private var reminderRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "bell.fill")
-                .foregroundColor(.blue)
-                .font(.title3)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "reminder.list.title"))
-                    .foregroundColor(.primary)
-
-                Text(String(localized: "settings.reminder.subtitle"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
+        SettingsRow(
+            icon: "bell.fill",
+            title: String(localized: "reminder.list.title"),
+            subtitle: String(localized: "settings.reminder.subtitle")
+        ) {
             if viewModel.reminderCount > 0 {
                 Text(reminderCountText)
-                    .foregroundColor(.secondary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
 
@@ -236,26 +241,13 @@ struct SettingsView: View {
     }
 
     private var localWorkHoursRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "briefcase.fill")
-                .foregroundColor(.blue)
-                .font(.title3)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "settings.work.hours.row"))
-                    .foregroundColor(.primary)
-
-                Text(localWorkHoursSummary)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 8)
-
+        SettingsRow(
+            icon: "briefcase.fill",
+            title: String(localized: "settings.work.hours.row"),
+            subtitle: localWorkHoursSummary
+        ) {
             settingsChevron
         }
-        .contentShape(Rectangle())
     }
 
     private var localWorkHoursSummary: String {
@@ -264,51 +256,25 @@ struct SettingsView: View {
     }
 
     private var reminderSoundSettingsRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "music.note")
-                .foregroundColor(.blue)
-                .font(.title3)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "settings.reminder.sound"))
-                    .foregroundColor(.primary)
-
-                Text(defaultReminderSound.displayName)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
+        SettingsRow(
+            icon: "music.note",
+            title: String(localized: "settings.reminder.sound"),
+            subtitle: defaultReminderSound.displayName
+        ) {
             ProBadge(showsText: false)
-
             settingsChevron
         }
-        .contentShape(Rectangle())
     }
 
     private var customThemeRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "paintbrush.fill")
-                .foregroundColor(.blue)
-                .font(.title3)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "settings.custom.theme"))
-                    .foregroundColor(.primary)
-
-                Text(String(localized: "settings.custom.theme.subtitle"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
+        SettingsRow(
+            icon: "paintbrush.fill",
+            title: String(localized: "settings.custom.theme"),
+            subtitle: String(localized: "settings.custom.theme.subtitle")
+        ) {
             ProBadge(showsText: false)
-
             settingsChevron
         }
-        .contentShape(Rectangle())
     }
 
     private var currentCityDisplayName: String? {
@@ -335,30 +301,19 @@ struct SettingsView: View {
     }
 
     private var widgetRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "square.grid.2x2.fill")
-                .foregroundColor(.blue)
-                .font(.title3)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "settings.add.widget"))
-                    .foregroundColor(.primary)
-
-                Text(AppDisplay.text("settings.add.widget.subtitle", AppDisplay.name))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-
+        SettingsRow(
+            icon: "square.grid.2x2.fill",
+            title: String(localized: "settings.add.widget"),
+            subtitle: AppDisplay.text("settings.add.widget.subtitle", AppDisplay.name)
+        ) {
             settingsChevron
-                .contentShape(Rectangle())
         }
     }
 
     private var settingsChevron: some View {
         Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundColor(Color(uiColor: .tertiaryLabel))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Color(uiColor: .tertiaryLabel))
     }
 
     private var reminderCountText: String {
@@ -372,39 +327,26 @@ struct SettingsView: View {
     }
 
     private var themePicker: some View {
-        Menu {
-            ForEach(ThemeMode.allCases) { mode in
-                Button {
-                    handleThemeChange(mode)
-                } label: {
-                    if viewModel.themeMode == mode {
-                        Text(mode.displayName)
-                            + Text(verbatim: "  ")
-                            + Text(Image(systemName: "checkmark"))
-                    } else {
-                        Text(mode.displayName)
-                    }
-                }
-            }
+        Button {
+            showThemePicker = true
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "paintpalette.fill")
-                    .foregroundColor(.blue)
-                    .font(.title3)
-
-                Text(String(localized: "settings.theme.section"))
-                    .foregroundColor(.primary)
-
-                Spacer()
-
+            SettingsRow(
+                icon: "circle.lefthalf.filled",
+                title: String(localized: "settings.theme.section")
+            ) {
                 Text(viewModel.themeMode.displayName)
-                    .foregroundColor(.secondary)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
 
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(Color(uiColor: .tertiaryLabel))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color(uiColor: .tertiaryLabel))
             }
         }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+        .accessibilityLabel(String(localized: "settings.theme.section"))
+        .accessibilityValue(viewModel.themeMode.displayName)
     }
 
     private var shareAppLink: some View {
@@ -412,18 +354,16 @@ struct SettingsView: View {
             item: shareAppMessage,
             subject: Text(String(localized: "share.app.subject"))
         ) {
-            HStack {
-                Image(systemName: "arrowshape.turn.up.right.fill")
-                    .foregroundColor(.blue)
-
-                Text(String(localized: "settings.share.app"))
-                    .foregroundColor(.primary)
-
-                Spacer()
-
+            SettingsRow(
+                icon: "arrowshape.turn.up.right.fill",
+                title: String(localized: "settings.share.app")
+            ) {
                 settingsChevron
             }
         }
+        .buttonStyle(.plain)
+        .tint(.primary)
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         .accessibilityLabel(String(localized: "settings.share.app"))
     }
 
@@ -431,18 +371,16 @@ struct SettingsView: View {
         Button {
             UIApplication.shared.open(writeReviewURL)
         } label: {
-            HStack {
-                Image(systemName: "star.fill")
-                    .foregroundColor(.blue)
-
-                Text(String(localized: "settings.rate.app"))
-                    .foregroundColor(.primary)
-
-                Spacer()
-
+            SettingsRow(
+                icon: "star.fill",
+                title: String(localized: "settings.rate.app")
+            ) {
                 settingsChevron
             }
         }
+        .buttonStyle(.plain)
+        .tint(.primary)
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         .accessibilityLabel(String(localized: "settings.rate.app"))
     }
 
@@ -450,18 +388,16 @@ struct SettingsView: View {
         Button {
             path.append(AppRoute.contactPage)
         } label: {
-            HStack {
-                Image(systemName: "bubble.left.and.bubble.right.fill")
-                    .foregroundColor(.blue)
-
-                Text(String(localized: "settings.contact"))
-                    .foregroundColor(.primary)
-
-                Spacer()
-
+            SettingsRow(
+                icon: "bubble.left.and.bubble.right.fill",
+                title: String(localized: "settings.contact")
+            ) {
                 settingsChevron
             }
         }
+        .buttonStyle(.plain)
+        .tint(.primary)
+        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         .accessibilityLabel(String(localized: "settings.contact"))
     }
 
@@ -518,6 +454,60 @@ struct SettingsView: View {
         appEnvironment.updateSettings(settings)
     }
 
+}
+
+private struct SettingsRow<Accessory: View>: View {
+    let icon: String
+    let title: String
+    var subtitle: String?
+    var tint: Color = .accentColor
+    let accessory: Accessory
+
+    init(
+        icon: String,
+        title: String,
+        subtitle: String? = nil,
+        tint: Color = .accentColor,
+        @ViewBuilder accessory: () -> Accessory
+    ) {
+        self.icon = icon
+        self.title = title
+        self.subtitle = subtitle
+        self.tint = tint
+        self.accessory = accessory()
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 28, height: 28)
+                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .layoutPriority(1)
+
+            Spacer(minLength: 8)
+            accessory
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 40 }
+    }
 }
 
 private struct ProEntryCard: View {

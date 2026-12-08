@@ -318,6 +318,8 @@
 // MARK: - Settings
 "settings.title" = "设置";
 "settings.identity.section" = "我的城市与可联系时间";
+"settings.reminders.section" = "提醒与显示";
+"settings.support.section" = "支持";
 "settings.current.city" = "当前城市";
 "settings.current.city.none" = "未选择";
 "settings.work.hours" = "我的可联系时间";
