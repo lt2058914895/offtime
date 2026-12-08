@@ -117,7 +117,9 @@
 "city.reminder.weekdays.single" = "%@'s contactable days";
 "city.reminder.weekdays.badge.both" = "Both sides' contactable days";
 "city.reminder.everyday" = "Every day";
-"city.reminder.weekdays.prompt" = "Choose how often";
+"city.reminder.weekdays.prompt" = "Which days should I be reminded?";
+"city.reminder.editPolicyHint" = "Tap to change the repeat rule";
+"city.reminder.changePolicy" = "Change repeat rule: %@";
 "city.reminder.added.success" = "Reminder added";
 "city.reminder.duplicate" = "A reminder already exists for this time";
 "city.reminder.error.authorization" = "Notifications are disabled. Enable them in Settings.";
@@ -326,7 +328,7 @@
 "reminder.list.title" = "Reminders";
 "reminder.list.empty.title" = "No Reminders";
 "reminder.list.empty" = "Reminders added in city details will appear here";
-"reminder.list.hint" = "Swipe left to delete, tap to change repeat";
+"reminder.list.hint" = "Swipe left to delete";
 "reminder.sound.default" = "Reminder Sound";
 "reminder.sound.system" = "System Default";
 "reminder.sound.system.subtitle" = "Use the system reminder sound";

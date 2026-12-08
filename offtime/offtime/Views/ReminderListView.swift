@@ -254,27 +254,11 @@ struct ReminderListView: View {
             presenting: reminderToEdit
         ) { reminder in
             let activeReminder = viewModel.reminders.first { $0.id == reminder.id } ?? reminder
-            let isLocalReminder = activeReminder.timezoneId == activeReminder.targetTimezoneId
 
-            if isLocalReminder {
-                Button(String(localized: "city.reminder.everyday")) {
+            ForEach(CityReminderWeekdayPolicy.allCases) { policy in
+                Button(weekdayPolicyText(policy, for: activeReminder)) {
                     reminderToEdit = nil
-                    updateReminderPolicy(activeReminder, to: .everyDay)
-                }
-
-                Button(String(localized: "city.reminder.weekdays.badge.both")) {
-                    reminderToEdit = nil
-                    let policy = activeReminder.weekdayPolicy == .everyDay
-                        ? .bothCities
-                        : activeReminder.weekdayPolicy
                     updateReminderPolicy(activeReminder, to: policy)
-                }
-            } else {
-                ForEach(CityReminderWeekdayPolicy.allCases) { policy in
-                    Button(weekdayPolicyText(policy, for: activeReminder)) {
-                        reminderToEdit = nil
-                        updateReminderPolicy(activeReminder, to: policy)
-                    }
                 }
             }
 
@@ -315,9 +299,6 @@ struct ReminderListView: View {
                     )
                 }
                 .tint(reminder.isPaused ? .green : .orange)
-            }
-            .onTapGesture {
-                reminderToEdit = reminder
             }
     }
 
@@ -521,12 +502,7 @@ struct ReminderListView: View {
         }
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
-                Text(weekdayPolicyText(for: reminder))
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .allowsTightening(true)
-                    .minimumScaleFactor(0.4)
+                reminderPolicyButton(for: reminder)
 
                 Spacer(minLength: 8)
 
@@ -622,6 +598,31 @@ struct ReminderListView: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: reminderCardCornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
+    }
+
+    private func reminderPolicyButton(for reminder: CityReminderGroup) -> some View {
+        let policyText = weekdayPolicyText(for: reminder)
+
+        return Button {
+            reminderToEdit = reminder
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "repeat")
+                Text(policyText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .font(.caption2)
+            .foregroundColor(.secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(
+            format: String(localized: "city.reminder.changePolicy"),
+            policyText
+        ))
+        .accessibilityHint(String(localized: "city.reminder.editPolicyHint"))
     }
 
     private func cityTitle(primary: String, secondary: String?) -> some View {

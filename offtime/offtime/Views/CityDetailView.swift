@@ -2,17 +2,12 @@ import SwiftUI
 
 // MARK: - CityDetailView
 
-private struct PendingReminder {
-    let localMinuteOfDay: Int
-    let targetMinuteOfDay: Int
-}
-
 struct CityDetailView: View {
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: CityDetailViewModel
     @State private var processingReminderSlots: Set<Int> = []
-    @State private var pendingReminder: PendingReminder?
+    @State private var reminderToEdit: CityReminderGroup?
     @State private var reminderToastMessage: String?
     @State private var isTargetWorkweekExpanded = false
 
@@ -88,35 +83,20 @@ struct CityDetailView: View {
         .confirmationDialog(
             String(localized: "city.reminder.weekdays.prompt"),
             isPresented: Binding(
-                get: { pendingReminder != nil },
-                set: { if !$0 { pendingReminder = nil } }
+                get: { reminderToEdit != nil },
+                set: { if !$0 { reminderToEdit = nil } }
             ),
-            titleVisibility: .visible
-        ) {
-            Button(String(localized: "city.reminder.everyday")) {
-                addPendingReminder(weekdayPolicy: .everyDay)
-            }
-            Button(String(localized: "city.reminder.weekdays.both")) {
-                addPendingReminder(weekdayPolicy: .bothCities)
-            }
-            Button(
-                String(
-                    format: String(localized: "city.reminder.weekdays.single"),
-                    localCityDisplayName
-                )
-            ) {
-                addPendingReminder(weekdayPolicy: .currentCity)
-            }
-            Button(
-                String(
-                    format: String(localized: "city.reminder.weekdays.single"),
-                    targetCityDisplayName
-                )
-            ) {
-                addPendingReminder(weekdayPolicy: .targetCity)
+            titleVisibility: .visible,
+            presenting: reminderToEdit
+        ) { reminder in
+            ForEach(CityReminderWeekdayPolicy.allCases) { policy in
+                Button(reminderPolicyText(policy, for: reminder)) {
+                    reminderToEdit = nil
+                    updateReminderPolicy(reminder, to: policy)
+                }
             }
             Button(String(localized: "common.cancel"), role: .cancel) {
-                pendingReminder = nil
+                reminderToEdit = nil
             }
         }
         .toast(message: $reminderToastMessage)
@@ -624,6 +604,9 @@ struct CityDetailView: View {
                             cityName: targetCityDisplayName,
                             dayLabel: viewModel.targetDayLabel(for: slot.date),
                             existing: viewModel.reminder(atLocalMinute: slot.localMinuteOfDay),
+                            policyText: viewModel.reminder(atLocalMinute: slot.localMinuteOfDay).map {
+                                reminderPolicyText($0.weekdayPolicy, for: $0)
+                            },
                             isProcessing: processingReminderSlots.contains(slot.localMinuteOfDay),
                             onToggle: { existing in
                                 Task {
@@ -633,6 +616,9 @@ struct CityDetailView: View {
                                         targetMinuteOfDay: slot.targetMinuteOfDay
                                     )
                                 }
+                            },
+                            onEditPolicy: { reminder in
+                                reminderToEdit = reminder
                             }
                         )
                         .equatable()
@@ -735,29 +721,55 @@ struct CityDetailView: View {
             defer { processingReminderSlots.remove(localMinuteOfDay) }
             await viewModel.removeReminder(existing)
         } else {
-            pendingReminder = PendingReminder(
-                localMinuteOfDay: localMinuteOfDay,
-                targetMinuteOfDay: targetMinuteOfDay
-            )
-        }
-    }
-
-    private func addPendingReminder(weekdayPolicy: CityReminderWeekdayPolicy) {
-        guard let pendingReminder else { return }
-        self.pendingReminder = nil
-        let slotID = pendingReminder.localMinuteOfDay
-        guard !processingReminderSlots.contains(slotID) else { return }
-        processingReminderSlots.insert(slotID)
-        Task { @MainActor in
+            guard !processingReminderSlots.contains(localMinuteOfDay) else { return }
+            processingReminderSlots.insert(localMinuteOfDay)
             let added = await viewModel.addContactableReminder(
-                localMinuteOfDay: pendingReminder.localMinuteOfDay,
-                targetMinuteOfDay: pendingReminder.targetMinuteOfDay,
-                weekdayPolicy: weekdayPolicy
+                localMinuteOfDay: localMinuteOfDay,
+                targetMinuteOfDay: targetMinuteOfDay,
+                weekdayPolicy: .bothCities
             )
-            processingReminderSlots.remove(slotID)
+            processingReminderSlots.remove(localMinuteOfDay)
             if added {
                 reminderToastMessage = String(localized: "city.reminder.added.success")
             }
+        }
+    }
+
+    private func updateReminderPolicy(
+        _ reminder: CityReminderGroup,
+        to policy: CityReminderWeekdayPolicy
+    ) {
+        let slotID = reminder.hour * MinuteTime.minutesPerHour + reminder.minute
+        guard !processingReminderSlots.contains(slotID) else { return }
+        processingReminderSlots.insert(slotID)
+        Task { @MainActor in
+            await viewModel.updateReminderPolicy(reminder, to: policy)
+            processingReminderSlots.remove(slotID)
+        }
+    }
+
+    private func reminderPolicyText(
+        _ policy: CityReminderWeekdayPolicy,
+        for reminder: CityReminderGroup
+    ) -> String {
+        switch policy {
+        case .bothCities:
+            return String(localized: "city.reminder.weekdays.both")
+        case .everyDay:
+            return String(localized: "city.reminder.everyday")
+        case .currentCity:
+            return String(
+                format: String(localized: "city.reminder.weekdays.single"),
+                localCityDisplayName
+            )
+        case .targetCity:
+            return String(
+                format: String(localized: "city.reminder.weekdays.single"),
+                CityDisplay.primaryName(
+                    cityName: reminder.cityName,
+                    cityEn: viewModel.city.cityEn
+                )
+            )
         }
     }
 
@@ -900,8 +912,10 @@ private struct ReminderRow: View, Equatable {
     let cityName: String
     let dayLabel: String?
     let existing: CityReminderGroup?
+    let policyText: String?
     let isProcessing: Bool
     let onToggle: (CityReminderGroup?) -> Void
+    let onEditPolicy: (CityReminderGroup) -> Void
 
     static func == (lhs: ReminderRow, rhs: ReminderRow) -> Bool {
         lhs.targetMinuteOfDay == rhs.targetMinuteOfDay
@@ -909,15 +923,72 @@ private struct ReminderRow: View, Equatable {
             && lhs.cityName == rhs.cityName
             && lhs.dayLabel == rhs.dayLabel
             && lhs.existing == rhs.existing
+            && lhs.policyText == rhs.policyText
             && lhs.isProcessing == rhs.isProcessing
     }
 
     var body: some View {
         HStack(spacing: 12) {
+            if let existing {
+                Button {
+                    onEditPolicy(existing)
+                } label: {
+                    reminderSummary
+                }
+                .buttonStyle(.plain)
+                .disabled(isProcessing)
+                .accessibilityLabel(String(
+                    format: String(localized: "city.reminder.changePolicy"),
+                    policyText ?? ""
+                ))
+                .accessibilityHint(String(localized: "city.reminder.editPolicyHint"))
+            } else {
+                reminderSummary
+            }
+
+            Spacer(minLength: 0)
+
+            if existing == nil {
+                Button {
+                    onToggle(existing)
+                } label: {
+                    Text(String(localized: "city.reminder.add"))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.accentColor)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(isProcessing)
+                .accessibilityLabel(String(localized: "city.reminder.add"))
+            } else {
+                Button {
+                    onToggle(existing)
+                } label: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title3)
+                        .foregroundColor(.green)
+                }
+                .buttonStyle(.plain)
+                .disabled(isProcessing)
+                .accessibilityLabel(String(localized: "city.reminder.remove"))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(.tertiarySystemFill))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var reminderSummary: some View {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
                 Text(MinuteTime.text(localMinuteOfDay))
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
+
                 HStack(spacing: 3) {
                     Text("(")
                         .font(.caption)
@@ -940,42 +1011,19 @@ private struct ReminderRow: View, Equatable {
                 }
             }
 
-            Spacer(minLength: 0)
-
-            if existing == nil {
-                Button {
-                    onToggle(existing)
-                } label: {
-                    Text(String(localized: "city.reminder.add"))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.accentColor)
-                        .clipShape(Capsule())
+            if let policyText {
+                HStack(spacing: 4) {
+                    Image(systemName: "repeat")
+                    Text(policyText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8, weight: .bold))
                 }
-                .buttonStyle(.plain)
-                .disabled(isProcessing)
-            } else {
-                Button {
-                    onToggle(existing)
-                } label: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title3)
-                        .foregroundColor(.green)
-                }
-                .buttonStyle(.plain)
-                .disabled(isProcessing)
+                .font(.caption2)
+                .foregroundColor(.secondary)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color(.tertiarySystemFill))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .accessibilityLabel(existing == nil
-            ? String(localized: "city.reminder.add")
-            : String(localized: "city.reminder.cancel")
-        )
+        .contentShape(Rectangle())
     }
 }
 

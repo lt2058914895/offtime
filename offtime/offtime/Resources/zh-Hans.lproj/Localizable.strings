@@ -117,7 +117,9 @@
 "city.reminder.weekdays.single" = "%@可联系日";
 "city.reminder.weekdays.badge.both" = "双方可联系日";
 "city.reminder.everyday" = "每天";
-"city.reminder.weekdays.prompt" = "选择提醒重复方式";
+"city.reminder.weekdays.prompt" = "哪些天提醒我？";
+"city.reminder.editPolicyHint" = "轻点修改重复方式";
+"city.reminder.changePolicy" = "修改重复方式：%@";
 "city.reminder.added.success" = "提醒已添加";
 "city.reminder.duplicate" = "该时间已存在提醒";
 "city.reminder.error.authorization" = "未开启通知权限，请在系统设置中开启";
@@ -326,7 +328,7 @@
 "reminder.list.title" = "提醒";
 "reminder.list.empty.title" = "暂无提醒";
 "reminder.list.empty" = "在城市详情页添加提醒后，将在此处显示";
-"reminder.list.hint" = "左滑删除，点击修改重复方式";
+"reminder.list.hint" = "左滑删除";
 "reminder.sound.default" = "提醒音效";
 "reminder.sound.system" = "系统默认";
 "reminder.sound.system.subtitle" = "使用系统提醒音";

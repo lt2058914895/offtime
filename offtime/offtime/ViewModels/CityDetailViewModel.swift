@@ -756,4 +756,22 @@ final class CityDetailViewModel: ObservableObject {
         reminderStatusIsError = false
     }
 
+    func updateReminderPolicy(
+        _ reminder: CityReminderGroup,
+        to policy: CityReminderWeekdayPolicy
+    ) async {
+        do {
+            try await reminderService.updateReminderPolicy(
+                id: reminder.id,
+                weekdayPolicy: policy
+            )
+            await loadReminders()
+            reminderStatus = nil
+            reminderStatusIsError = false
+        } catch {
+            reminderStatus = error.localizedDescription
+            reminderStatusIsError = true
+        }
+    }
+
 }

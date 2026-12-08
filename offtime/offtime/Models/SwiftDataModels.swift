@@ -235,10 +235,10 @@ final class MeetingModel {
 
 /// 提醒在哪些城市的工作日触发。具体星期由各城市的工作周配置决定。
 enum CityReminderWeekdayPolicy: String, CaseIterable, Codable, Identifiable {
-    case everyDay
     case bothCities
-    case currentCity
     case targetCity
+    case currentCity
+    case everyDay
 
     var id: String { rawValue }
 

@@ -6,15 +6,12 @@ struct CitySearchListView: View {
     @Binding var searchText: String
     let showAddButton: Bool
     let onCitySelected: (CitySuggestion) -> Void
-    @State private var scrollOffset: CGFloat = 0
     @State private var isFarFromTop = false
 
     var body: some View {
         ZStack {
             ScrollViewReader { proxy in
                 List {
-                    searchSection
-
                     if viewModel.isSearching {
                         searchContent
                     } else {
@@ -23,12 +20,15 @@ struct CitySearchListView: View {
                 }
                 .listStyle(.insetGrouped)
                 .scrollDismissesKeyboard(.immediately)
-                .modifier(ScrollOffsetReaderModifier { offset in
-                    isFarFromTop = offset > 240
-                })
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    searchBar
+                }
                 .coordinateSpace(name: "citySearchList")
                 .onPreferenceChange(CityScrollOffsetKey.self) { offset in
-                    scrollOffset = offset
+                    let newValue = offset < -240
+                    if isFarFromTop != newValue {
+                        isFarFromTop = newValue
+                    }
                 }
                 .overlay(alignment: .trailing) {
                     if !viewModel.isSearching && viewModel.viewState == .idle {
@@ -43,7 +43,9 @@ struct CitySearchListView: View {
                     if showBackToTop {
                         Button {
                             withAnimation(.easeInOut(duration: 0.3)) {
-                                proxy.scrollTo("city.search.top", anchor: .top)
+                                if let firstGroupCode = viewModel.cityGroups.first?.code {
+                                    proxy.scrollTo(firstGroupCode, anchor: .top)
+                                }
                             }
                         } label: {
                             VStack(spacing: 1) {
@@ -73,7 +75,7 @@ struct CitySearchListView: View {
     private var showBackToTop: Bool {
         !viewModel.isSearching
             && viewModel.viewState == .idle
-            && (isFarFromTop || scrollOffset < -240)
+            && isFarFromTop
     }
 
     // MARK: - 浏览（按国家分组）
@@ -81,7 +83,10 @@ struct CitySearchListView: View {
     @ViewBuilder
     private var browseContent: some View {
         ForEach(viewModel.cityGroups) { group in
-            Section(header: groupHeader(group)) {
+            Section(header: groupHeader(
+                group,
+                tracksScrollOffset: group.code == viewModel.cityGroups.first?.code
+            )) {
                 ForEach(group.cities) { city in
                     cityRow(city, countryName: nil)
                 }
@@ -190,7 +195,10 @@ struct CitySearchListView: View {
 
     // MARK: - 分组头
 
-    private func groupHeader(_ group: CountryGroup) -> some View {
+    private func groupHeader(
+        _ group: CountryGroup,
+        tracksScrollOffset: Bool = false
+    ) -> some View {
         HStack(spacing: 6) {
             if let icon = groupIcon(for: group.code) {
                 Text(icon)
@@ -207,6 +215,16 @@ struct CitySearchListView: View {
         .font(.footnote.weight(.semibold))
         .foregroundColor(.secondary)
         .textCase(nil)
+        .background {
+            if tracksScrollOffset {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: CityScrollOffsetKey.self,
+                        value: proxy.frame(in: .named("citySearchList")).minY
+                    )
+                }
+            }
+        }
     }
 
     /// 分组头图标：热门无图标，极地分组用主题图标，国家分组用国旗
@@ -304,38 +322,32 @@ struct CitySearchListView: View {
 
     // MARK: - 搜索栏
 
-    private var searchSection: some View {
-        Section {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                TextField(String(localized: "city.search.placeholder"), text: $searchText)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .accessibilityLabel(String(localized: "city.search.placeholder"))
-                if !searchText.isEmpty {
-                    Button {
-                        searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
-                    }
-                    .accessibilityLabel(String(localized: "common.clear"))
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            TextField(String(localized: "city.search.placeholder"), text: $searchText)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityLabel(String(localized: "city.search.placeholder"))
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.secondary)
                 }
+                .accessibilityLabel(String(localized: "common.clear"))
             }
-            .padding(.vertical, 6)
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: CityScrollOffsetKey.self,
-                        value: proxy.frame(in: .named("citySearchList")).minY
-                    )
-                }
-            )
         }
-        .listRowBackground(Color(.secondarySystemGroupedBackground))
-        .id("city.search.top")
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(Color(.systemGroupedBackground))
     }
 
     // MARK: - 无结果
@@ -415,21 +427,5 @@ private struct CityScrollOffsetKey: PreferenceKey {
 
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = nextValue()
-    }
-}
-
-private struct ScrollOffsetReaderModifier: ViewModifier {
-    let onChange: (CGFloat) -> Void
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.y
-            } action: { _, offset in
-                onChange(offset)
-            }
-        } else {
-            content
-        }
     }
 }
