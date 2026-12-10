@@ -520,20 +520,22 @@ private struct MeetingShareCardView: View {
 
             if let notesText {
                 Text(notesText)
-                    .font(.caption)
-                    .foregroundStyle(Color(white: 0.42))
+                    .font(.subheadline)
+                    .foregroundStyle(Color(white: 0.22))
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(alignment: .center, spacing: 8) {
                 Text(localDateText)
-                    .font(.caption)
-                    .foregroundStyle(Color(white: 0.42))
+                    .font(.headline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.black)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
                 Text(localTimeText)
-                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .font(.headline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(Color.black)
                     .lineLimit(1)
@@ -571,7 +573,7 @@ private struct MeetingShareCardView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(row.cityName)
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color(white: 0.42))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .layoutPriority(1)
@@ -587,9 +589,8 @@ private struct MeetingShareCardView: View {
                             .lineLimit(1)
 
                         Text(timeText)
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(Color.black)
+                            .font(.caption)
+                            .foregroundStyle(Color(white: 0.42))
                             .lineLimit(1)
                     }
 
@@ -601,9 +602,8 @@ private struct MeetingShareCardView: View {
                             .lineLimit(2)
 
                         Text(timeText)
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(Color.black)
+                            .font(.caption)
+                            .foregroundStyle(Color(white: 0.42))
                             .lineLimit(1)
                     }
                 }

@@ -164,8 +164,11 @@ struct MeetingListView: View {
                                     }
                                 } header: {
                                     HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        Spacer(minLength: 0)
+
                                         Text(section.title)
                                             .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(Color.primary.opacity(0.72))
 
                                         if section.isToday {
                                             cardBadge(
@@ -173,7 +176,10 @@ struct MeetingListView: View {
                                                 background: .green
                                             )
                                         }
+
+                                        Spacer(minLength: 0)
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .center)
                                     .textCase(nil)
                                 }
                             }
@@ -338,14 +344,15 @@ struct MeetingListView: View {
 
             if !notes.isEmpty {
                 Text(notes)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.primary.opacity(0.82))
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(alignment: .center, spacing: 8) {
                 Text(meetingDateTime.time)
-                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .font(.headline.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -539,6 +546,7 @@ struct MeetingListView: View {
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(cityName)
                 .font(.subheadline.weight(.medium))
+                .foregroundColor(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .layoutPriority(1)
@@ -554,8 +562,8 @@ struct MeetingListView: View {
                             .lineLimit(1)
 
                         Text(dateTime.time)
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
 
@@ -567,8 +575,8 @@ struct MeetingListView: View {
                             .lineLimit(2)
 
                         Text(dateTime.time)
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
                 }

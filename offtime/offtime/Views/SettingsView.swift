@@ -182,13 +182,15 @@ struct SettingsView: View {
         } footer: {
             Text(String(format: String(localized: "settings.version"), versionText))
                 .font(.footnote)
-                .foregroundStyle(Color.primary.opacity(0.72))
+                .foregroundStyle(Color.primary.opacity(0.62))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+                .padding(.top, 4)
+                .padding(.bottom, 12)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("settings.version.footer")
         }
-        .listSectionSpacing(8)
+        .listSectionSpacing(16)
     }
 
     private var currentCityRow: some View {
