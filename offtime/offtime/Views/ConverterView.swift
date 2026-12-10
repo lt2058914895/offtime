@@ -14,11 +14,17 @@ struct ConverterView: View {
     @ScaledMetric(relativeTo: .body) private var flowIndicatorSize: CGFloat = 44
     private let embedsNavigationStack: Bool
     private let prefill: ConverterPrefill?
+    private let tabSelection: Binding<AppTab>?
     @State private var appliedPrefillID: UUID?
 
-    init(embedsNavigationStack: Bool = true, prefill: ConverterPrefill? = nil) {
+    init(
+        embedsNavigationStack: Bool = true,
+        prefill: ConverterPrefill? = nil,
+        tabSelection: Binding<AppTab>? = nil
+    ) {
         self.embedsNavigationStack = embedsNavigationStack
         self.prefill = prefill
+        self.tabSelection = tabSelection
     }
 
     private var isIPad: Bool { horizontalSizeClass == .regular }
@@ -71,15 +77,19 @@ struct ConverterView: View {
             .padding(.vertical, usesHorizontalLayout ? 16 : 20)
         }
         .background(Color(.systemGroupedBackground))
+        .appTabBarInset(
+            selection: tabSelection,
+            isVisible: tabSelection?.wrappedValue == .converter
+        )
         .navigationTitle(String(localized: "tab.converter"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                ShareLink(item: conversionShareText) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .accessibilityLabel(String(localized: "converter.share.result"))
-                .disabled(viewModel.sourceCity == nil || viewModel.results.isEmpty)
+            AppToolbarItem(placement: .navigationBarTrailing) {
+                AppNavigationShareLink(
+                    item: conversionShareText,
+                    accessibilityLabel: String(localized: "converter.share.result"),
+                    isEnabled: viewModel.sourceCity != nil && !viewModel.results.isEmpty
+                )
             }
         }
         .onChange(of: appEnvironment.settings.use24Hour) { _, newValue in
@@ -134,8 +144,10 @@ struct ConverterView: View {
                 .navigationTitle(String(localized: "converter.select.date"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(String(localized: "common.done")) { showDatePicker = false }
+                    AppToolbarItem(placement: .confirmationAction) {
+                        AppNavigationTextButton(title: String(localized: "common.done")) {
+                            showDatePicker = false
+                        }
                     }
                 }
             }
@@ -589,10 +601,8 @@ private struct ConverterTimePickerSheet: View {
         .navigationTitle(String(localized: "converter.select.time"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button(String(localized: "common.done")) {
-                    onDone()
-                }
+            AppToolbarItem(placement: .confirmationAction) {
+                AppNavigationTextButton(title: String(localized: "common.done"), action: onDone)
             }
         }
     }

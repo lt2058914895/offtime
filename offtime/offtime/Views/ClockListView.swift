@@ -21,6 +21,7 @@ struct ClockListView: View {
     @State private var lastSeenCitiesRevision: Int = 0
 
     private var isIPad: Bool { horizontalSizeClass == .regular }
+    private var isTabBarVisible: Bool { activeTab == .clock }
 
     /// 当前城市时区：作为"本地"时区基准（设置页当前城市选择后全局生效）
     private var localTimezoneId: String {
@@ -93,24 +94,32 @@ struct ClockListView: View {
                     LoadingView()
                 }
             }
+            .appTabBarInset(
+                selection: $activeTab,
+                isVisible: isTabBarVisible
+            )
             .navigationTitle(String(localized: "clock.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
+                AppToolbarItem(placement: .navigationBarLeading) {
                     if !visibleCities.isEmpty {
-                        Button(isEditing ? String(localized: "common.done") : String(localized: "clock.manage")) {
-                            toggleEditMode()
-                        }
+                        AppNavigationTextButton(
+                            title: isEditing
+                                ? String(localized: "common.done")
+                                : String(localized: "clock.manage"),
+                            action: toggleEditMode
+                        )
                     }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: {
+                AppToolbarItem(placement: .navigationBarTrailing) {
+                    AppNavigationIconButton(
+                        systemImage: "plus",
+                        accessibilityLabel: String(localized: "accessibility.add.city"),
+                        font: .body,
+                        accessibilityIdentifier: "clock.addCity"
+                    ) {
                         path.append(AppRoute.cityPicker)
-                    }) {
-                        Image(systemName: "plus")
                     }
-                    .accessibilityIdentifier("clock.addCity")
-                    .accessibilityLabel(String(localized: "accessibility.add.city"))
                 }
             }
             .navigationDestination(for: AppRoute.self) { route in

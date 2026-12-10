@@ -18,23 +18,23 @@ struct ProPaywallView: View {
             }
             .background(Color(.systemGroupedBackground))
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel(String(localized: "common.close"))
+                AppToolbarItem(placement: .navigationBarLeading) {
+                    AppNavigationIconButton(
+                        systemImage: "xmark.circle.fill",
+                        accessibilityLabel: String(localized: "common.close"),
+                        font: .body,
+                        foregroundColor: .secondary,
+                        action: { dismiss() }
+                    )
                 }
 
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
+                AppToolbarItem(placement: .navigationBarTrailing) {
+                    AppNavigationTextButton(
+                        title: String(localized: "pro.restore"),
+                        isEnabled: !proAccessService.isProcessing
+                    ) {
                         Task { await proAccessService.restore() }
-                    } label: {
-                        Text(String(localized: "pro.restore"))
                     }
-                    .disabled(proAccessService.isProcessing)
                 }
             }
             .toast(message: Binding(

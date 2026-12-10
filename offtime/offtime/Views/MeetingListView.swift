@@ -11,8 +11,8 @@ struct MeetingListView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @Query(sort: \MeetingModel.startDate, order: .reverse) private var meetings: [MeetingModel]
-    @State private var meetingToDelete: MeetingModel?
     @State private var deleteAlert: MeetingDeleteAlert?
     @State private var statusFilter: MeetingStatus = .upcoming
     @State private var isAppeared = false
@@ -189,13 +189,12 @@ struct MeetingListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .fontWeight(.semibold)
-                }
+            AppToolbarItem(placement: .navigationBarLeading) {
+                AppNavigationIconButton(
+                    systemImage: "chevron.left",
+                    accessibilityLabel: String(localized: "common.back"),
+                    action: { dismiss() }
+                )
             }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -218,25 +217,6 @@ struct MeetingListView: View {
             if scenePhase == .active {
                 refreshNotificationAuthorizationStatus()
             }
-        }
-        .confirmationDialog(
-            String(localized: "meeting.list.delete.confirm.title"),
-            isPresented: Binding(
-                get: { meetingToDelete != nil },
-                set: { if !$0 { meetingToDelete = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: meetingToDelete
-        ) { meeting in
-            Button(String(localized: "meeting.list.delete"), role: .destructive) {
-                deleteMeeting(meeting)
-                meetingToDelete = nil
-            }
-            Button(String(localized: "common.cancel"), role: .cancel) {
-                meetingToDelete = nil
-            }
-        } message: { meeting in
-            Text(deleteMessage(for: meeting))
         }
         .alert(
             deleteAlert?.title ?? "",
@@ -415,7 +395,7 @@ struct MeetingListView: View {
         .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
-                meetingToDelete = meeting
+                presentDeleteActionSheet(for: meeting)
             } label: {
                 Label(String(localized: "meeting.list.delete"), systemImage: "trash")
             }
@@ -423,6 +403,24 @@ struct MeetingListView: View {
         .onTapGesture {
             openSchedule(meeting)
         }
+    }
+
+    private func presentDeleteActionSheet(for meeting: MeetingModel) {
+        actionSheetPresenter.present(
+            AppActionSheetConfiguration(
+                title: String(localized: "meeting.list.delete.confirm.title"),
+                message: deleteMessage(for: meeting),
+                actions: [
+                    AppActionSheetAction(
+                        title: String(localized: "meeting.list.delete"),
+                        kind: .destructive
+                    ) {
+                        deleteMeeting(meeting)
+                    }
+                ],
+                cancelTitle: String(localized: "common.cancel")
+            )
+        )
     }
 
     private func displayTitle(for meeting: MeetingModel) -> String {
@@ -729,6 +727,7 @@ struct MeetingListView: View {
 #Preview {
     MeetingListView()
         .environmentObject(AppEnvironment())
+        .environmentObject(AppActionSheetPresenter())
 }
 
 enum MeetingScheduleText {

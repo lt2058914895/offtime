@@ -7,10 +7,9 @@ private let reminderCardCornerRadius: CGFloat = 18
 struct ReminderListView: View {
     @StateObject private var viewModel = ReminderListViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var reminderToDelete: CityReminderGroup?
-    @State private var reminderToEdit: CityReminderGroup?
     @AppStorage("settings_reminderSortMode") private var sortMode: ReminderSortMode = .time
     private enum ReminderSortMode: String, CaseIterable, Identifiable {
         case time
@@ -180,15 +179,14 @@ struct ReminderListView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .fontWeight(.semibold)
-                }
+            AppToolbarItem(placement: .navigationBarLeading) {
+                AppNavigationIconButton(
+                    systemImage: "chevron.left",
+                    accessibilityLabel: String(localized: "common.back"),
+                    action: { dismiss() }
+                )
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
+            AppToolbarItem(placement: .navigationBarTrailing) {
                 sortMenu
             }
         }
@@ -210,27 +208,6 @@ struct ReminderListView: View {
         .task {
             await viewModel.loadReminders()
         }
-        .confirmationDialog(
-            String(localized: "reminder.list.delete.confirm.title"),
-            isPresented: Binding(
-                get: { reminderToDelete != nil },
-                set: { if !$0 { reminderToDelete = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: reminderToDelete
-        ) { reminder in
-            Button(String(localized: "common.delete"), role: .destructive) {
-                reminderToDelete = nil
-                Task {
-                    await viewModel.deleteReminder(reminder)
-                }
-            }
-            Button(String(localized: "common.cancel"), role: .cancel) {
-                reminderToDelete = nil
-            }
-        } message: { reminder in
-            Text(deleteConfirmationMessage(for: reminder))
-        }
         .alert(
             String(localized: "reminder.action.updateFailed.title"),
             isPresented: Binding(
@@ -243,28 +220,6 @@ struct ReminderListView: View {
             }
         } message: {
             Text(viewModel.errorMessage ?? "")
-        }
-        .confirmationDialog(
-            String(localized: "city.reminder.weekdays.prompt"),
-            isPresented: Binding(
-                get: { reminderToEdit != nil },
-                set: { if !$0 { reminderToEdit = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: reminderToEdit
-        ) { reminder in
-            let activeReminder = viewModel.reminders.first { $0.id == reminder.id } ?? reminder
-
-            ForEach(CityReminderWeekdayPolicy.allCases) { policy in
-                Button(weekdayPolicyText(policy, for: activeReminder)) {
-                    reminderToEdit = nil
-                    updateReminderPolicy(activeReminder, to: policy)
-                }
-            }
-
-            Button(String(localized: "common.cancel"), role: .cancel) {
-                reminderToEdit = nil
-            }
         }
     }
 
@@ -282,7 +237,7 @@ struct ReminderListView: View {
             .listRowBackground(Color.clear)
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) {
-                    reminderToDelete = reminder
+                    presentDeleteActionSheet(for: reminder)
                 } label: {
                     Label(String(localized: "city.reminder.remove"), systemImage: "trash")
                 }
@@ -312,6 +267,41 @@ struct ReminderListView: View {
         Task {
             await viewModel.updateReminderPolicy(reminder, to: policy)
         }
+    }
+
+    private func presentDeleteActionSheet(for reminder: CityReminderGroup) {
+        actionSheetPresenter.present(
+            AppActionSheetConfiguration(
+                title: String(localized: "reminder.list.delete.confirm.title"),
+                message: deleteConfirmationMessage(for: reminder),
+                actions: [
+                    AppActionSheetAction(
+                        title: String(localized: "common.delete"),
+                        kind: .destructive
+                    ) {
+                        Task {
+                            await viewModel.deleteReminder(reminder)
+                        }
+                    }
+                ],
+                cancelTitle: String(localized: "common.cancel")
+            )
+        )
+    }
+
+    private func presentPolicyActionSheet(for reminder: CityReminderGroup) {
+        let activeReminder = viewModel.reminders.first { $0.id == reminder.id } ?? reminder
+        actionSheetPresenter.present(
+            AppActionSheetConfiguration(
+                title: String(localized: "city.reminder.weekdays.prompt"),
+                actions: CityReminderWeekdayPolicy.allCases.map { policy in
+                    AppActionSheetAction(title: weekdayPolicyText(policy, for: activeReminder)) {
+                        updateReminderPolicy(activeReminder, to: policy)
+                    }
+                },
+                cancelTitle: String(localized: "common.cancel")
+            )
+        )
     }
 
     private var notificationDisabledBanner: some View {
@@ -604,7 +594,7 @@ struct ReminderListView: View {
         let policyText = weekdayPolicyText(for: reminder)
 
         return Button {
-            reminderToEdit = reminder
+            presentPolicyActionSheet(for: reminder)
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "repeat")

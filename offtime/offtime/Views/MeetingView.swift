@@ -16,8 +16,19 @@ struct MeetingView: View {
     @ObservedObject private var notificationNavigation = NotificationNavigationCenter.shared
     var embedsNavigationStack: Bool = true
     var isTabRoot: Bool = false
+    private let tabSelection: Binding<AppTab>?
 
     private let timezoneService = TimezoneService.shared
+
+    init(
+        embedsNavigationStack: Bool = true,
+        isTabRoot: Bool = false,
+        tabSelection: Binding<AppTab>? = nil
+    ) {
+        self.embedsNavigationStack = embedsNavigationStack
+        self.isTabRoot = isTabRoot
+        self.tabSelection = tabSelection
+    }
 
     private var use24Hour: Bool {
         appEnvironment.settings.use24Hour
@@ -30,7 +41,12 @@ struct MeetingView: View {
 
     /// 页面可见且 App 在前台时刷新分钟级时间。
     private var shouldRunTimer: Bool {
-        scenePhase == .active && isAppeared
+        scenePhase == .active && isAppeared && isSelectedTabRoot
+    }
+
+    private var isSelectedTabRoot: Bool {
+        guard isTabRoot else { return true }
+        return tabSelection?.wrappedValue == .meeting
     }
 
     private func updateTimer() {
@@ -70,23 +86,28 @@ struct MeetingView: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
+        .appTabBarInset(
+            selection: isTabRoot && !showMeetingRecords ? tabSelection : nil,
+            isVisible: isTabRoot
+                && !showMeetingRecords
+                && tabSelection?.wrappedValue == .meeting
+        )
         .navigationTitle(String(localized: "settings.meeting.recommendation.title"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar(tabBarVisibility, for: .tabBar)
         .toolbar {
             if !isTabRoot {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .fontWeight(.semibold)
-                    }
+                AppToolbarItem(placement: .navigationBarLeading) {
+                    AppNavigationIconButton(
+                        systemImage: "chevron.left",
+                        accessibilityLabel: String(localized: "common.back"),
+                        action: { dismiss() }
+                    )
                 }
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button(String(localized: "meeting.recommendation.records")) {
+            AppToolbarItem(placement: .navigationBarTrailing) {
+                AppNavigationTextButton(title: String(localized: "meeting.recommendation.records")) {
                     highlightedMeetingID = nil
                     showMeetingRecords = true
                 }
@@ -103,6 +124,9 @@ struct MeetingView: View {
             updateTimer()
         }
         .onChange(of: scenePhase) { _, _ in
+            updateTimer()
+        }
+        .onChange(of: tabSelection?.wrappedValue) { _, _ in
             updateTimer()
         }
         .onChange(of: appEnvironment.citiesRevision) { _, newValue in
@@ -647,13 +671,12 @@ private struct SlotDetailSheet: View {
             .navigationTitle(String(localized: "meeting.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                    }
+                AppToolbarItem(placement: .topBarTrailing) {
+                    AppNavigationIconButton(
+                        systemImage: "xmark",
+                        accessibilityLabel: String(localized: "common.close"),
+                        action: { dismiss() }
+                    )
                 }
             }
             .sheet(item: $sharePayload) { payload in

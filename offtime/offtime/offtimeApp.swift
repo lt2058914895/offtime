@@ -113,40 +113,43 @@ private struct StorageUnavailableView: View {
 
 struct MainTabView: View {
     @EnvironmentObject private var appEnvironment: AppEnvironment
-    @State private var selectedTab: AppTab = .clock
+    @StateObject private var tabRouter = AppTabRouter()
+    @StateObject private var actionSheetPresenter = AppActionSheetPresenter()
     @ObservedObject private var notificationNavigation = NotificationNavigationCenter.shared
 
+    private var selectedTab: Binding<AppTab> {
+        Binding(
+            get: { tabRouter.selection },
+            set: { tabRouter.selection = $0 }
+        )
+    }
+
     var body: some View {
-        TabView(selection: $selectedTab) {
-            ClockListView(activeTab: $selectedTab)
-                .tabItem {
-                    Image(systemName: "clock")
-                    Text(String(localized: "tab.clock"))
-                }
-                .tag(AppTab.clock)
+        ZStack {
+            ClockListView(activeTab: selectedTab)
+                .appTabPage(isActive: tabRouter.selection == .clock)
 
-            ConverterView()
-                .tabItem {
-                    Image(systemName: "repeat")
-                    Text(String(localized: "tab.converter"))
-                }
-                .tag(AppTab.converter)
+            ConverterView(tabSelection: selectedTab)
+                .appTabPage(isActive: tabRouter.selection == .converter)
 
-            MeetingView(isTabRoot: true)
-                .tabItem {
-                    Image(systemName: "calendar.badge.clock")
-                    Text(String(localized: "tab.meeting"))
-                }
-                .tag(AppTab.meeting)
+            MeetingView(isTabRoot: true, tabSelection: selectedTab)
+                .appTabPage(isActive: tabRouter.selection == .meeting)
 
-            SettingsView()
-                .tabItem {
-                    Image(systemName: "gear")
-                    Text(String(localized: "tab.settings"))
-                }
-                .tag(AppTab.settings)
+            SettingsView(tabSelection: selectedTab)
+                .appTabPage(isActive: tabRouter.selection == .settings)
         }
-        .modifier(SidebarAdaptableTabStyle())
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .environmentObject(actionSheetPresenter)
+        .overlay {
+            if let configuration = actionSheetPresenter.configuration {
+                AppActionSheetOverlay(
+                    configuration: configuration,
+                    onDismiss: actionSheetPresenter.dismiss
+                )
+                .transition(.opacity)
+                .zIndex(1_000)
+            }
+        }
         .onAppear {
             appEnvironment.loadSettings()
             routeMeetingNotificationIfNeeded()
@@ -158,20 +161,7 @@ struct MainTabView: View {
 
     private func routeMeetingNotificationIfNeeded() {
         guard notificationNavigation.pendingMeetingID != nil else { return }
-        selectedTab = .meeting
-    }
-}
-
-/// iOS 18+ iPad 侧边栏 Tab 样式，iOS 17 使用默认样式
-struct SidebarAdaptableTabStyle: ViewModifier {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *), horizontalSizeClass == .regular {
-            content.tabViewStyle(.sidebarAdaptable)
-        } else {
-            content
-        }
+        tabRouter.selection = .meeting
     }
 }
 

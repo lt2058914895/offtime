@@ -72,14 +72,13 @@ struct MeetingScheduleSheet: View {
             )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .fontWeight(.semibold)
-                    }
-                    .disabled(isSaving)
+                AppToolbarItem(placement: .topBarLeading) {
+                    AppNavigationIconButton(
+                        systemImage: "chevron.left",
+                        accessibilityLabel: String(localized: "common.back"),
+                        isEnabled: !isSaving,
+                        action: { dismiss() }
+                    )
                 }
             }
             .alert(
@@ -774,7 +773,7 @@ private struct MeetingScheduleForm: View {
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button(String(localized: "common.done")) {
+                AppNavigationTextButton(title: String(localized: "common.done")) {
                     focusedField = nil
                 }
             }

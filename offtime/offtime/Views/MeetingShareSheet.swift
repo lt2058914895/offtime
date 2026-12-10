@@ -119,21 +119,21 @@ struct MeetingShareSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if stage == .imagePreview {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(action: backToOptions) {
-                            Image(systemName: "chevron.left")
-                                .fontWeight(.semibold)
-                        }
+                    AppToolbarItem(placement: .topBarLeading) {
+                        AppNavigationIconButton(
+                            systemImage: "chevron.left",
+                            accessibilityLabel: String(localized: "common.back"),
+                            action: backToOptions
+                        )
                     }
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                    }
+                AppToolbarItem(placement: .topBarTrailing) {
+                    AppNavigationIconButton(
+                        systemImage: "xmark",
+                        accessibilityLabel: String(localized: "common.close"),
+                        action: { dismiss() }
+                    )
                 }
             }
             .sheet(item: $pendingShare) { share in

@@ -88,14 +88,12 @@ struct ReminderSoundPickerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .fontWeight(.semibold)
-                }
-                .accessibilityLabel(String(localized: "common.back"))
+            AppToolbarItem(placement: .navigationBarLeading) {
+                AppNavigationIconButton(
+                    systemImage: "chevron.left",
+                    accessibilityLabel: String(localized: "common.back"),
+                    action: { dismiss() }
+                )
             }
         }
         .toolbar(.hidden, for: .tabBar)

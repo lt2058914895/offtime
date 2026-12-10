@@ -6,11 +6,16 @@ struct SettingsView: View {
     @StateObject private var viewModel = SettingsViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @EnvironmentObject private var proAccessService: ProAccessService
+    @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @State private var path = NavigationPath()
     @State private var showProPaywall = false
-    @State private var showThemePicker = false
+    private let tabSelection: Binding<AppTab>?
     @AppStorage("settings_defaultReminderSound") private var defaultReminderSoundRaw =
         ReminderSound.system.rawValue
+
+    init(tabSelection: Binding<AppTab>? = nil) {
+        self.tabSelection = tabSelection
+    }
     
     /// App Store 真实 ID（由用户提供），用于「分享 App」的分享链接与评分跳转
     private let appStoreID = "6794565774"
@@ -82,18 +87,6 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showProPaywall) {
             ProPaywallView()
-        }
-        .confirmationDialog(
-            String(localized: "settings.theme.section"),
-            isPresented: $showThemePicker,
-            titleVisibility: .visible
-        ) {
-            ForEach(ThemeMode.allCases) { mode in
-                Button(mode.displayName) {
-                    handleThemeChange(mode)
-                }
-            }
-            Button(String(localized: "common.cancel"), role: .cancel) {}
         }
     }
 
@@ -328,7 +321,17 @@ struct SettingsView: View {
 
     private var themePicker: some View {
         Button {
-            showThemePicker = true
+            actionSheetPresenter.present(
+                AppActionSheetConfiguration(
+                    title: String(localized: "settings.theme.section"),
+                    actions: ThemeMode.allCases.map { mode in
+                        AppActionSheetAction(title: mode.displayName) {
+                            handleThemeChange(mode)
+                        }
+                    },
+                    cancelTitle: String(localized: "common.cancel")
+                )
+            )
         } label: {
             SettingsRow(
                 icon: "circle.lefthalf.filled",
@@ -347,6 +350,7 @@ struct SettingsView: View {
         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         .accessibilityLabel(String(localized: "settings.theme.section"))
         .accessibilityValue(viewModel.themeMode.displayName)
+        .accessibilityIdentifier("settings.themePicker")
     }
 
     private var shareAppLink: some View {
@@ -411,6 +415,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             settingsList
+                .appTabBarInset(
+                    selection: tabSelection,
+                    isVisible: tabSelection?.wrappedValue == .settings
+                )
         }
     }
 
@@ -637,14 +645,12 @@ struct ContactView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .fontWeight(.semibold)
-                }
-                .accessibilityLabel(String(localized: "common.back"))
+            AppToolbarItem(placement: .navigationBarLeading) {
+                AppNavigationIconButton(
+                    systemImage: "chevron.left",
+                    accessibilityLabel: String(localized: "common.back"),
+                    action: { dismiss() }
+                )
             }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -736,4 +742,5 @@ struct ContactView: View {
     SettingsView()
         .environmentObject(AppEnvironment())
         .environmentObject(ProAccessService())
+        .environmentObject(AppActionSheetPresenter())
 }

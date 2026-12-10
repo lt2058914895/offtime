@@ -6,8 +6,10 @@ final class OffTimeUITests: XCTestCase {
         app.launchArguments += ["-onboarding_completed", "YES"]
         app.launch()
 
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.tabBars.buttons.count, 4)
+        XCTAssertTrue(app.buttons["mainTab.clock"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["mainTab.converter"].exists)
+        XCTAssertTrue(app.buttons["mainTab.meeting"].exists)
+        XCTAssertTrue(app.buttons["mainTab.settings"].exists)
     }
 
     func testCitySearchFieldCanFocusAndAcceptInput() {
@@ -32,11 +34,33 @@ final class OffTimeUITests: XCTestCase {
         app.launchArguments += ["-onboarding_completed", "YES"]
         app.launch()
 
-        let meetingTab = app.tabBars.buttons.element(boundBy: 2)
+        let meetingTab = app.buttons["mainTab.meeting"]
         XCTAssertTrue(meetingTab.waitForExistence(timeout: 5))
         meetingTab.tap()
 
         XCTAssertTrue(app.staticTexts["meeting.settings.date"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["meeting.settings.duration"].exists)
+    }
+
+    func testThemePickerUsesBottomActionSheet() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-onboarding_completed", "YES"]
+        app.launch()
+
+        let settingsTab = app.buttons["mainTab.settings"]
+        XCTAssertTrue(settingsTab.waitForExistence(timeout: 5))
+        settingsTab.tap()
+
+        let themePicker = app.buttons["settings.themePicker"]
+        XCTAssertTrue(themePicker.waitForExistence(timeout: 5))
+        themePicker.tap()
+
+        let actionSheet = app.otherElements["appActionSheet"]
+        XCTAssertTrue(actionSheet.waitForExistence(timeout: 5))
+        let cancelButton = app.buttons["appActionSheet.cancel"]
+        XCTAssertTrue(cancelButton.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(cancelButton.frame.minY, app.frame.midY)
+        cancelButton.tap()
+        XCTAssertTrue(actionSheet.waitForNonExistence(timeout: 3))
     }
 }

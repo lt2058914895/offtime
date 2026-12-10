@@ -4,10 +4,10 @@ import SwiftUI
 
 struct CityDetailView: View {
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: CityDetailViewModel
     @State private var processingReminderSlots: Set<Int> = []
-    @State private var reminderToEdit: CityReminderGroup?
     @State private var reminderToastMessage: String?
     @State private var isTargetWorkweekExpanded = false
 
@@ -30,13 +30,12 @@ struct CityDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .fontWeight(.semibold)
-                }
+            AppToolbarItem(placement: .navigationBarLeading) {
+                AppNavigationIconButton(
+                    systemImage: "chevron.left",
+                    accessibilityLabel: String(localized: "common.back"),
+                    action: { dismiss() }
+                )
             }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -79,25 +78,6 @@ struct CityDetailView: View {
                 }
             }
             appEnvironment.citiesRevision += 1
-        }
-        .confirmationDialog(
-            String(localized: "city.reminder.weekdays.prompt"),
-            isPresented: Binding(
-                get: { reminderToEdit != nil },
-                set: { if !$0 { reminderToEdit = nil } }
-            ),
-            titleVisibility: .visible,
-            presenting: reminderToEdit
-        ) { reminder in
-            ForEach(CityReminderWeekdayPolicy.allCases) { policy in
-                Button(reminderPolicyText(policy, for: reminder)) {
-                    reminderToEdit = nil
-                    updateReminderPolicy(reminder, to: policy)
-                }
-            }
-            Button(String(localized: "common.cancel"), role: .cancel) {
-                reminderToEdit = nil
-            }
         }
         .toast(message: $reminderToastMessage)
     }
@@ -615,7 +595,7 @@ struct CityDetailView: View {
                                 }
                             },
                             onEditPolicy: { reminder in
-                                reminderToEdit = reminder
+                                presentReminderPolicyActionSheet(for: reminder)
                             }
                         )
                         .equatable()
@@ -743,6 +723,20 @@ struct CityDetailView: View {
             await viewModel.updateReminderPolicy(reminder, to: policy)
             processingReminderSlots.remove(slotID)
         }
+    }
+
+    private func presentReminderPolicyActionSheet(for reminder: CityReminderGroup) {
+        actionSheetPresenter.present(
+            AppActionSheetConfiguration(
+                title: String(localized: "city.reminder.weekdays.prompt"),
+                actions: CityReminderWeekdayPolicy.allCases.map { policy in
+                    AppActionSheetAction(title: reminderPolicyText(policy, for: reminder)) {
+                        updateReminderPolicy(reminder, to: policy)
+                    }
+                },
+                cancelTitle: String(localized: "common.cancel")
+            )
+        )
     }
 
     private func reminderPolicyText(
