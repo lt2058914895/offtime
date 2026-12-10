@@ -109,7 +109,9 @@ final class AppEnvironment: ObservableObject {
         loadOnboardingState()
         guard !isUsingEphemeralStore, modelContainer != nil else { return }
         loadSettings()
-        publishWidgetSnapshot()
+        if onboardingCompleted {
+            publishWidgetSnapshot()
+        }
     }
 
     // MARK: - 分钟时钟
@@ -244,10 +246,7 @@ final class AppEnvironment: ObservableObject {
         let localWorkdayMask = UserDefaults.standard.object(
             forKey: AppSettings.localWorkdayDefaultsKey
         ) as? Int
-        let localWorkHours = loadOrMigrateLocalWorkHours(
-            timezoneId: currentCityTimezoneId,
-            cityName: currentCityName
-        )
+        let localWorkHours = loadLocalWorkHours()
         settings = AppSettings(
             use24Hour: use24Hour,
             themeMode: themeMode,
@@ -260,16 +259,6 @@ final class AppEnvironment: ObservableObject {
             localWorkdayMask: Workweek(storedRawValue: localWorkdayMask).rawValue
         )
 
-        // 首次启动或旧数据缺少英文名时，从内置城市库补全中英文名称
-        if (settings.currentCityName == nil || settings.currentCityEn == nil),
-           let tzId = settings.currentCityTimezoneId {
-            let currentName = settings.currentCityName
-            let (name, en) = CityService.matchCity(cityName: currentName ?? "", timezoneId: tzId)
-            var s = settings
-            s.currentCityName = currentName ?? name
-            s.currentCityEn = settings.currentCityEn ?? en
-            updateSettings(s)
-        }
     }
 
     func updateSettings(_ newSettings: AppSettings) {
@@ -310,18 +299,16 @@ final class AppEnvironment: ObservableObject {
             forKey: AppSettings.localWorkEndDefaultsKey
         )
         settings = newSettings
-        publishWidgetSnapshot()
-        if localWorkdaysChanged {
+        if onboardingCompleted {
+            publishWidgetSnapshot()
+        }
+        if onboardingCompleted && localWorkdaysChanged {
             rescheduleRemindersForLocalWorkdayChange()
         }
     }
 
-    /// 2.0 之前本地工作时间按城市保存。首次升级时优先迁移当前城市的工作时间，
-    /// 找不到当前城市则使用城市列表中的第一项，最后回退到默认 08:00–22:00。
-    private func loadOrMigrateLocalWorkHours(
-        timezoneId: String?,
-        cityName: String?
-    ) -> WorkHours {
+    /// 首帧只读取已保存作息；旧数据迁移由后台启动任务完成。
+    private func loadLocalWorkHours() -> WorkHours {
         let defaults = UserDefaults.standard
         if let startMinutes = defaults.object(forKey: AppSettings.localWorkStartDefaultsKey) as? Int,
            let endMinutes = defaults.object(forKey: AppSettings.localWorkEndDefaultsKey) as? Int {
@@ -336,8 +323,28 @@ final class AppEnvironment: ObservableObject {
             return stored
         }
 
-        let cities = (try? CityService.shared.getAllCities()) ?? []
-        let currentCity = cities.first { city in
+        return AppSettings.storedLocalWorkHours
+    }
+
+    /// 在后台读取城市快照后迁移旧版按城市保存的作息；首屏不执行该查询。
+    func migrateLegacySettingsIfNeeded() async {
+        guard onboardingCompleted else { return }
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: AppSettings.localWorkHoursMigrationDefaultsKey),
+              !isUsingEphemeralStore,
+              let modelContainer else {
+            return
+        }
+
+        let timezoneId = defaults.string(forKey: "settings_currentCityTimezoneId")
+            ?? TimeZone.current.identifier
+        let cityName = defaults.string(forKey: "settings_currentCityName")
+        guard let snapshots = try? await CityService.loadSnapshots(
+            modelContainer: modelContainer
+        ) else {
+            return
+        }
+        let currentCity = snapshots.first { city in
             guard city.timezoneId == timezoneId else { return false }
             guard let cityName, !cityName.isEmpty else { return true }
             return city.cityName == cityName
@@ -345,15 +352,20 @@ final class AppEnvironment: ObservableObject {
                     == CityIdentity.key(cityEn: cityName, timezoneId: city.timezoneId)
         }
         let sourceCity = currentCity
-            ?? cities.first { $0.timezoneId == timezoneId }
-            ?? cities.first
-        let hours = (sourceCity?.localWorkHours ?? WorkHours(
+            ?? snapshots.first { $0.timezoneId == timezoneId }
+            ?? snapshots.first
+        let hours = (sourceCity.map {
+            WorkHours(
+                startMinutes: $0.localWorkStartMinutes,
+                endMinutes: $0.localWorkEndMinutes
+            )
+        } ?? WorkHours(
             startMinutes: MinuteTime.defaultWorkStartMinutes,
             endMinutes: MinuteTime.defaultWorkEndMinutes
         )).sanitized()
         persistLocalWorkHours(hours, to: defaults)
         defaults.set(true, forKey: AppSettings.localWorkHoursMigrationDefaultsKey)
-        return hours
+        loadSettings()
     }
 
     private func persistLocalWorkHours(_ hours: WorkHours, to defaults: UserDefaults) {

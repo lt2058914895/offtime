@@ -354,9 +354,9 @@ final class WorkdayIntegrationTests: XCTestCase {
     }
 
     @MainActor
-    func testMeetingLocalParticipantUsesGlobalWorkHours() {
+    func testMeetingLocalParticipantUsesGlobalWorkHours() async {
         let viewModel = MeetingViewModel()
-        viewModel.loadParticipants(
+        await viewModel.loadParticipants(
             localTimezoneId: "Asia/Shanghai",
             localCityName: "上海",
             localCityEn: "Shanghai",

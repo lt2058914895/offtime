@@ -32,6 +32,10 @@ struct CitySelectorView: View {
             }
         }
         .toolbar(.hidden, for: .tabBar)
+        .task {
+            await Task.yield()
+            await viewModel.prepare()
+        }
         .onChange(of: searchText) { _, newValue in
             viewModel.searchText = newValue
         }

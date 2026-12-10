@@ -99,12 +99,12 @@ final class ConverterViewModel: ObservableObject {
     private let timezoneService = TimezoneService.shared
     private let cityService: CityService
     private var cancellables = Set<AnyCancellable>()
+    private(set) var hasLoadedCities = false
     private static let sourceSnapshotKey = "converter_source_city_snapshot"
     private static let targetSnapshotsKey = "converter_target_city_snapshots"
 
     init(cityService: CityService? = nil) {
         self.cityService = cityService ?? CityService.shared
-        loadCities()
 
         $sourceCity
             .combineLatest($targetCities, $sourceDate)
@@ -127,13 +127,21 @@ final class ConverterViewModel: ObservableObject {
             .store(in: &cancellables)
     }
 
-    func loadCities() {
+    func loadCities() async {
         do {
-            let cities = try cityService.getAllCities()
-            availableCities = cities
+            let snapshots = try await CityService.loadSnapshots(
+                modelContainer: cityService.modelContainer
+            )
+            availableCities = snapshots.map { $0.makeModel() }
+            hasLoadedCities = true
         } catch {
             errorMessage = String(localized: "converter.load.cities.failed")
         }
+    }
+
+    func loadCitiesIfNeeded() async {
+        guard !hasLoadedCities else { return }
+        await loadCities()
     }
 
     /// 仅在用户从未选择过起点时使用设置页当前城市；已保存的选择不受时钟列表影响。
@@ -161,8 +169,6 @@ final class ConverterViewModel: ObservableObject {
     }
 
     func restoreSavedCities(currentCity: CityModel?) {
-        loadCities()
-
         if let data = UserDefaults.standard.data(forKey: Self.sourceSnapshotKey),
            let snapshot = try? JSONDecoder().decode(ConverterCitySnapshot.self, from: data) {
             sourceCity = makeCity(from: snapshot)

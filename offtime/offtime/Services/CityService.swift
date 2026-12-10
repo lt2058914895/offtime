@@ -10,6 +10,25 @@ final class CityService {
     static let shared = CityService()
     
     private init() {}
+
+    /// 在独立 ModelContext 中读取城市，返回可跨 Actor 传递的值快照。
+    nonisolated static func loadSnapshots(
+        modelContainer: ModelContainer?,
+        priority: TaskPriority = .userInitiated
+    ) async throws -> [CityRecordSnapshot] {
+        guard let modelContainer else {
+            throw CityError.storeUnavailable
+        }
+        return try await Task.detached(priority: priority) {
+            let context = ModelContext(modelContainer)
+            let fetch = FetchDescriptor<CityModel>(
+                sortBy: [SortDescriptor(\.sortIndex)]
+            )
+            return try context.fetch(fetch).map { city in
+                CityRecordSnapshot(city: city)
+            }
+        }.value
+    }
     
     // MARK: - ModelContext 获取
     
@@ -59,6 +78,7 @@ final class CityService {
     
     // MARK: - City CRUD
     
+    @discardableResult
     func addCity(
         cityName: String,
         cityEn: String,
@@ -66,7 +86,7 @@ final class CityService {
         country: String = "",
         workdays: Workweek? = nil,
         context: ModelContext? = nil
-    ) throws {
+    ) throws -> UUID {
         let ctx = try resolveContext(context)
         if let workdays,
            !Workweek.isValidStoredRawValue(workdays.rawValue) {
@@ -93,6 +113,7 @@ final class CityService {
         ctx.insert(city)
         try ctx.save()
         notifyCityStoreDidChange()
+        return city.id
     }
 
     /// 按身份键查找已添加城市：先按 IANA 时区过滤，再在内存中比对规范化英文名。
@@ -201,6 +222,18 @@ final class CityService {
         notifyCityStoreDidChange()
     }
 
+    /// 按 ID 在主上下文调整顺序，供后台快照生成的展示模型使用。
+    func reorderCityIDs(_ orderedIDs: [UUID], context: ModelContext? = nil) throws {
+        let ctx = try resolveContext(context)
+        let cities = try ctx.fetch(FetchDescriptor<CityModel>())
+        let byID = Dictionary(uniqueKeysWithValues: cities.map { ($0.id, $0) })
+        for (index, id) in orderedIDs.enumerated() {
+            byID[id]?.sortIndex = index
+        }
+        try ctx.save()
+        notifyCityStoreDidChange()
+    }
+
     /// 保存目标城市工作周。返回是否发生变化，供调用方决定是否重建提醒。
     @discardableResult
     func updateWorkdays(id: UUID, workdays: Workweek, context: ModelContext? = nil) throws -> Bool {
@@ -221,6 +254,32 @@ final class CityService {
         notifyCityStoreDidChange()
         return true
     }
+
+    /// 同时保存目标城市工作时段和工作周，供详情页基于后台快照编辑后提交。
+    func updateWorkHoursAndWorkdays(
+        id: UUID,
+        workHours: WorkHours,
+        workdays: Workweek,
+        context: ModelContext? = nil
+    ) throws -> Bool {
+        let ctx = try resolveContext(context)
+        let idToFind = id
+        var fetch = FetchDescriptor<CityModel>(predicate: #Predicate { $0.id == idToFind })
+        fetch.fetchLimit = 1
+        guard let city = try ctx.fetch(fetch).first else {
+            throw CityError.notFound
+        }
+        guard Workweek.isValidStoredRawValue(workdays.rawValue) else {
+            throw CityError.invalidWorkweek
+        }
+
+        let workdaysChanged = city.workdays != workdays
+        city.updateWorkHours(workHours)
+        city.updateWorkdays(workdays)
+        try ctx.save()
+        notifyCityStoreDidChange()
+        return workdaysChanged
+    }
     
     func hasCity(cityEn: String, timezoneId: String, context: ModelContext? = nil) throws -> Bool {
         let ctx = try resolveContext(context)
@@ -230,7 +289,7 @@ final class CityService {
     // MARK: - City Name Matching（静态方法，供 AppEnvironment 等外部调用）
     
     /// 内置城市目录在进程内只读取、解码一次。
-    private static let catalog: [CitySuggestion] = {
+    nonisolated private static let catalog: [CitySuggestion] = {
         guard let url = Bundle.main.url(forResource: "cities", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let cities = try? JSONDecoder().decode([CitySuggestion].self, from: data) else {
@@ -265,7 +324,7 @@ final class CityService {
     }()
 
     /// 全量城市目录（已做进程级缓存），供城市选择页等需要完整列表的场景复用。
-    static func allCities() -> [CitySuggestion]? {
+    nonisolated static func allCities() -> [CitySuggestion]? {
         catalog.isEmpty ? nil : catalog
     }
 

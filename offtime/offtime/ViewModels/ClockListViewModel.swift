@@ -7,37 +7,46 @@ import os
 @MainActor
 final class ClockListViewModel: ObservableObject {
     @Published var cities: [CityModel] = []
-    @Published var viewState: ViewState = .idle
+    @Published var viewState: ViewState = .loading
     @Published var errorMessage: String?
     @Published var use24Hour: Bool = AppSettings.defaults.use24Hour
     @Published var currentDate: Date = Date()
 
     /// 管理模式下被勾选待删除的城市 ID
     @Published var selectedCityIds: Set<UUID> = []
+    private(set) var hasLoadedCities = false
     
     private let cityService = CityService.shared
     private let timezoneService = TimezoneService.shared
     private let logger = Logger(subsystem: "lt.offtime", category: "ClockListViewModel")
     
-    init() {
-        loadCities()
-    }
-
-    func loadCities() {
+    func loadCities() async {
+        hasLoadedCities = true
         viewState = .loading
         do {
-            cities = try cityService.getAllCities()
+            let snapshots = try await CityService.loadSnapshots(
+                modelContainer: cityService.modelContainer
+            )
+            cities = snapshots.map { $0.makeModel() }
             viewState = .idle
         } catch {
             viewState = .failure(String(localized: "db.read.failed"))
             errorMessage = String(localized: "db.read.failed.restart")
         }
     }
+
+    func loadCitiesIfNeeded() async {
+        guard !hasLoadedCities else { return }
+        await loadCities()
+    }
     
     /// 静默重新加载城市列表
-    func reloadCitiesSilently() {
+    func reloadCitiesSilently() async {
         do {
-            cities = try cityService.getAllCities()
+            let snapshots = try await CityService.loadSnapshots(
+                modelContainer: cityService.modelContainer
+            )
+            cities = snapshots.map { $0.makeModel() }
         } catch {
             errorMessage = String(localized: "db.read.failed")
         }
@@ -46,7 +55,7 @@ final class ClockListViewModel: ObservableObject {
     func addCity(cityName: String, cityEn: String, timezoneId: String, country: String = "") {
         do {
             try cityService.addCity(cityName: cityName, cityEn: cityEn, timezoneId: timezoneId, country: country)
-            loadCities()
+            Task { await loadCities() }
             Haptics.success()
         } catch CityError.alreadyExists {
             errorMessage = String(localized: "clock.city.exists")
@@ -68,7 +77,7 @@ final class ClockListViewModel: ObservableObject {
     func deleteCity(id: UUID) {
         do {
             try cityService.deleteCity(id: id)
-            loadCities()
+            Task { await loadCities() }
             Haptics.medium()
         } catch {
             errorMessage = String(localized: "clock.delete.failed")
@@ -125,11 +134,11 @@ final class ClockListViewModel: ObservableObject {
         do {
             try cityService.deleteCities(ids: ids)
             selectedCityIds.removeAll()
-            loadCities()
+            Task { await loadCities() }
             Haptics.medium()
         } catch {
             errorMessage = String(localized: "clock.delete.failed")
-            loadCities()
+            Task { await loadCities() }
             Haptics.error()
         }
     }
@@ -139,7 +148,7 @@ final class ClockListViewModel: ObservableObject {
         let hiddenCities = self.cities.filter { !visibleIDs.contains($0.id) }
         let persistedOrder = cities + hiddenCities
         do {
-            try cityService.reorderCities(persistedOrder)
+            try cityService.reorderCityIDs(persistedOrder.map(\.id))
             self.cities = persistedOrder
             Haptics.light()
         } catch {

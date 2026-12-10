@@ -57,9 +57,9 @@ struct MeetingView: View {
         }
     }
 
-    private func loadParticipants() {
+    private func loadParticipants() async {
         let localTimezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
-        viewModel.loadParticipants(
+        await viewModel.loadParticipants(
             localTimezoneId: localTimezoneId,
             localCityName: appEnvironment.settings.currentCityName,
             localCityEn: appEnvironment.settings.currentCityEn,
@@ -86,12 +86,6 @@ struct MeetingView: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .appTabBarInset(
-            selection: isTabRoot && !showMeetingRecords ? tabSelection : nil,
-            isVisible: isTabRoot
-                && !showMeetingRecords
-                && tabSelection?.wrappedValue == .meeting
-        )
         .navigationTitle(String(localized: "settings.meeting.recommendation.title"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
@@ -115,9 +109,14 @@ struct MeetingView: View {
         }
         .onAppear {
             isAppeared = true
-            loadParticipants()
             updateTimer()
             routeMeetingNotificationIfNeeded()
+            Task { @MainActor in
+                // 先完成页面首帧和 Tab 动画，再进行城市与参与者读取。
+                await Task.yield()
+                guard isAppeared else { return }
+                await loadParticipants()
+            }
         }
         .onDisappear {
             isAppeared = false
@@ -131,17 +130,17 @@ struct MeetingView: View {
         }
         .onChange(of: appEnvironment.citiesRevision) { _, newValue in
             if lastSeenCitiesRevision != newValue {
-                loadParticipants()
+                Task { await loadParticipants() }
             }
         }
         .onChange(of: appEnvironment.settings.currentCityTimezoneId) { _, _ in
-            loadParticipants()
+            Task { await loadParticipants() }
         }
         .onChange(of: appEnvironment.settings.localWorkdayMask) { _, _ in
-            loadParticipants()
+            Task { await loadParticipants() }
         }
         .onChange(of: appEnvironment.settings.localWorkHours) { _, _ in
-            loadParticipants()
+            Task { await loadParticipants() }
         }
         .onChange(of: notificationNavigation.pendingMeetingID) { _, _ in
             routeMeetingNotificationIfNeeded()

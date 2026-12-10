@@ -458,7 +458,7 @@ enum AppRoute: Hashable {
     case reminderList
 }
 
-struct CitySuggestion: Equatable, Identifiable, Codable {
+nonisolated struct CitySuggestion: Equatable, Identifiable, Codable, Sendable {
     let id: String
     let cityName: String
     let cityEn: String

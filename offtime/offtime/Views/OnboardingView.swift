@@ -1,20 +1,37 @@
 import SwiftUI
 import Combine
 
-/// 首次启动引导：3 步（欢迎 → 添加城市 → 功能介绍）
+/// 首次启动引导：3 步（欢迎 → 功能介绍 → 添加城市）
 struct OnboardingView: View {
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var cityDataPreloader: CityDataPreloader
     @StateObject private var viewModel = OnboardingViewModel()
     @State private var page = 0
 
     var body: some View {
-        TabView(selection: $page) {
-            welcomeStep.tag(0)
-            addCitiesStep.tag(1)
-            featuresStep.tag(2)
+        ZStack {
+            switch page {
+            case 0:
+                welcomeStep
+            case 1:
+                featuresStep
+            default:
+                addCitiesStep
+            }
         }
-        .tabViewStyle(.page(indexDisplayMode: .always))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground))
+        .overlay(alignment: .bottom) {
+            pageIndicator
+                .padding(.bottom, 12)
+        }
+        .task {
+            cityDataPreloader.start()
+            viewModel.sync(with: cityDataPreloader.citySnapshots)
+        }
+        .onChange(of: cityDataPreloader.revision) { _, _ in
+            viewModel.sync(with: cityDataPreloader.citySnapshots)
+        }
         .overlay(alignment: .topTrailing) {
             if page < 2 {
                 Button(String(localized: "onboarding.skip")) {
@@ -52,13 +69,19 @@ struct OnboardingView: View {
         .padding(.bottom, 56)
     }
 
-    // MARK: - Step 2: 添加城市
+    // MARK: - Step 3: 添加城市
 
     private var addCitiesStep: some View {
-        VStack(spacing: 20) {
+        let currentTimezoneId = appEnvironment.settings.currentCityTimezoneId
+            ?? TimeZone.current.identifier
+        let currentCityName = appEnvironment.settings.currentCityName
+        let currentCityEn = appEnvironment.settings.currentCityEn
+
+        return VStack(spacing: 20) {
             Text(String(localized: "onboarding.cities.title"))
                 .font(.title)
                 .fontWeight(.bold)
+                .accessibilityIdentifier("onboarding.cities.title")
             Text(String(localized: "onboarding.cities.subtitle"))
                 .font(.body)
                 .foregroundColor(.secondary)
@@ -67,7 +90,13 @@ struct OnboardingView: View {
 
             VStack(spacing: 12) {
                 ForEach(viewModel.quickCities) { city in
-                    let isCurrent = isCurrentCity(city)
+                    let isCurrent = isCurrentCity(
+                        city,
+                        currentCityName: currentCityName,
+                        currentCityEn: currentCityEn,
+                        currentTimezoneId: currentTimezoneId
+                    )
+                    let isAdded = viewModel.isAdded(city)
                     Button {
                         guard !isCurrent else { return }
                         toggleCity(city)
@@ -89,9 +118,9 @@ struct OnboardingView: View {
                                     .background(Color.accentColor.opacity(0.12))
                                     .clipShape(Capsule())
                             } else {
-                                Image(systemName: viewModel.isAdded(city) ? "checkmark.circle.fill" : "plus.circle")
+                                Image(systemName: isAdded ? "checkmark.circle.fill" : "plus.circle")
                                     .font(.title3)
-                                    .foregroundColor(viewModel.isAdded(city) ? .green : .accentColor)
+                                    .foregroundColor(isAdded ? .green : .accentColor)
                             }
                         }
                         .padding(14)
@@ -109,14 +138,14 @@ struct OnboardingView: View {
             .padding(.horizontal)
 
             Spacer()
-            nextButton
+            startButton
         }
         .padding(.horizontal)
         .padding(.top, 40)
         .padding(.bottom, 56)
     }
 
-    // MARK: - Step 3: 功能介绍
+    // MARK: - Step 2: 功能介绍
 
     private var featuresStep: some View {
         VStack(spacing: 20) {
@@ -124,8 +153,12 @@ struct OnboardingView: View {
             Text(String(localized: "onboarding.features.title"))
                 .font(.title)
                 .fontWeight(.bold)
+                .accessibilityIdentifier("onboarding.features.title")
 
             VStack(alignment: .leading, spacing: 18) {
+                featureRow(icon: "globe",
+                           title: "onboarding.features.worldClock",
+                           desc: "onboarding.features.worldClock.desc")
                 featureRow(icon: "building.2",
                            title: "onboarding.features.manage",
                            desc: "onboarding.features.manage.desc")
@@ -138,9 +171,6 @@ struct OnboardingView: View {
                 featureRow(icon: "bell",
                            title: "onboarding.features.reminder",
                            desc: "onboarding.features.reminder.desc")
-                featureRow(icon: "clock",
-                           title: "onboarding.features.format",
-                           desc: "onboarding.features.format.desc")
                 featureRow(icon: "square.grid.2x2",
                            title: "onboarding.features.widget",
                            desc: "onboarding.features.widget.desc")
@@ -148,43 +178,42 @@ struct OnboardingView: View {
             .padding(.horizontal, 28)
 
             Spacer()
-
-            Button {
-                appEnvironment.completeOnboarding()
-            } label: {
-                Text(String(localized: "onboarding.start"))
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(Color.accentColor)
-                    .cornerRadius(12)
-            }
-            .accessibilityIdentifier("onboarding.start")
-            .padding(.horizontal)
+            nextButton
         }
         .padding(.horizontal)
         .padding(.bottom, 56)
     }
 
     private func toggleCity(_ city: OnboardingViewModel.QuickCity) {
-        guard !isCurrentCity(city) else { return }
+        let currentTimezoneId = appEnvironment.settings.currentCityTimezoneId
+            ?? TimeZone.current.identifier
+        guard !isCurrentCity(
+            city,
+            currentCityName: appEnvironment.settings.currentCityName,
+            currentCityEn: appEnvironment.settings.currentCityEn,
+            currentTimezoneId: currentTimezoneId
+        ) else {
+            return
+        }
         viewModel.toggle(city)
     }
 
-    private func isCurrentCity(_ city: OnboardingViewModel.QuickCity) -> Bool {
-        let timezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
-        let matched = CityService.matchCity(
-            cityName: appEnvironment.settings.currentCityName ?? "",
-            timezoneId: timezoneId
-        )
+    private func isCurrentCity(
+        _ city: OnboardingViewModel.QuickCity,
+        currentCityName: String?,
+        currentCityEn: String?,
+        currentTimezoneId: String
+    ) -> Bool {
+        guard currentCityName != nil || currentCityEn != nil else {
+            return city.timezoneId == currentTimezoneId
+        }
         return CityIdentity.isSameCity(
             cityName: city.cityName,
             cityEn: city.cityEn,
             timezoneId: city.timezoneId,
-            otherCityName: appEnvironment.settings.currentCityName ?? matched.name,
-            otherCityEn: appEnvironment.settings.currentCityEn ?? matched.en,
-            otherTimezoneId: timezoneId
+            otherCityName: currentCityName,
+            otherCityEn: currentCityEn,
+            otherTimezoneId: currentTimezoneId
         )
     }
 
@@ -203,7 +232,8 @@ struct OnboardingView: View {
 
     private var nextButton: some View {
         Button {
-            withAnimation { page += 1 }
+            // 不使用分页控件的过渡动画，点击后直接切换当前步骤。
+            movePage(by: 1)
         } label: {
             Text(String(localized: "onboarding.next"))
                 .font(.headline)
@@ -214,10 +244,48 @@ struct OnboardingView: View {
                 .cornerRadius(12)
         }
         .padding(.horizontal)
+        .accessibilityIdentifier("onboarding.next")
+    }
+
+    private var pageIndicator: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(page == index ? Color.accentColor : Color.secondary.opacity(0.3))
+                    .frame(width: 7, height: 7)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var startButton: some View {
+        Button {
+            appEnvironment.completeOnboarding()
+        } label: {
+            Text(String(localized: "onboarding.start"))
+                .font(.headline)
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(Color.accentColor)
+                .cornerRadius(12)
+        }
+        .padding(.horizontal)
+        .accessibilityIdentifier("onboarding.start")
+    }
+
+    private func movePage(by offset: Int) {
+        let targetPage = min(max(page + offset, 0), 2)
+        guard targetPage != page else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            page = targetPage
+        }
     }
 }
 
-/// 引导页第 2 步的快捷添加城市状态
+/// 引导页第 3 步的快捷添加城市状态
 @MainActor
 private final class OnboardingViewModel: ObservableObject {
     @Published var addedCityNames: Set<String> = []
@@ -239,31 +307,46 @@ private final class OnboardingViewModel: ObservableObject {
     ]
 
     private let cityService = CityService.shared
-
-    init() {
-        if let cities = try? cityService.getAllCities() {
-            addedCityNames = Set(cities.map { $0.cityName })
-        }
-    }
+    private var cityIDsByIdentity: [String: UUID] = [:]
 
     func isAdded(_ city: QuickCity) -> Bool {
         addedCityNames.contains(city.cityName)
     }
 
+    func sync(with snapshots: [CityRecordSnapshot]) {
+        cityIDsByIdentity = Dictionary(uniqueKeysWithValues: snapshots.map {
+            (
+                CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId),
+                $0.id
+            )
+        })
+        addedCityNames = Set(snapshots.map(\.cityName))
+    }
+
     func toggle(_ city: QuickCity) {
         if isAdded(city) {
-            if let existing = (try? cityService.getAllCities())?.first(where: { $0.cityName == city.cityName }) {
+            let key = CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
+            if let existingID = cityIDsByIdentity[key] {
                 do {
-                    try cityService.deleteCity(id: existing.id)
+                    try cityService.deleteCity(id: existingID)
                     addedCityNames.remove(city.cityName)
+                    cityIDsByIdentity.removeValue(forKey: key)
                 } catch {
                     // 删除失败时保持 UI 与 DB 一致（仍显示已添加）
                 }
             }
         } else {
             do {
-                try cityService.addCity(cityName: city.cityName, cityEn: city.cityEn, timezoneId: city.timezoneId, country: city.country)
+                let id = try cityService.addCity(
+                    cityName: city.cityName,
+                    cityEn: city.cityEn,
+                    timezoneId: city.timezoneId,
+                    country: city.country
+                )
                 addedCityNames.insert(city.cityName)
+                cityIDsByIdentity[
+                    CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
+                ] = id
             } catch {
                 // 添加失败（如重复）时不更新 UI，避免状态与 DB 不一致
             }
@@ -274,4 +357,5 @@ private final class OnboardingViewModel: ObservableObject {
 #Preview {
     OnboardingView()
         .environmentObject(AppEnvironment())
+        .environmentObject(CityDataPreloader.shared)
 }

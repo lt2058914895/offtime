@@ -9,14 +9,9 @@ struct SettingsView: View {
     @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @State private var path = NavigationPath()
     @State private var showProPaywall = false
-    private let tabSelection: Binding<AppTab>?
     @AppStorage("settings_defaultReminderSound") private var defaultReminderSoundRaw =
         ReminderSound.system.rawValue
 
-    init(tabSelection: Binding<AppTab>? = nil) {
-        self.tabSelection = tabSelection
-    }
-    
     /// App Store 真实 ID（由用户提供），用于「分享 App」的分享链接与评分跳转
     private let appStoreID = "6794565774"
     private var appStoreURL: URL { URL(string: "https://apps.apple.com/app/id\(appStoreID)")! }
@@ -415,10 +410,6 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             settingsList
-                .appTabBarInset(
-                    selection: tabSelection,
-                    isVisible: tabSelection?.wrappedValue == .settings
-                )
         }
     }
 

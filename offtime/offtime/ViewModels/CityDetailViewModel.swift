@@ -565,19 +565,29 @@ final class CityDetailViewModel: ObservableObject {
     @discardableResult
     func saveWorkHours() -> Bool {
         let resolvedTargetHours = targetWorkHours
-        let targetWorkdaysChanged = city.workdays != targetWorkdays
         targetWorkStartMinutes = resolvedTargetHours.startMinutes
         targetWorkEndMinutes = resolvedTargetHours.endMinutes
-        city.updateWorkHours(resolvedTargetHours)
-        guard city.updateWorkdays(targetWorkdays) else {
-            targetWorkdays = city.workdays
+        do {
+            let changed = try CityService.shared.updateWorkHoursAndWorkdays(
+                id: city.id,
+                workHours: resolvedTargetHours,
+                workdays: targetWorkdays,
+                context: city.modelContext
+            )
+            return changed
+        } catch {
+            // 非持久化展示模型（例如单元测试或尚未插入上下文的城市）直接更新内存对象。
+            if city.modelContext == nil {
+                let changed = city.workdays != targetWorkdays
+                city.updateWorkHours(resolvedTargetHours)
+                if city.updateWorkdays(targetWorkdays) {
+                    return changed
+                }
+            }
             reminderStatus = String(localized: "detail.workdays.invalid")
             reminderStatusIsError = true
             return false
         }
-        try? CityService.shared.modelContainer?.mainContext.save()
-        NotificationCenter.default.post(name: .cityStoreDidChange, object: nil)
-        return targetWorkdaysChanged
     }
 
     func rescheduleRemindersAfterTargetWorkdayChange() async -> ReminderSchedulingReport {

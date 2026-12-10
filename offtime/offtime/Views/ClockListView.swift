@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 
 struct ClockListView: View {
     @StateObject private var viewModel = ClockListViewModel()
@@ -15,13 +16,15 @@ struct ClockListView: View {
     /// 避免 SwiftUI 通过双向绑定回写状态引起渲染循环 / 挂死。
     @State private var isEditing = false
     @State private var isShowingBatchDeleteConfirm = false
+    /// iPad 网格拖放排序状态。
+    @State private var draggingCityID: UUID?
+    @State private var dropTargetCityID: UUID?
     /// 长按城市「分享时间」要分享的文案（非空时弹出 ShareSheet）
     @State private var shareItem: ShareTextItem?
     /// 上次见到的城市数据版本号，用于切回 Tab 时判断是否需要静默刷新
     @State private var lastSeenCitiesRevision: Int = 0
 
     private var isIPad: Bool { horizontalSizeClass == .regular }
-    private var isTabBarVisible: Bool { activeTab == .clock }
 
     /// 当前城市时区：作为"本地"时区基准（设置页当前城市选择后全局生效）
     private var localTimezoneId: String {
@@ -61,6 +64,28 @@ struct ClockListView: View {
         !visibleCities.isEmpty && viewModel.selectedCityIds == visibleCityIDs
     }
 
+    private var selectedCitiesForDeletion: [CityModel] {
+        visibleCities.filter { viewModel.selectedCityIds.contains($0.id) }
+    }
+
+    private var batchDeleteMessage: String {
+        if selectedCitiesForDeletion.count == 1,
+           let city = selectedCitiesForDeletion.first {
+            return deleteMessage(for: city)
+        }
+        let names = selectedCitiesForDeletion.map {
+            CityDisplay.primaryName(cityName: $0.cityName, cityEn: $0.cityEn)
+        }
+        let previewNames = Array(names.prefix(5))
+        let preview = ListFormatter.localizedString(byJoining: previewNames)
+            + (names.count > previewNames.count ? "…" : "")
+        return String(
+            format: String(localized: "clock.confirm.delete.selected.message"),
+            selectedCitiesForDeletion.count,
+            preview
+        )
+    }
+
     /// Timer 只在「App 在前台」且「当前是时钟 Tab」时运行：
     /// 切到设置 Tab 或进后台时暂停，省掉每秒无用的时区重算，防发热省电。
     /// 切到其他 Tab 或进后台时暂停，省掉每秒无用的时区重算，防发热省电。
@@ -94,10 +119,6 @@ struct ClockListView: View {
                     LoadingView()
                 }
             }
-            .appTabBarInset(
-                selection: $activeTab,
-                isVisible: isTabBarVisible
-            )
             .navigationTitle(String(localized: "clock.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -177,12 +198,20 @@ struct ClockListView: View {
                 // 导入等操作会递增 citiesRevision；切回本 Tab 时若发生变化则静默刷新
                 if appEnvironment.citiesRevision != lastSeenCitiesRevision {
                     lastSeenCitiesRevision = appEnvironment.citiesRevision
-                    viewModel.reloadCitiesSilently()
+                    Task {
+                        await viewModel.reloadCitiesSilently()
+                    }
                 }
+            }
+            .task {
+                await Task.yield()
+                await viewModel.loadCitiesIfNeeded()
             }
             .onChange(of: appEnvironment.citiesRevision) { _, newValue in
                 lastSeenCitiesRevision = newValue
-                viewModel.reloadCitiesSilently()
+                Task {
+                    await viewModel.reloadCitiesSilently()
+                }
             }
             .onChange(of: shouldRunTimer) {
                 // Timer 仅在「前台 + 时钟 Tab」运行：切到其它 Tab 或进后台时暂停，
@@ -197,7 +226,7 @@ struct ClockListView: View {
                     }
                 }
             } message: {
-                Text(String(localized: "clock.confirm.delete.message"))
+                Text(deleteMessage(for: cityToDelete))
             }
             .alert(String(localized: "clock.confirm.delete"), isPresented: $isShowingBatchDeleteConfirm) {
                 Button(String(localized: "common.cancel"), role: .cancel) {}
@@ -205,7 +234,7 @@ struct ClockListView: View {
                     viewModel.deleteSelectedCities()
                 }
             } message: {
-                Text(String(localized: "clock.confirm.delete.selected.message") + " (\(viewModel.selectedCityIds.count))")
+                Text(batchDeleteMessage)
             }
             .sheet(item: $shareItem) { item in
                 ShareSheet(text: item.text)
@@ -251,7 +280,7 @@ struct ClockListView: View {
         .background(Color(.systemBackground))
     }
     
-    // MARK: - 管理模式拖动排序提示（仅 iPhone 列表支持拖动排序，iPad 网格无此能力）
+    // MARK: - 管理模式拖动排序提示
     private var reorderHintBar: some View {
         HStack(spacing: 2) {
             Text(String(localized: "clock.reorder.hint.prefix"))
@@ -259,6 +288,19 @@ struct ClockListView: View {
             Image(systemName: "line.3.horizontal")
                 .font(.caption2.weight(.medium))
             Text(String(localized: "clock.reorder.hint.suffix"))
+                .font(.caption2)
+        }
+        .foregroundColor(.secondary)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private var ipadReorderHintBar: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "line.3.horizontal")
+                .font(.caption2.weight(.medium))
+            Text(String(localized: "clock.reorder.hint.ipad"))
                 .font(.caption2)
         }
         .foregroundColor(.secondary)
@@ -344,6 +386,7 @@ struct ClockListView: View {
             if isEditing {
                 editActionBar
                 Divider()
+                ipadReorderHintBar
             }
             ScrollView {
                 LazyVGrid(columns: [
@@ -372,7 +415,8 @@ struct ClockListView: View {
                         localCityName: localCityName,
                         localCityEn: localCityEn,
                         isEditMode: isEditing,
-                            isSelected: viewModel.selectedCityIds.contains(city.id),
+                        isSelected: viewModel.selectedCityIds.contains(city.id),
+                        isDropTarget: dropTargetCityID == city.id,
                             onToggleSelection: {
                                 viewModel.toggleSelection(id: city.id)
                             },
@@ -391,6 +435,15 @@ struct ClockListView: View {
                                 path.append(AppRoute.cityDetail(city.id))
                             }
                         )
+                        .modifier(
+                            ClockGridCellReorderModifier(
+                                isEnabled: isEditing,
+                                city: city,
+                                draggingCityID: $draggingCityID,
+                                dropTargetCityID: $dropTargetCityID,
+                                onMove: moveCity
+                            )
+                        )
                     }
                 }
                 .padding(.horizontal, 16)
@@ -405,6 +458,28 @@ struct ClockListView: View {
         reordered.move(fromOffsets: source, toOffset: destination)
         viewModel.reorderCities(reordered)
     }
+
+    /// iPad 网格拖放：把来源城市移动到目标城市所在的顺序位置。
+    private func moveCity(_ sourceID: UUID, onto targetID: UUID) {
+        guard sourceID != targetID,
+              let sourceIndex = visibleCities.firstIndex(where: { $0.id == sourceID }),
+              let targetIndex = visibleCities.firstIndex(where: { $0.id == targetID }) else {
+            return
+        }
+
+        var reordered = visibleCities
+        let movedCity = reordered.remove(at: sourceIndex)
+        reordered.insert(movedCity, at: min(targetIndex, reordered.count))
+        viewModel.reorderCities(reordered)
+    }
+
+    private func deleteMessage(for city: CityModel?) -> String {
+        guard let city else {
+            return String(localized: "clock.confirm.delete.message.generic")
+        }
+        let name = CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn)
+        return String(format: String(localized: "clock.confirm.delete.message"), name)
+    }
     
     /// 切换管理模式；退出时清空勾选，避免残留选中状态
     private func toggleEditMode() {
@@ -414,6 +489,8 @@ struct ClockListView: View {
         }
         if !willBeActive {
             viewModel.clearSelection()
+            draggingCityID = nil
+            dropTargetCityID = nil
         }
     }
 }
@@ -591,6 +668,7 @@ struct ClockGridCell: View {
     let localCityEn: String?
     var isEditMode: Bool = false
     var isSelected: Bool = false
+    var isDropTarget: Bool = false
     var onToggleSelection: () -> Void = {}
     let onCopy: () -> Void
     let onShare: () -> Void
@@ -664,10 +742,16 @@ struct ClockGridCell: View {
                 }
                 Spacer()
                 if isEditMode {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundColor(isSelected ? .red : .secondary)
-                        .accessibilityLabel(String(localized: isSelected ? "accessibility.selected" : "accessibility.unselected"))
+                    HStack(spacing: 8) {
+                        Image(systemName: "line.3.horizontal")
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(.secondary)
+                            .accessibilityHidden(true)
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundColor(isSelected ? .red : .secondary)
+                            .accessibilityLabel(String(localized: isSelected ? "accessibility.selected" : "accessibility.unselected"))
+                    }
                 }
             }
             
@@ -712,8 +796,16 @@ struct ClockGridCell: View {
         .cornerRadius(12)
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.red, lineWidth: isSelected ? 2 : 0)
+                .stroke(
+                    isDropTarget ? Color.accentColor : (isSelected ? Color.red : Color.clear),
+                    lineWidth: isDropTarget ? 3 : (isSelected ? 2 : 0)
+                )
         )
+        .shadow(
+            color: isDropTarget ? Color.accentColor.opacity(0.18) : .clear,
+            radius: isDropTarget ? 8 : 0
+        )
+        .animation(.easeInOut(duration: 0.15), value: isDropTarget)
         .contentShape(Rectangle())
         .onTapGesture {
             if isEditMode { onToggleSelection() } else { onTap() }
@@ -731,6 +823,47 @@ struct ClockGridCell: View {
         let offset = timeDifference.offset
         if offset == "0h" { return .secondary }
         return offset.hasPrefix("+") ? .green : .red
+    }
+}
+
+private struct ClockGridCellReorderModifier: ViewModifier {
+    let isEnabled: Bool
+    let city: CityModel
+    @Binding var draggingCityID: UUID?
+    @Binding var dropTargetCityID: UUID?
+    let onMove: (UUID, UUID) -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .onDrag {
+                    draggingCityID = city.id
+                    return NSItemProvider(object: city.id.uuidString as NSString)
+                }
+                .onDrop(
+                    of: [.text],
+                    isTargeted: Binding(
+                        get: { dropTargetCityID == city.id },
+                        set: { isTargeted in
+                            if isTargeted {
+                                dropTargetCityID = city.id
+                            } else if dropTargetCityID == city.id {
+                                dropTargetCityID = nil
+                            }
+                        }
+                    )
+                ) { _ in
+                    let sourceID = draggingCityID
+                    draggingCityID = nil
+                    dropTargetCityID = nil
+                    guard let sourceID, sourceID != city.id else { return false }
+                    onMove(sourceID, city.id)
+                    return true
+                }
+        } else {
+            content
+        }
     }
 }
 

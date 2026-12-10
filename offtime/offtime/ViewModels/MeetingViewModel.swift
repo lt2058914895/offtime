@@ -137,7 +137,7 @@ final class MeetingViewModel: ObservableObject {
         localCityEn: String?,
         localWorkHours: WorkHours = AppSettings.storedLocalWorkHours,
         localWorkdays: Workweek = .default
-    ) {
+    ) async {
         self.localTimezoneId = localTimezoneId
         normalizeMeetingDateIfNeeded()
 
@@ -163,20 +163,21 @@ final class MeetingViewModel: ObservableObject {
 
         let localKey = CityIdentity.key(cityEn: localEn, timezoneId: localTimezoneId)
 
-        if let cities = try? cityService.getAllCities() {
+        if let cities = try? await CityService.loadSnapshots(
+            modelContainer: cityService.modelContainer
+        ) {
             for city in cities {
                 let cityKey = CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
                 if cityKey == localKey { continue }
-                let workHours = city.workHours
                 loaded.append(
                     MeetingParticipant(
                         id: city.id.uuidString,
                         cityName: city.cityName,
                         cityEn: city.cityEn,
                         timezoneId: city.timezoneId,
-                        workStartMinutes: workHours.startMinutes,
-                        workEndMinutes: workHours.endMinutes,
-                        workdays: city.workdays,
+                        workStartMinutes: city.workStartMinutes,
+                        workEndMinutes: city.workEndMinutes,
+                        workdays: Workweek(storedRawValue: city.workdayMaskRaw),
                         isLocal: false
                     )
                 )

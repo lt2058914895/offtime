@@ -1,12 +1,15 @@
 import SwiftUI
 import SwiftData
 import UserNotifications
+import UIKit
 
 @main
 struct offtimeApp: App {
     @StateObject private var appEnvironment = AppEnvironment()
     @StateObject private var proAccessService = ProAccessService.shared
+    @StateObject private var cityDataPreloader = CityDataPreloader.shared
     @Environment(\.scenePhase) private var scenePhase
+    @State private var isRunningPostOnboardingSync = false
 
     init() {
         MeetingCalendarExportService.cleanupExpiredTemporaryFiles()
@@ -42,6 +45,7 @@ struct offtimeApp: App {
             }
             .environmentObject(appEnvironment)
             .environmentObject(proAccessService)
+            .environmentObject(cityDataPreloader)
             .preferredColorScheme(appEnvironment.colorScheme)
             .toast(message: Binding(
                 get: { appEnvironment.reminderSyncMessage },
@@ -62,13 +66,17 @@ struct offtimeApp: App {
             }
             .task {
                 appEnvironment.setup()
-                await appEnvironment.synchronizeCalendarSchedules()
-                await proAccessService.load()
-                await appEnvironment.synchronizeReminders(
-                    isProUnlocked: proAccessService.isUnlocked
-                )
+                cityDataPreloader.start()
+                await synchronizeRuntimeStateIfReady()
+            }
+            .onChange(of: appEnvironment.onboardingCompleted) { _, isCompleted in
+                guard isCompleted else { return }
+                Task {
+                    await synchronizeRuntimeStateIfReady()
+                }
             }
             .onChange(of: proAccessService.isUnlocked) { _, isUnlocked in
+                guard appEnvironment.onboardingCompleted else { return }
                 Task {
                     await appEnvironment.synchronizeReminders(isProUnlocked: isUnlocked)
                 }
@@ -76,6 +84,7 @@ struct offtimeApp: App {
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active:
+                    guard appEnvironment.onboardingCompleted else { break }
                     Task {
                         await proAccessService.refreshEntitlements()
                         await appEnvironment.synchronizeCalendarSchedules()
@@ -87,12 +96,36 @@ struct offtimeApp: App {
                     // 进入后台前补一次发布：改城市时那次刷新请求若被系统合并/丢弃，
                     // 用户回到桌面就看不到新城市；这里在有变化时再要一次刷新。
                     // 内容没变化时 publish 内部会直接跳过，不会白耗刷新配额。
-                    appEnvironment.publishWidgetSnapshot()
+                    if appEnvironment.onboardingCompleted {
+                        appEnvironment.publishWidgetSnapshot()
+                    }
                 default:
                     break
                 }
             }
         }
+    }
+
+    @MainActor
+    private func synchronizeRuntimeStateIfReady() async {
+        guard appEnvironment.onboardingCompleted,
+              !appEnvironment.isUsingEphemeralStore,
+              appEnvironment.modelContainer != nil,
+              !isRunningPostOnboardingSync else {
+            return
+        }
+
+        isRunningPostOnboardingSync = true
+        defer { isRunningPostOnboardingSync = false }
+
+        await appEnvironment.migrateLegacySettingsIfNeeded()
+        appEnvironment.loadSettings()
+        appEnvironment.publishWidgetSnapshot()
+        await appEnvironment.synchronizeCalendarSchedules()
+        await proAccessService.load()
+        await appEnvironment.synchronizeReminders(
+            isProUnlocked: proAccessService.isUnlocked
+        )
     }
 }
 
@@ -117,6 +150,8 @@ struct MainTabView: View {
     @StateObject private var actionSheetPresenter = AppActionSheetPresenter()
     @ObservedObject private var notificationNavigation = NotificationNavigationCenter.shared
 
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     private var selectedTab: Binding<AppTab> {
         Binding(
             get: { tabRouter.selection },
@@ -125,18 +160,12 @@ struct MainTabView: View {
     }
 
     var body: some View {
-        ZStack {
-            ClockListView(activeTab: selectedTab)
-                .appTabPage(isActive: tabRouter.selection == .clock)
-
-            ConverterView(tabSelection: selectedTab)
-                .appTabPage(isActive: tabRouter.selection == .converter)
-
-            MeetingView(isTabRoot: true, tabSelection: selectedTab)
-                .appTabPage(isActive: tabRouter.selection == .meeting)
-
-            SettingsView(tabSelection: selectedTab)
-                .appTabPage(isActive: tabRouter.selection == .settings)
+        Group {
+            if isPad {
+                iPadLayout
+            } else {
+                iPhoneLayout
+            }
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .environmentObject(actionSheetPresenter)
@@ -157,6 +186,98 @@ struct MainTabView: View {
         .onChange(of: notificationNavigation.pendingMeetingID) { _, _ in
             routeMeetingNotificationIfNeeded()
         }
+    }
+
+    private var iPhoneLayout: some View {
+        TabView(selection: selectedTab) {
+            ClockListView(activeTab: selectedTab)
+            .tabItem {
+                Label(String(localized: "tab.clock"), systemImage: "clock.fill")
+                    .accessibilityIdentifier("mainTab.clock")
+            }
+            .tag(AppTab.clock)
+
+            ConverterView()
+            .tabItem {
+                Label(String(localized: "tab.converter"), systemImage: "arrow.triangle.2.circlepath")
+                    .accessibilityIdentifier("mainTab.converter")
+            }
+            .tag(AppTab.converter)
+
+            MeetingView(isTabRoot: true, tabSelection: selectedTab)
+            .tabItem {
+                Label(String(localized: "tab.meeting"), systemImage: "calendar.badge.clock")
+                    .accessibilityIdentifier("mainTab.meeting")
+            }
+            .tag(AppTab.meeting)
+
+            SettingsView()
+            .tabItem {
+                Label(String(localized: "tab.settings"), systemImage: "gearshape.fill")
+                    .accessibilityIdentifier("mainTab.settings")
+            }
+            .tag(AppTab.settings)
+        }
+        .tint(Color.accentColor)
+    }
+
+    private var iPadLayout: some View {
+        NavigationSplitView {
+            List {
+                sidebarButton(
+                    tab: .clock,
+                    title: String(localized: "tab.clock"),
+                    systemImage: "clock.fill"
+                )
+                sidebarButton(
+                    tab: .converter,
+                    title: String(localized: "tab.converter"),
+                    systemImage: "arrow.triangle.2.circlepath"
+                )
+                sidebarButton(
+                    tab: .meeting,
+                    title: String(localized: "tab.meeting"),
+                    systemImage: "calendar.badge.clock"
+                )
+                sidebarButton(
+                    tab: .settings,
+                    title: String(localized: "tab.settings"),
+                    systemImage: "gearshape.fill"
+                )
+            }
+            .navigationTitle(AppDisplay.name)
+            .tint(Color.accentColor)
+        } detail: {
+            switch tabRouter.selection {
+            case .clock:
+                ClockListView(activeTab: selectedTab)
+            case .converter:
+                ConverterView()
+            case .meeting:
+                MeetingView(isTabRoot: true, tabSelection: selectedTab)
+            case .settings:
+                SettingsView()
+            }
+        }
+    }
+
+    private func sidebarButton(tab: AppTab, title: String, systemImage: String) -> some View {
+        let isSelected = tabRouter.selection == tab
+        return Button {
+            guard tabRouter.selection != tab else { return }
+            Haptics.selection()
+            tabRouter.selection = tab
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                Text(title)
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+                Spacer()
+            }
+        }
+        .listRowBackground(isSelected ? Color.accentColor.opacity(0.1) : Color.clear)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func routeMeetingNotificationIfNeeded() {

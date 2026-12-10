@@ -1,15 +1,54 @@
 import XCTest
 
 final class OffTimeUITests: XCTestCase {
+    func testOnboardingShowsFeaturesThenCityStep() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-onboarding_completed", "NO"]
+        app.launch()
+
+        let nextButton = app.buttons["onboarding.next"]
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 5))
+
+        nextButton.tap()
+
+        let featuresTitle = app.staticTexts["onboarding.features.title"]
+        XCTAssertTrue(featuresTitle.waitForExistence(timeout: 3))
+
+        nextButton.tap()
+
+        let citiesTitle = app.staticTexts["onboarding.cities.title"]
+        XCTAssertTrue(citiesTitle.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["onboarding.start"].exists)
+    }
+
     func testShowsMainTabs() {
         let app = XCUIApplication()
         app.launchArguments += ["-onboarding_completed", "YES"]
         app.launch()
 
-        XCTAssertTrue(app.buttons["mainTab.clock"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["mainTab.converter"].exists)
-        XCTAssertTrue(app.buttons["mainTab.meeting"].exists)
-        XCTAssertTrue(app.buttons["mainTab.settings"].exists)
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        XCTAssertEqual(tabBar.buttons.count, 4)
+        XCTAssertTrue(tabBar.buttons.element(boundBy: 0).isSelected)
+    }
+
+    func testCanSwitchAcrossAllTabsRepeatedly() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-onboarding_completed", "YES"]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+
+        tabBar.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(app.navigationBars["时区转换"].waitForExistence(timeout: 3))
+
+        tabBar.buttons.element(boundBy: 2).tap()
+        XCTAssertTrue(app.staticTexts["meeting.settings.date"].waitForExistence(timeout: 3))
+
+        tabBar.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["世界时钟"].waitForExistence(timeout: 3))
+        XCTAssertTrue(tabBar.buttons.element(boundBy: 0).isSelected)
     }
 
     func testCitySearchFieldCanFocusAndAcceptInput() {
@@ -34,7 +73,9 @@ final class OffTimeUITests: XCTestCase {
         app.launchArguments += ["-onboarding_completed", "YES"]
         app.launch()
 
-        let meetingTab = app.buttons["mainTab.meeting"]
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        let meetingTab = tabBar.buttons.element(boundBy: 2)
         XCTAssertTrue(meetingTab.waitForExistence(timeout: 5))
         meetingTab.tap()
 
@@ -47,7 +88,9 @@ final class OffTimeUITests: XCTestCase {
         app.launchArguments += ["-onboarding_completed", "YES"]
         app.launch()
 
-        let settingsTab = app.buttons["mainTab.settings"]
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        let settingsTab = tabBar.buttons.element(boundBy: 3)
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 5))
         settingsTab.tap()
 

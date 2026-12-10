@@ -14,17 +14,14 @@ struct ConverterView: View {
     @ScaledMetric(relativeTo: .body) private var flowIndicatorSize: CGFloat = 44
     private let embedsNavigationStack: Bool
     private let prefill: ConverterPrefill?
-    private let tabSelection: Binding<AppTab>?
     @State private var appliedPrefillID: UUID?
 
     init(
         embedsNavigationStack: Bool = true,
-        prefill: ConverterPrefill? = nil,
-        tabSelection: Binding<AppTab>? = nil
+        prefill: ConverterPrefill? = nil
     ) {
         self.embedsNavigationStack = embedsNavigationStack
         self.prefill = prefill
-        self.tabSelection = tabSelection
     }
 
     private var isIPad: Bool { horizontalSizeClass == .regular }
@@ -77,10 +74,6 @@ struct ConverterView: View {
             .padding(.vertical, usesHorizontalLayout ? 16 : 20)
         }
         .background(Color(.systemGroupedBackground))
-        .appTabBarInset(
-            selection: tabSelection,
-            isVisible: tabSelection?.wrappedValue == .converter
-        )
         .navigationTitle(String(localized: "tab.converter"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -100,6 +93,11 @@ struct ConverterView: View {
             viewModel.restoreSavedCities(currentCity: currentCityModel)
             applyPrefillIfNeeded()
         }
+        .task {
+            // 先让 Tab 切换完成首帧，再读取城市列表，避免切换动作等待 SwiftData。
+            await Task.yield()
+            await viewModel.loadCitiesIfNeeded()
+        }
         .onChange(of: appEnvironment.settings.currentCityTimezoneId) { _, _ in
             viewModel.applyDefaultSource(currentCity: currentCityModel)
         }
@@ -107,7 +105,9 @@ struct ConverterView: View {
             applyPrefillIfNeeded()
         }
         .onChange(of: appEnvironment.citiesRevision) { _, newValue in
-            viewModel.loadCities()
+            Task {
+                await viewModel.loadCities()
+            }
         }
         .toast(message: $viewModel.errorMessage)
     }

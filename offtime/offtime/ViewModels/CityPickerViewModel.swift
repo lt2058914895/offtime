@@ -11,7 +11,7 @@ final class CityPickerViewModel: ObservableObject {
     @Published var selectedCountry: CountryMatch?
     @Published var selectedCountryCities: [CitySuggestion] = []
     @Published var addedCityKeys: Set<String> = []
-    @Published var viewState: ViewState = .idle
+    @Published var viewState: ViewState = .loading
     @Published var errorMessage: String?
 
     /// 搜索结果条目：城市 + 所属国家名（用于副标题消歧）
@@ -48,6 +48,7 @@ final class CityPickerViewModel: ObservableObject {
     }
 
     private static var catalogCache: CatalogCache?
+    private(set) var hasPrepared = false
 
     var isSearching: Bool { !searchText.isEmpty }
 
@@ -59,8 +60,6 @@ final class CityPickerViewModel: ObservableObject {
         self.currentCityName = currentCityName
         self.currentCityEn = currentCityEn
         self.currentTimezoneId = currentTimezoneId
-        loadCities()
-        refreshAddedCities()
 
         $searchText
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
@@ -69,15 +68,25 @@ final class CityPickerViewModel: ObservableObject {
             }
             .store(in: &cancellables)
     }
+
+    func prepare() async {
+        guard !hasPrepared else { return }
+        hasPrepared = true
+        await loadCities()
+        await refreshAddedCities()
+    }
     
     private var cancellables = Set<AnyCancellable>()
     
     // MARK: - Load Cities from JSON
     
-    private func loadCities() {
+    private func loadCities() async {
         viewState = .loading
 
-        guard let cities = CityService.allCities() else {
+        let loadedCities = await Task.detached(priority: .userInitiated) {
+            CityService.allCities()
+        }.value
+        guard let cities = loadedCities else {
             viewState = .failure(String(localized: "city.data.not.found"))
             errorMessage = String(localized: "city.data.not.found")
             return
@@ -329,13 +338,13 @@ final class CityPickerViewModel: ObservableObject {
 
     // MARK: - 已添加城市标记
 
-    func refreshAddedCities() {
-        Task { @MainActor in
-            let cities = (try? cityService.getAllCities()) ?? []
-            addedCityKeys = Set(cities.map {
+    func refreshAddedCities() async {
+        let cities = (try? await CityService.loadSnapshots(
+            modelContainer: cityService.modelContainer
+        )) ?? []
+        addedCityKeys = Set(cities.map {
                 CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId)
             })
-        }
     }
 
     // MARK: - City Exists Check
@@ -351,12 +360,15 @@ final class CityPickerViewModel: ObservableObject {
         )
     }
 
-    /// 简化异步检查：直接在 Task 中调用同步方法
     func checkCityExists(cityEn: String, timezoneId: String) async -> Bool {
-        do {
-            return try cityService.hasCity(cityEn: cityEn, timezoneId: timezoneId)
-        } catch {
+        guard let cities = try? await CityService.loadSnapshots(
+            modelContainer: cityService.modelContainer
+        ) else {
             return false
+        }
+        let key = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
+        return cities.contains {
+            CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId) == key
         }
     }
     
