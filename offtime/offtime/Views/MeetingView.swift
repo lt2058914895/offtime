@@ -8,7 +8,7 @@ struct MeetingView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @State private var lastSeenCitiesRevision: Int = 0
-    @State private var selectedGroup: MeetingSlotGroup?
+    @State private var selectedWindow: MeetingAvailabilityWindow?
     @State private var toastMessage: String?
     @State private var showMeetingRecords = false
     @State private var highlightedMeetingID: UUID?
@@ -81,7 +81,7 @@ struct MeetingView: View {
             VStack(spacing: 16) {
                 participantOverlapCard
                 settingsCard
-                slotsCard
+                windowsCard
             }
             .padding(16)
         }
@@ -148,10 +148,9 @@ struct MeetingView: View {
         .onReceive(appEnvironment.$currentDate) { date in
             viewModel.updateCurrentDate(date)
         }
-        .sheet(item: $selectedGroup) { group in
-            SlotDetailSheet(
-                rangeText: groupRangeText(group),
-                group: group,
+        .sheet(item: $selectedWindow) { window in
+            MeetingWindowDetailSheet(
+                window: window,
                 meetingDate: viewModel.meetingDate,
                 use24Hour: use24Hour,
                 localTimezoneId: viewModel.localTimezoneId,
@@ -162,10 +161,10 @@ struct MeetingView: View {
                         timezoneId: $0.timezoneId
                     )
                 },
-                makeDetail: { startDate in
+                makeDetail: { startDate, durationMinutes in
                     viewModel.slotDetail(
                         startDate: startDate,
-                        durationMinutes: group.durationMinutes,
+                        durationMinutes: durationMinutes,
                         use24Hour: use24Hour
                     )
                 },
@@ -212,30 +211,7 @@ struct MeetingView: View {
 
                 if viewModel.selectedParticipants.count > 1 {
                     Divider()
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(String(localized: "meeting.overlap.all"))
-                                .font(.headline)
-                            Spacer(minLength: 8)
-                            overlapStatusLabel
-                        }
-                        if viewModel.overlap.hourlyOverlap.contains(true) {
-                            Text(String(localized: "meeting.overlap.subtitle"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        } else {
-                            Text(String(localized: "meeting.overlap.subtitle.none"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        HoursBar(
-                            hours: viewModel.overlap.halfHourlyOverlap,
-                            color: .green,
-                            markerHour: viewModel.overlap.currentLocalHour
-                        )
-                        hourScale
-                    }
+                    currentContactStatusRow
                 }
 
                 if viewModel.participants.count <= 1 {
@@ -244,6 +220,55 @@ struct MeetingView: View {
                         .foregroundColor(.secondary)
                 }
             }
+        }
+    }
+
+    private var currentContactStatusRow: some View {
+        let status = viewModel.currentContactStatus
+        let presentation = currentContactStatusPresentation(status)
+
+        return HStack(spacing: 8) {
+            Image(systemName: presentation.icon)
+                .font(.caption.weight(.semibold))
+            Text(presentation.text)
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(presentation.color)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("meeting.current.status")
+    }
+
+    private func currentContactStatusPresentation(
+        _ status: MeetingCurrentContactStatus
+    ) -> (text: String, icon: String, color: Color) {
+        switch status {
+        case .availableNow:
+            return (
+                String(localized: "meeting.current.available"),
+                "phone.fill",
+                .green
+            )
+        case .next(let date):
+            let nextText = DateDisplayFormat.relativeDateTime(
+                date,
+                relativeTo: viewModel.currentDate,
+                timezone: TimeZone(identifier: viewModel.localTimezoneId) ?? .current,
+                use24Hour: use24Hour
+            )
+            return (
+                String(format: String(localized: "meeting.current.next"), nextText),
+                "clock",
+                Color.accentColor
+            )
+        case .unavailable:
+            return (
+                String(localized: "meeting.current.none"),
+                "clock.badge.exclamationmark",
+                .secondary
+            )
         }
     }
 
@@ -279,13 +304,20 @@ struct MeetingView: View {
                         dayNightBadge(for: participant)
                     }
 
-                    HStack(alignment: .center, spacing: 8) {
-                        Text("\(String(localized: "meeting.work.hours")): \(workingHoursText(for: participant))")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
+                    (
+                        Text(participant.workdays.summary)
+                            .fontWeight(.semibold)
+                        + Text(" · ")
+                        + Text(workingHoursText(for: participant))
                             .monospacedDigit()
-                    }
+                    )
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineSpacing(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("meeting.participant.schedule")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -342,56 +374,142 @@ struct MeetingView: View {
                         .font(.headline)
                         .accessibilityIdentifier("meeting.settings.date")
                     Spacer(minLength: 0)
-                    Menu {
-                        ForEach(viewModel.dateOptions, id: \.self) { option in
-                            Button(dateLabel(option)) {
-                                viewModel.meetingDate = option
-                            }
+                    Text(String(localized: "meeting.date.window.caption"))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+
+                dateWindowStrip
+            }
+        }
+    }
+
+    private var dateWindowStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(viewModel.dateAvailability) { availability in
+                    let isSelected = isSameLocalDay(availability.date, viewModel.meetingDate)
+                    let statusColor = dateAvailabilityColor(availability.status)
+
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            viewModel.meetingDate = availability.date
                         }
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "calendar")
-                                .foregroundColor(.secondary)
-                            Text(dateLabel(viewModel.meetingDate))
-                                .font(.body.weight(.semibold))
-                                .fixedSize(horizontal: true, vertical: false)
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundColor(.secondary)
+                        VStack(spacing: 3) {
+                            Text(dateCardCaption(availability.date))
+                                .font(.caption2.weight(.medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+
+                            Text(dayNumberText(availability.date))
+                                .font(.headline.weight(.semibold))
+                                .monospacedDigit()
+
+                            Text(dateAvailabilityLabel(availability.status))
+                                .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                                .foregroundStyle(statusColor)
                         }
-                        .fixedSize()
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .foregroundStyle(Color.primary)
+                        .frame(width: 44)
+                        .padding(.vertical, 7)
                         .background(Color(.systemGray6))
-                        .cornerRadius(10)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(String(localized: "meeting.settings.duration"))
-                        .font(.headline)
-                        .accessibilityIdentifier("meeting.settings.duration")
-                    Picker(String(localized: "meeting.settings.duration"), selection: $viewModel.durationMinutes) {
-                        ForEach([30, 60, 90, 120], id: \.self) { minutes in
-                            Text(String(format: String(localized: "meeting.settings.duration.format"), minutes))
-                                .tag(minutes)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? Color.accentColor : statusColor.opacity(0.18),
+                                    lineWidth: isSelected ? 2.5 : 1
+                                )
                         }
+                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .pickerStyle(.segmented)
-                    .tint(Color.accentColor)
-                }
-
-                if viewModel.hasRestDayOnMeetingDate {
-                    Label(
-                        String(localized: "meeting.workdays.restDayHint"),
-                        systemImage: "calendar.badge.exclamationmark"
-                    )
-                    .font(.caption)
-                    .foregroundColor(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(dateOptionAccessibilityLabel(availability))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
+        .accessibilityIdentifier("meeting.settings.dateWindow")
+        .accessibilityHint(String(localized: "meeting.date.window.hint"))
+    }
+
+    private func dateCardCaption(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: viewModel.localTimezoneId) ?? .current
+        let today = calendar.startOfDay(for: viewModel.currentDate)
+        let dayDiff = calendar.dateComponents(
+            [.day],
+            from: today,
+            to: calendar.startOfDay(for: date)
+        ).day ?? 0
+        if dayDiff == 0 {
+            return String(localized: "meeting.date.today")
+        }
+        if dayDiff == 1 {
+            return String(localized: "meeting.date.tomorrow")
+        }
+        return DateDisplayFormat.localizedWeekday(
+            date,
+            timezone: calendar.timeZone
+        )
+    }
+
+    private func dayNumberText(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: viewModel.localTimezoneId) ?? .current
+        return String(calendar.component(.day, from: date))
+    }
+
+    private func dateAvailabilityLabel(
+        _ status: MeetingDateAvailabilityStatus
+    ) -> String {
+        switch status {
+        case .allContactable:
+            return String(localized: "meeting.date.status.contactable")
+        case .needsCoordination:
+            return String(localized: "meeting.date.status.coordinate")
+        case .unavailable:
+            return String(localized: "meeting.date.status.unavailable")
+        }
+    }
+
+    private func dateAvailabilityColor(
+        _ status: MeetingDateAvailabilityStatus
+    ) -> Color {
+        switch status {
+        case .allContactable:
+            return .green
+        case .needsCoordination:
+            return .orange
+        case .unavailable:
+            return .secondary
+        }
+    }
+
+    private func dateOptionAccessibilityLabel(
+        _ availability: MeetingDateAvailability
+    ) -> String {
+        let dateText = timezoneService.getLocalDateWithWeekday(
+            timezoneId: viewModel.localTimezoneId,
+            date: availability.date
+        ) ?? dateLabel(availability.date)
+        return String(
+            format: String(localized: "meeting.date.option.accessibility"),
+            dateText,
+            dateAvailabilityLabel(availability.status),
+            availability.allContactableWindowCount + availability.coordinatedWindowCount
+        )
+    }
+
+    private func isSameLocalDay(_ lhs: Date, _ rhs: Date) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: viewModel.localTimezoneId) ?? .current
+        return calendar.isDate(lhs, inSameDayAs: rhs)
     }
 
     /// 日期显示：今天/明天显示特殊文案，其余按「年/月/日 周几」展示。
@@ -412,28 +530,24 @@ struct MeetingView: View {
         ) ?? ""
     }
 
-    // MARK: - 推荐可联系时间卡片
+    // MARK: - 共同窗口卡片
 
-    private var slotsCard: some View {
+    private var windowsCard: some View {
         CardView {
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(localized: "meeting.slots.title"))
-                        .font(.headline)
-                    Text(String(localized: "meeting.slots.subtitle"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
+                Text(String(localized: "meeting.windows.title"))
+                    .font(.headline)
+                    .accessibilityIdentifier("meeting.windows.title")
 
-                if viewModel.slotGroups.isEmpty {
-                    Text(String(localized: "meeting.slots.empty"))
+                if viewModel.windows.isEmpty {
+                    Text(String(localized: "meeting.windows.empty"))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                         .padding(.vertical, 8)
                 } else {
                     VStack(spacing: 8) {
-                        ForEach(viewModel.slotGroups) { group in
-                            slotGroupRow(group)
+                        ForEach(viewModel.windows) { window in
+                            windowRow(window)
                         }
                     }
                 }
@@ -441,22 +555,21 @@ struct MeetingView: View {
         }
     }
 
-    private func slotGroupRow(_ group: MeetingSlotGroup) -> some View {
+    private func windowRow(_ window: MeetingAvailabilityWindow) -> some View {
         Button {
-            selectedGroup = group
+            selectedWindow = window
         } label: {
             HStack(spacing: 4) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(groupStartRangeText(group))
+                    Text(windowRangeText(window))
                         .font(.title3.weight(.semibold))
                         .monospacedDigit()
                         .lineLimit(1)
                         .layoutPriority(2)
 
                     Text(String(
-                        format: String(localized: "meeting.slots.start.meta"),
-                        group.optionStartDates.count,
-                        group.durationMinutes
+                        format: String(localized: "meeting.windows.capacity"),
+                        meetingDurationText(window.availableMinutes)
                     ))
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -464,7 +577,7 @@ struct MeetingView: View {
                     .layoutPriority(1)
                 }
                 Spacer(minLength: 0)
-                slotTierBadge(group)
+                windowTierBadge(window)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(Color(.systemGray3))
@@ -478,11 +591,12 @@ struct MeetingView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("meeting.window.option")
         .padding(.vertical, 10)
     }
 
-    private func slotTierBadge(_ group: MeetingSlotGroup) -> some View {
-        let status = tierBadgeStatus(group)
+    private func windowTierBadge(_ window: MeetingAvailabilityWindow) -> some View {
+        let status = tierBadgeStatus(window)
         let text = status.text
         let color = status.color
         return Text(text)
@@ -499,38 +613,6 @@ struct MeetingView: View {
             .cornerRadius(6)
     }
 
-    private var overlapStatusLabel: some View {
-        let overlap = viewModel.overlap
-        if overlap.isCurrentlyOverlapping {
-            return Text(String(localized: "meeting.overlap.now"))
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.green)
-        }
-        if overlap.hourlyOverlap.contains(true) {
-            return Text(String(localized: "meeting.overlap.available"))
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.secondary)
-        }
-        return Text(String(localized: "meeting.overlap.none"))
-            .font(.caption.weight(.semibold))
-            .foregroundColor(.secondary)
-    }
-
-    /// 24 小时刻度：0/6/12/18 位于对应分段边界，24 贴右缘，与 HoursBar 的 24 个小段对齐
-    private var hourScale: some View {
-        let labels: [Int: String] = [0: "0", 6: "6", 12: "12", 18: "18", 23: "24"]
-        return HStack(spacing: 0) {
-            ForEach(0..<24, id: \.self) { index in
-                Text(labels[index] ?? "")
-                    .lineLimit(1)
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: index == 23 ? .trailing : .leading)
-            }
-        }
-        .font(.caption2)
-        .foregroundColor(.secondary)
-    }
-
     // MARK: - 时间格式化
 
     /// 本地时间字符串（按用户 12/24 小时偏好）
@@ -542,109 +624,105 @@ struct MeetingView: View {
     }
 
     /// 档期状态时段标题：展示状态持续的本地起止区间
-    private func groupRangeText(_ group: MeetingSlotGroup) -> String {
-        return "\(formatLocalTime(group.startDate))–\(formatLocalTime(group.endDate))"
-    }
-
-    private func groupStartRangeText(_ group: MeetingSlotGroup) -> String {
-        return groupRangeText(group)
+    private func windowRangeText(_ window: MeetingAvailabilityWindow) -> String {
+        "\(formatLocalTime(window.startDate))–\(formatLocalTime(window.endDate))"
     }
 
 }
 
-// MARK: - 48 个半小时色条
-
-private struct HoursBar: View {
-    let hours: [Bool]
-    let color: Color
-    let markerHour: Double?
-
-    var body: some View {
-        Canvas { context, size in
-            let segmentCount = max(hours.count, 1)
-            let segW = size.width / CGFloat(segmentCount)
-            let height = size.height
-            for segment in 0..<segmentCount {
-                let rect = CGRect(
-                    x: CGFloat(segment) * segW,
-                    y: 0,
-                    width: max(segW - 1, 1),
-                    height: height
-                )
-                let segmentColor = hours[segment] ? color : Color(.systemGray5)
-                context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(segmentColor))
-            }
-            if let markerHour {
-                let x = CGFloat(markerHour) / 24 * size.width
-                let marker = CGRect(x: x - 1, y: -2, width: 2, height: height + 4)
-                context.fill(Path(roundedRect: marker, cornerRadius: 1), with: .color(.red))
-            }
-        }
-        .frame(height: 14)
-        .accessibilityHidden(true)
-    }
-}
-
-private func tierBadgeStatus(_ group: MeetingSlotGroup) -> (text: String, color: Color) {
-    switch group.tier {
+private func tierBadgeStatus(_ window: MeetingAvailabilityWindow) -> (text: String, color: Color) {
+    switch window.tier {
     case 0:
         return (String(localized: "meeting.slots.tier.all"), .green)
     case 1:
-        let key = group.awakeCount == 1
+        let key = window.awakeCount == 1
             ? "meeting.slots.tier.offwork.one"
             : "meeting.slots.tier.offwork.many"
         let text = String(
             format: String(localized: String.LocalizationValue(key)),
-            group.awakeCount
+            window.awakeCount
         )
         return (text, .orange)
     default:
-        let key = group.sleepingCount == 1
+        let key = window.sleepingCount == 1
             ? "meeting.slots.tier.sleeping.one"
             : "meeting.slots.tier.sleeping.many"
         let text = String(
             format: String(localized: String.LocalizationValue(key)),
-            group.sleepingCount
+            window.sleepingCount
         )
         return (text, Color(.systemGray))
     }
 }
 
-// MARK: - 档期详情弹层
+private func meetingDurationText(_ minutes: Int) -> String {
+    let hours = minutes / 60
+    let remainingMinutes = minutes % 60
+    if hours > 0, remainingMinutes > 0 {
+        return String(
+            format: String(localized: "meeting.duration.hoursMinutes"),
+            hours,
+            remainingMinutes
+        )
+    }
+    if hours > 0 {
+        return String(format: String(localized: "meeting.duration.hours"), hours)
+    }
+    return String(
+        format: String(localized: "meeting.settings.duration.format"),
+        remainingMinutes
+    )
+}
 
-private struct SlotDetailSheet: View {
-    let rangeText: String
-    let group: MeetingSlotGroup
+// MARK: - 共同窗口详情弹层
+
+private struct MeetingWindowDetailSheet: View {
+    let window: MeetingAvailabilityWindow
     let meetingDate: Date
     let use24Hour: Bool
     let localTimezoneId: String
     let shareParticipants: [MeetingCalendarParticipant]
-    let makeDetail: (Date) -> MeetingSlotDetail
+    let makeDetail: (Date, Int) -> MeetingSlotDetail
     let onScheduleCreated: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selectedStartDate: Date
+    @State private var selectedEndDate: Date
     @State private var sharePayload: MeetingSharePayload?
     @State private var schedulePayload: MeetingSharePayload?
 
     init(
-        rangeText: String,
-        group: MeetingSlotGroup,
+        window: MeetingAvailabilityWindow,
         meetingDate: Date,
         use24Hour: Bool,
         localTimezoneId: String,
         shareParticipants: [MeetingCalendarParticipant],
-        makeDetail: @escaping (Date) -> MeetingSlotDetail,
+        makeDetail: @escaping (Date, Int) -> MeetingSlotDetail,
         onScheduleCreated: @escaping () -> Void
     ) {
-        self.rangeText = rangeText
-        self.group = group
+        self.window = window
         self.meetingDate = meetingDate
         self.use24Hour = use24Hour
         self.localTimezoneId = localTimezoneId
         self.shareParticipants = shareParticipants
         self.makeDetail = makeDetail
         self.onScheduleCreated = onScheduleCreated
-        _selectedStartDate = State(initialValue: group.optionStartDates.first ?? group.startDate)
+
+        let initialStarts = MeetingPlannerService.startTimes(
+            in: window,
+            durationMinutes: MinuteTime.stepMinutes,
+            localTimezoneId: localTimezoneId
+        )
+        let initialStart = initialStarts.first ?? window.startDate
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
+        let defaultMinutes = min(60, max(window.availableMinutes, MinuteTime.stepMinutes))
+        let proposedEnd = MinuteTime.date(
+            byAddingWallClockMinutes: defaultMinutes,
+            to: initialStart,
+            calendar: calendar
+        ) ?? window.endDate
+        _selectedStartDate = State(initialValue: initialStart)
+        _selectedEndDate = State(initialValue: min(proposedEnd, window.endDate))
     }
 
     var body: some View {
@@ -652,10 +730,7 @@ private struct SlotDetailSheet: View {
             ScrollView {
                 VStack(spacing: 12) {
                     overviewCard
-                    if group.optionStartDates.count > 1 {
-                        startTimeSelector
-                            .padding(.bottom, 16)
-                    }
+                    timeSelectionCard
                     selectedTimeCard
                     cityTimeCard
                 }
@@ -687,6 +762,16 @@ private struct SlotDetailSheet: View {
                     dismiss()
                 }
             }
+            .onChange(of: selectedStartDate) { oldStart, newStart in
+                let adjustedEnd = adjustedEndDate(
+                    previousStart: oldStart,
+                    newStart: newStart,
+                    previousEnd: selectedEndDate
+                )
+                if adjustedEnd != selectedEndDate {
+                    selectedEndDate = adjustedEnd
+                }
+            }
         }
     }
 
@@ -703,7 +788,7 @@ private struct SlotDetailSheet: View {
             event: MeetingCalendarEvent(
                 uid: UUID().uuidString,
                 startDate: selectedStartDate,
-                durationMinutes: group.durationMinutes,
+                durationMinutes: selectedDurationMinutes,
                 localTimezoneId: localTimezoneId,
                 participants: shareParticipants
             ),
@@ -714,7 +799,7 @@ private struct SlotDetailSheet: View {
     private var overviewCard: some View {
         HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(rangeText)
+                Text(windowRangeText)
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -722,9 +807,8 @@ private struct SlotDetailSheet: View {
 
                 Text(
                     String(
-                        format: String(localized: "meeting.slots.start.meta"),
-                        group.optionStartDates.count,
-                        group.durationMinutes
+                        format: String(localized: "meeting.windows.capacity"),
+                        meetingDurationText(window.availableMinutes)
                     )
                 )
                 .font(.caption)
@@ -743,59 +827,53 @@ private struct SlotDetailSheet: View {
         .cornerRadius(12)
     }
 
-    private var selectedTimeCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(meetingDateString)
+    private var timeSelectionCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(String(localized: "meeting.detail.time"))
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(.secondary)
 
-            Text(meetingTimeText(selectedStartDate))
-                .font(.system(.largeTitle, design: .rounded).weight(.bold))
+            timeMenu(
+                title: String(localized: "meeting.detail.start"),
+                selection: selectedStartDate,
+                options: startOptions,
+                identifier: "meeting.detail.startTime"
+            ) { selectedStartDate = $0 }
+
+            timeMenu(
+                title: String(localized: "meeting.detail.end"),
+                selection: selectedEndDate,
+                options: endOptions,
+                identifier: "meeting.detail.endTime"
+            ) { selectedEndDate = $0 }
+
+            Text(meetingDurationText(selectedDurationMinutes))
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(Color.primary.opacity(0.78))
                 .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityIdentifier("meeting.detail.duration")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
         .cornerRadius(16)
     }
 
-    private var startTimeSelector: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "meeting.detail.select.start"))
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, alignment: .center)
-
-            StartTimeFlowLayout(spacing: 8) {
-                ForEach(group.optionStartDates, id: \.self) { startDate in
-                    let isSelected = startDate == selectedStartDate
-                    Button {
-                        selectedStartDate = startDate
-                    } label: {
-                        Text(startTimeText(startDate))
-                            .font(.subheadline.weight(isSelected ? .bold : .medium))
-                            .monospacedDigit()
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                isSelected
-                                    ? Color.accentColor
-                                    : Color(uiColor: .systemBackground)
-                            )
-                            .foregroundColor(isSelected ? .white : .primary)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private var selectedTimeCard: some View {
+        Text("\(meetingDateString) \(meetingTimeText(selectedStartDate))")
+            .font(.title3.weight(.semibold))
+            .foregroundColor(.primary)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground))
+            .cornerRadius(16)
     }
 
     private var cityTimeCard: some View {
-        let detail = makeDetail(selectedStartDate)
+        let detail = makeDetail(selectedStartDate, selectedDurationMinutes)
         return VStack(spacing: 0) {
             Text(String(localized: "meeting.detail.subtitle"))
                 .font(.subheadline.weight(.semibold))
@@ -861,7 +939,7 @@ private struct SlotDetailSheet: View {
     }
 
     private var statusBadge: some View {
-        let status = tierBadgeStatus(group)
+        let status = tierBadgeStatus(window)
 
         return Text(status.text)
             .font(.caption2.weight(.semibold))
@@ -938,8 +1016,7 @@ private struct SlotDetailSheet: View {
     }
 
     private func meetingTimeText(_ date: Date) -> String {
-        let end = date.addingTimeInterval(Double(group.durationMinutes) * 60)
-        return "\(startTimeText(date))–\(startTimeText(end))"
+        "\(startTimeText(date))–\(startTimeText(selectedEndDate))"
     }
 
     /// 会议日期格式化：2026/09/01 周二（按本地时区）。
@@ -965,6 +1042,109 @@ private struct SlotDetailSheet: View {
         case .sleeping: return String(localized: "meeting.state.sleeping")
         }
     }
+
+    private var startOptions: [Date] {
+        MeetingPlannerService.startTimes(
+            in: window,
+            durationMinutes: MinuteTime.stepMinutes,
+            localTimezoneId: localTimezoneId
+        )
+    }
+
+    private var endOptions: [Date] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
+        var result: [Date] = []
+        var offset = MinuteTime.stepMinutes
+        while let end = MinuteTime.date(
+            byAddingWallClockMinutes: offset,
+            to: selectedStartDate,
+            calendar: calendar
+        ) {
+            guard end <= window.endDate else { break }
+            result.append(end)
+            offset += MinuteTime.stepMinutes
+        }
+        if result.last != window.endDate, selectedStartDate < window.endDate {
+            result.append(window.endDate)
+        }
+        return result
+    }
+
+    private var selectedDurationMinutes: Int {
+        max(Int(selectedEndDate.timeIntervalSince(selectedStartDate) / 60), 0)
+    }
+
+    private func adjustedEndDate(
+        previousStart: Date,
+        newStart: Date,
+        previousEnd: Date
+    ) -> Date {
+        let previousDuration = max(
+            Int(previousEnd.timeIntervalSince(previousStart) / 60),
+            MinuteTime.stepMinutes
+        )
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
+        let desiredEnd = MinuteTime.date(
+            byAddingWallClockMinutes: previousDuration,
+            to: newStart,
+            calendar: calendar
+        ) ?? window.endDate
+        if desiredEnd <= window.endDate {
+            return desiredEnd
+        }
+        return window.endDate
+    }
+
+    private func timeMenu(
+        title: String,
+        selection: Date,
+        options: [Date],
+        identifier: String,
+        onSelect: @escaping (Date) -> Void
+    ) -> some View {
+        Menu {
+            ForEach(options, id: \.self) { option in
+                Button(startTimeText(option)) {
+                    onSelect(option)
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.body)
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 8)
+                Text(startTimeText(selection))
+                    .font(.body.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundColor(.primary)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Color(.systemGray6))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var windowRangeText: String {
+        "\(formatLocalTime(window.startDate))–\(formatLocalTime(window.endDate))"
+    }
+
+    private func formatLocalTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale.current
+        formatter.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
+        formatter.dateFormat = use24Hour ? "HH:mm" : "h:mm a"
+        return formatter.string(from: date)
+    }
 }
 
 // MARK: - 卡片容器
@@ -983,66 +1163,6 @@ private struct CardView<Content: View>: View {
             .background(Color(.secondarySystemGroupedBackground))
             .cornerRadius(16)
             .shadow(color: Color.black.opacity(0.03), radius: 4)
-    }
-}
-
-private struct StartTimeFlowLayout: Layout {
-    var spacing: CGFloat = 8
-
-    func sizeThatFits(
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
-    ) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var totalWidth: CGFloat = 0
-
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > maxWidth {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-            totalWidth = max(totalWidth, x - spacing)
-        }
-
-        let height = subviews.isEmpty ? 0 : y + rowHeight
-        return CGSize(width: maxWidth.isFinite ? maxWidth : totalWidth, height: height)
-    }
-
-    func placeSubviews(
-        in bounds: CGRect,
-        proposal: ProposedViewSize,
-        subviews: Subviews,
-        cache: inout ()
-    ) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowHeight: CGFloat = 0
-
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-
-            subview.place(
-                at: CGPoint(x: x, y: y),
-                anchor: .topLeading,
-                proposal: ProposedViewSize(size)
-            )
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
     }
 }
 

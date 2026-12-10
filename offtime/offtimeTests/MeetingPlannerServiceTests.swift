@@ -443,6 +443,61 @@ final class MeetingPlannerServiceTests: XCTestCase {
         XCTAssertTrue(slots.isEmpty)
     }
 
+    // MARK: - 共同窗口
+
+    func testAvailabilityWindowsExposeFullSharedRangeWithoutDuration() {
+        let day = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let windows = MeetingPlannerService.availabilityWindows(
+            participants: [shanghai, london],
+            localTimezoneId: "Asia/Shanghai",
+            startDate: day,
+            endDate: day,
+            date: day.addingTimeInterval(-1)
+        )
+
+        let sharedWindow = try! XCTUnwrap(windows.first { $0.tier == 0 })
+        XCTAssertEqual(shanghaiCalendar().component(.hour, from: sharedWindow.startDate), 16)
+        XCTAssertEqual(shanghaiCalendar().component(.hour, from: sharedWindow.endDate), 18)
+        XCTAssertEqual(sharedWindow.availableMinutes, 120)
+    }
+
+    func testWindowStartTimesDependOnSelectedDuration() {
+        let window = MeetingAvailabilityWindow(
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 18, timezoneId: "Asia/Shanghai"),
+            tier: 0,
+            workingCount: 2,
+            awakeCount: 0,
+            sleepingCount: 0
+        )
+
+        let startsFor60 = MeetingPlannerService.startTimes(
+            in: window,
+            durationMinutes: 60,
+            localTimezoneId: "Asia/Shanghai"
+        )
+        let startsFor90 = MeetingPlannerService.startTimes(
+            in: window,
+            durationMinutes: 90,
+            localTimezoneId: "Asia/Shanghai"
+        )
+
+        XCTAssertEqual(startsFor60.count, 3)
+        XCTAssertEqual(startsFor90.count, 2)
+        XCTAssertEqual(
+            startsFor90.first.map { shanghaiCalendar().component(.hour, from: $0) },
+            16
+        )
+        XCTAssertEqual(
+            startsFor90.last.map { shanghaiCalendar().component(.hour, from: $0) },
+            16
+        )
+        XCTAssertEqual(
+            startsFor90.last.map { shanghaiCalendar().component(.minute, from: $0) },
+            30
+        )
+    }
+
     // MARK: - 重叠不足指标
 
     func testMaxOverlapMinutesAcrossDateRange() {
@@ -762,6 +817,65 @@ final class MeetingPlannerServiceTests: XCTestCase {
         XCTAssertEqual(detail.rows.first { $0.id == "sel" }?.timeText, "17:30–18:30")
         // 首尔 17:30–18:30 已跨过 18:00 下班时间 → 非工作时间
         XCTAssertEqual(detail.rows.first { $0.id == "sel" }?.state, .awake)
+    }
+
+    @MainActor
+    func testMeetingDateWindowMarksCustomWorkdayAvailability() {
+        let local = MeetingParticipant(
+            id: "local",
+            cityName: "上海市",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            workStartHour: 9,
+            workEndHour: 18,
+            workdays: .mondayToFriday,
+            isLocal: true
+        )
+        let target = MeetingParticipant(
+            id: "target",
+            cityName: "迪拜",
+            cityEn: "Dubai",
+            timezoneId: "Asia/Shanghai",
+            workStartHour: 9,
+            workEndHour: 18,
+            workdays: .sundayToThursday,
+            isLocal: false
+        )
+        let viewModel = MeetingViewModel()
+        let fridayNoon = date(hour: 12, timezoneId: "Asia/Shanghai")
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = fridayNoon
+        viewModel.meetingDate = fridayNoon
+        viewModel.participants = [local, target]
+        viewModel.selectedIDs = [local.id, target.id]
+
+        let availability = viewModel.dateAvailability
+
+        XCTAssertEqual(availability.count, 14)
+        // 周五目标城市休息，周日本地城市休息；周一双方都进入共同工作日。
+        XCTAssertEqual(availability[0].status, .needsCoordination)
+        XCTAssertEqual(availability[2].status, .needsCoordination)
+        XCTAssertEqual(availability[3].status, .allContactable)
+        XCTAssertGreaterThan(availability[3].allContactableWindowCount, 0)
+
+        guard case .next(let nextDate) = viewModel.currentContactStatus else {
+            return XCTFail("Expected the next shared contactable time")
+        }
+        XCTAssertEqual(shanghaiCalendar().component(.day, from: nextDate), 24)
+        XCTAssertEqual(shanghaiCalendar().component(.hour, from: nextDate), 9)
+    }
+
+    @MainActor
+    func testMeetingDateWindowIncludesFourteenNaturalDays() {
+        let viewModel = MeetingViewModel()
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = date(hour: 12, timezoneId: "Asia/Shanghai")
+
+        XCTAssertEqual(viewModel.dateAvailability.count, 14)
+        XCTAssertEqual(
+            viewModel.dateAvailability.map(\.date),
+            viewModel.dateOptions
+        )
     }
 
     func testMeetingSlotsUseWallClockAcrossDST() throws {

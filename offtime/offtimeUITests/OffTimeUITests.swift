@@ -68,7 +68,7 @@ final class OffTimeUITests: XCTestCase {
         XCTAssertEqual(searchField.value as? String, "L")
     }
 
-    func testMeetingDateAndDurationAreVisible() {
+    func testMeetingDateWindowAndSharedWindowsAreVisible() {
         let app = XCUIApplication()
         app.launchArguments += ["-onboarding_completed", "YES"]
         app.launch()
@@ -80,7 +80,63 @@ final class OffTimeUITests: XCTestCase {
         meetingTab.tap()
 
         XCTAssertTrue(app.staticTexts["meeting.settings.date"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["meeting.settings.duration"].exists)
+        XCTAssertTrue(app.staticTexts["meeting.windows.title"].exists)
+
+        let mainAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        mainAttachment.name = "Meeting shared windows overview"
+        mainAttachment.lifetime = .keepAlways
+        add(mainAttachment)
+
+        let firstWindow = app.buttons.matching(identifier: "meeting.window.option").firstMatch
+        XCTAssertTrue(firstWindow.waitForExistence(timeout: 3))
+        firstWindow.tap()
+        XCTAssertTrue(app.navigationBars["共同可联系窗口详情"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["联系时间"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["meeting.detail.startTime"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["meeting.detail.endTime"].exists)
+
+        let detailAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        detailAttachment.name = "Meeting shared window details"
+        detailAttachment.lifetime = .keepAlways
+        add(detailAttachment)
+    }
+
+    func testMeetingDateWindowScrollsAcrossFourteenDays() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-onboarding_completed", "YES"]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        tabBar.buttons.element(boundBy: 2).tap()
+
+        let dateWindow = app.descendants(matching: .any)["meeting.settings.dateWindow"]
+        XCTAssertTrue(dateWindow.waitForExistence(timeout: 5))
+        XCTAssertEqual(dateWindow.buttons.count, 14)
+        XCTAssertGreaterThan(
+            app.staticTexts.matching(identifier: "meeting.participant.schedule").count,
+            0
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["meeting.current.status"]
+                .waitForExistence(timeout: 3)
+        )
+        XCTAssertFalse(
+            app.staticTexts["以本地时间为轴，红色为当前时刻，绿色为共同可联系时间"].exists
+        )
+
+        let windowAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        windowAttachment.name = "Meeting fourteen-day date window"
+        windowAttachment.lifetime = .keepAlways
+        add(windowAttachment)
+
+        dateWindow.swipeLeft()
+        XCTAssertTrue(dateWindow.buttons.element(boundBy: 13).isHittable)
+
+        let secondWeekAttachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        secondWeekAttachment.name = "Meeting date window after scrolling"
+        secondWeekAttachment.lifetime = .keepAlways
+        add(secondWeekAttachment)
     }
 
     func testThemePickerUsesBottomActionSheet() {
@@ -105,5 +161,27 @@ final class OffTimeUITests: XCTestCase {
         XCTAssertGreaterThan(cancelButton.frame.minY, app.frame.midY)
         cancelButton.tap()
         XCTAssertTrue(actionSheet.waitForNonExistence(timeout: 3))
+    }
+
+    func testSettingsVersionFooterIsVisibleAndCompact() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-onboarding_completed", "YES"]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        tabBar.buttons.element(boundBy: 3).tap()
+
+        let footer = app.staticTexts["settings.version.footer"]
+        for _ in 0..<3 where !footer.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(footer.waitForExistence(timeout: 3))
+        XCTAssertTrue(footer.isHittable)
+
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Settings version footer"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

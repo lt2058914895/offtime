@@ -346,6 +346,64 @@ extension MeetingPlannerService {
         }
     }
 
+    /// 先生成不依赖会议时长的共同窗口，供页面展示完整可用区间。
+    static func availabilityWindows(
+        participants: [MeetingParticipant],
+        localTimezoneId: String,
+        startDate: Date,
+        endDate: Date,
+        date: Date = Date()
+    ) -> [MeetingAvailabilityWindow] {
+        let windows = slotGroups(from: recommendedSlots(
+            participants: participants,
+            localTimezoneId: localTimezoneId,
+            durationMinutes: MinuteTime.stepMinutes,
+            startDate: startDate,
+            endDate: endDate,
+            date: date
+        ))
+        return windows.map {
+            MeetingAvailabilityWindow(
+                startDate: $0.startDate,
+                endDate: $0.endDate,
+                tier: $0.tier,
+                workingCount: $0.workingCount,
+                awakeCount: $0.awakeCount,
+                sleepingCount: $0.sleepingCount
+            )
+        }
+    }
+
+    /// 窗口内的可选开始时间，按 30 分钟步进且保证完整时长能落在窗口内。
+    static func startTimes(
+        in window: MeetingAvailabilityWindow,
+        durationMinutes: Int,
+        localTimezoneId: String
+    ) -> [Date] {
+        guard let timezone = TimeZone(identifier: localTimezoneId),
+              durationMinutes > 0,
+              window.endDate > window.startDate else {
+            return []
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        var result: [Date] = []
+        var offset = 0
+        let duration = Double(durationMinutes) * 60
+
+        while let start = MinuteTime.date(
+            byAddingWallClockMinutes: offset,
+            to: window.startDate,
+            calendar: calendar
+        ) {
+            guard start.addingTimeInterval(duration) <= window.endDate else { break }
+            result.append(start)
+            offset += MinuteTime.stepMinutes
+        }
+        return result
+    }
+
     private static func statusSegmentBoundaries(
         participants: [MeetingParticipant],
         localTimezoneId: String,

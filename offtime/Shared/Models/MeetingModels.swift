@@ -124,6 +124,24 @@ nonisolated struct MeetingSlotGroup: Identifiable, Hashable, Sendable {
     let optionStartDates: [Date]
 }
 
+/// 不依赖会议时长的共同窗口：先展示完整可联系区间，再在详情中选择时长和开始时间。
+nonisolated struct MeetingAvailabilityWindow: Identifiable, Hashable, Sendable {
+    var id: String {
+        "\(Int(startDate.timeIntervalSince1970))-\(Int(endDate.timeIntervalSince1970))-\(tier)"
+    }
+
+    let startDate: Date
+    let endDate: Date
+    let tier: Int
+    let workingCount: Int
+    let awakeCount: Int
+    let sleepingCount: Int
+
+    var availableMinutes: Int {
+        max(Int(endDate.timeIntervalSince(startDate) / 60), 0)
+    }
+}
+
 /// 限制最长全员重叠的约束类型
 nonisolated enum MeetingConstraintKind: Equatable, Sendable {
     /// 上班时间较晚，限制了重叠窗口的开始
