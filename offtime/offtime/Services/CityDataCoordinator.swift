@@ -20,6 +20,13 @@ final class CityDataCoordinator: ObservableObject {
         self.repository = repository
     }
 
+    /// 生成不持有协调器的快照提供者，供 AppEnvironment 按需读取已提交城市。
+    func makeSnapshotProvider() -> () -> [CityRecordSnapshot] {
+        { [weak self] in
+            self?.cities ?? []
+        }
+    }
+
     func loadIfNeeded() async {
         guard !hasLoaded else { return }
         await refresh()

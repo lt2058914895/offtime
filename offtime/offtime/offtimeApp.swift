@@ -66,9 +66,8 @@ struct offtimeApp: App {
             .task {
                 appEnvironment.setup()
                 cityDataCoordinator.configure(repository: appEnvironment.cityRepository)
-                appEnvironment.citySnapshotProvider = { [weak cityDataCoordinator] in
-                    cityDataCoordinator?.cities ?? []
-                }
+                appEnvironment.citySnapshotProvider =
+                    cityDataCoordinator.makeSnapshotProvider()
                 cityDataCoordinator.onCommitted = { snapshots in
                     appEnvironment.citiesRevision += 1
                     appEnvironment.publishWidgetSnapshot(snapshots: snapshots)

@@ -25,6 +25,17 @@ final class CityDataCoordinatorTests: XCTestCase {
         container = nil
     }
 
+    func testSnapshotProviderDoesNotRetainCoordinator() {
+        var coordinator: CityDataCoordinator? = CityDataCoordinator()
+        weak var weakCoordinator = coordinator
+        let provider = coordinator?.makeSnapshotProvider()
+
+        XCTAssertEqual(provider?(), [])
+        coordinator = nil
+        XCTAssertNil(weakCoordinator)
+        XCTAssertEqual(provider?(), [])
+    }
+
     func testPublicationOnlyOccursAfterACommitAndKeepsLatestSnapshot() async throws {
         var publishedSnapshots: [[CityRecordSnapshot]] = []
         coordinator.onCommitted = { publishedSnapshots.append($0) }
