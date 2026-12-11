@@ -122,7 +122,13 @@ struct CitySearchListView: View {
             }
             if !viewModel.searchResults.isEmpty {
                 Section {
-                    Text(String(format: String(localized: "city.search.count"), viewModel.searchResults.count))
+                    Text(
+                        LocalizedCountText.message(
+                            singularKey: "city.search.count.one",
+                            pluralKey: "city.search.count.many",
+                            count: viewModel.searchResults.count
+                        )
+                    )
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .listRowBackground(Color.clear)

@@ -45,6 +45,18 @@ extension String {
     }
 }
 
+nonisolated enum LocalizedCountText {
+    static func message(
+        singularKey: String,
+        pluralKey: String,
+        count: Int
+    ) -> String {
+        let key = count == 1 ? singularKey : pluralKey
+        let format = String(localized: String.LocalizationValue(key))
+        return count == 1 ? format : String(format: format, count)
+    }
+}
+
 // MARK: - App 名称
 
 /// App 显示名工具。

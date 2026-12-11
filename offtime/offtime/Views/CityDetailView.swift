@@ -69,9 +69,10 @@ struct CityDetailView: View {
                 if targetWorkdaysChanged {
                     let report = await viewModel.rescheduleRemindersAfterTargetWorkdayChange()
                     if report.hasFailures {
-                        appEnvironment.reminderSyncMessage = String(
-                            format: String(localized: "reminder.sync.failed"),
-                            report.failures.count
+                        appEnvironment.reminderSyncMessage = LocalizedCountText.message(
+                            singularKey: "reminder.sync.failed.one",
+                            pluralKey: "reminder.sync.failed.many",
+                            count: report.failures.count
                         )
                     }
                 }

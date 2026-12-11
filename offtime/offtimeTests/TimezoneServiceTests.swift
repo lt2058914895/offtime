@@ -189,6 +189,35 @@ final class TimezoneServiceTests: XCTestCase {
         }
     }
 
+    func testWeekdayFormattingFollowsRequestedLocale() throws {
+        let instant = try date(
+            year: 2026,
+            month: 9,
+            day: 16,
+            hour: 10,
+            minute: 0,
+            timezoneId: "Asia/Shanghai"
+        )
+        let timezone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+
+        XCTAssertEqual(
+            DateDisplayFormat.weekday(
+                instant,
+                timezone: timezone,
+                locale: Locale(identifier: "zh_CN")
+            ),
+            "周三"
+        )
+        XCTAssertEqual(
+            DateDisplayFormat.dateWithWeekday(
+                instant,
+                timezone: timezone,
+                locale: Locale(identifier: "en_US")
+            ),
+            "2026/09/16 Wed"
+        )
+    }
+
     func testCrossDayTimeRangeKeepsStartDateAndMarksNextDay() throws {
         let timezone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
         let start = try date(

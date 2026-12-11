@@ -6,7 +6,12 @@ enum DateDisplayFormat {
     static let yearMonthDayAndTime = "yyyy/MM/dd HH:mm"
 
     private static let formatterCache = NSCache<NSString, DateFormatter>()
-    private static let weekdayNames = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+    private static var appLocale: Locale {
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        return language.hasPrefix("zh")
+            ? Locale(identifier: "zh_CN")
+            : Locale(identifier: "en_US")
+    }
 
     static func date(_ date: Date, timezone: TimeZone) -> String {
         let cacheKey = timezone.identifier as NSString
@@ -23,17 +28,21 @@ enum DateDisplayFormat {
         return formatter.string(from: date)
     }
 
-    /// 星期固定使用紧凑的“周一…周日”，不随系统语言变成“星期五”或“Friday”。
-    static func weekday(_ date: Date, timezone: TimeZone) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timezone
-        let weekday = calendar.component(.weekday, from: date)
-        guard weekdayNames.indices.contains(weekday - 1) else { return "" }
-        return weekdayNames[weekday - 1]
+    /// 星期按 App 语言展示紧凑格式，例如“周三”或“Wed”。
+    static func weekday(
+        _ date: Date,
+        timezone: TimeZone,
+        locale: Locale = appLocale
+    ) -> String {
+        localizedWeekday(date, timezone: timezone, locale: locale)
     }
 
-    static func dateWithWeekday(_ date: Date, timezone: TimeZone) -> String {
-        "\(self.date(date, timezone: timezone)) \(weekday(date, timezone: timezone))"
+    static func dateWithWeekday(
+        _ date: Date,
+        timezone: TimeZone,
+        locale: Locale = appLocale
+    ) -> String {
+        "\(self.date(date, timezone: timezone)) \(weekday(date, timezone: timezone, locale: locale))"
             .trimmingCharacters(in: .whitespaces)
     }
 

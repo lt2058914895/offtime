@@ -225,26 +225,30 @@ final class MeetingReminderService {
             return String(localized: "meeting.reminder.body.started")
         }
         if minutes % 10_080 == 0 {
-            return String(
-                format: String(localized: "meeting.reminder.body.weeksRemaining"),
-                minutes / 10_080
+            return LocalizedCountText.message(
+                singularKey: "meeting.reminder.body.weeksRemaining.one",
+                pluralKey: "meeting.reminder.body.weeksRemaining.many",
+                count: minutes / 10_080
             )
         }
         if minutes % 1_440 == 0 {
-            return String(
-                format: String(localized: "meeting.reminder.body.daysRemaining"),
-                minutes / 1_440
+            return LocalizedCountText.message(
+                singularKey: "meeting.reminder.body.daysRemaining.one",
+                pluralKey: "meeting.reminder.body.daysRemaining.many",
+                count: minutes / 1_440
             )
         }
         if minutes % 60 == 0 {
-            return String(
-                format: String(localized: "meeting.reminder.body.hoursRemaining"),
-                minutes / 60
+            return LocalizedCountText.message(
+                singularKey: "meeting.reminder.body.hoursRemaining.one",
+                pluralKey: "meeting.reminder.body.hoursRemaining.many",
+                count: minutes / 60
             )
         }
-        return String(
-            format: String(localized: "meeting.reminder.body.minutesRemaining"),
-            minutes
+        return LocalizedCountText.message(
+            singularKey: "meeting.reminder.body.minutesRemaining.one",
+            pluralKey: "meeting.reminder.body.minutesRemaining.many",
+            count: minutes
         )
     }
 }

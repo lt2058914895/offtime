@@ -66,9 +66,10 @@ final class SettingsViewModel: ObservableObject {
         if skippedForAuthorization {
             errorMessage = String(localized: "reminder.sound.reschedule.notificationsOff")
         } else if failureCount > 0 {
-            errorMessage = String(
-                format: String(localized: "reminder.sound.reschedule.failed"),
-                failureCount
+            errorMessage = LocalizedCountText.message(
+                singularKey: "reminder.sound.reschedule.failed.one",
+                pluralKey: "reminder.sound.reschedule.failed.many",
+                count: failureCount
             )
         }
         return appliedSound

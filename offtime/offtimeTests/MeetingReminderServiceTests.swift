@@ -107,9 +107,14 @@ final class MeetingReminderServiceTests: XCTestCase {
         XCTAssertEqual(center.requests.count, 1)
         XCTAssertEqual(center.requests.first?.identifier, expectedIdentifier)
         XCTAssertEqual(center.requests.first?.content.title, "跨城市沟通")
+        let reminderStatus = LocalizedCountText.message(
+            singularKey: "meeting.reminder.body.minutesRemaining.one",
+            pluralKey: "meeting.reminder.body.minutesRemaining.many",
+            count: 10
+        )
         XCTAssertEqual(
             center.requests.first?.content.body,
-            "\(String(format: String(localized: "meeting.reminder.body.minutesRemaining"), 10))\n确认项目进度"
+            "\(reminderStatus)\n确认项目进度"
         )
         XCTAssertEqual(soundProvider.requestedSounds, [.gentleMarimba])
         XCTAssertEqual(

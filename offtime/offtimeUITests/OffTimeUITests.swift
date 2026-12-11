@@ -115,6 +115,34 @@ final class OffTimeUITests: XCTestCase {
         add(detailAttachment)
     }
 
+    func testEnglishMultiCityCopyIsLocalized() {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-onboarding_completed", "YES",
+            "-AppleLanguages", "(en)",
+            "-AppleLocale", "en_US"
+        ]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        let multiCityTab = tabBar.buttons["Multi-City"]
+        XCTAssertTrue(multiCityTab.waitForExistence(timeout: 5))
+        multiCityTab.tap()
+
+        XCTAssertTrue(app.navigationBars["Multi-City Availability"].waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts["Choose the cities you want to contact together"]
+                .waitForExistence(timeout: 3)
+        )
+
+        let firstWindow = app.buttons.matching(identifier: "meeting.window.option").firstMatch
+        XCTAssertTrue(firstWindow.waitForExistence(timeout: 3))
+        firstWindow.tap()
+        XCTAssertTrue(app.staticTexts["Choose Contact Time"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Adjustable"].exists)
+    }
+
     func testMeetingDateWindowScrollsAcrossFourteenDays() {
         let app = XCUIApplication()
         app.launchArguments += ["-onboarding_completed", "YES"]

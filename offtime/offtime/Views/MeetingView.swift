@@ -504,11 +504,19 @@ struct MeetingView: View {
             timezoneId: viewModel.localTimezoneId,
             date: availability.date
         ) ?? dateLabel(availability.date)
+        let windowCount = availability.allContactableWindowCount + availability.coordinatedWindowCount
+        if windowCount == 1 {
+            return String(
+                format: String(localized: "meeting.date.option.accessibility.one"),
+                dateText,
+                dateAvailabilityLabel(availability.status)
+            )
+        }
         return String(
-            format: String(localized: "meeting.date.option.accessibility"),
+            format: String(localized: "meeting.date.option.accessibility.many"),
             dateText,
             dateAvailabilityLabel(availability.status),
-            availability.allContactableWindowCount + availability.coordinatedWindowCount
+            windowCount
         )
     }
 
@@ -1175,15 +1183,7 @@ private struct MeetingWindowDetailSheet: View {
     }
 
     private var windowRangeText: String {
-        "\(formatLocalTime(window.startDate))–\(formatLocalTime(window.endDate))"
-    }
-
-    private func formatLocalTime(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale.current
-        formatter.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
-        formatter.dateFormat = use24Hour ? "HH:mm" : "h:mm a"
-        return formatter.string(from: date)
+        "\(startTimeText(window.startDate))–\(startTimeText(window.endDate))"
     }
 }
 

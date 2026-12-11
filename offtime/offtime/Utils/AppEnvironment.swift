@@ -211,9 +211,10 @@ final class AppEnvironment: ObservableObject {
         let report = await reminderService.synchronize()
         await MeetingReminderService.shared.rescheduleAll(in: modelContainer)
         if report.hasFailures {
-            reminderSyncMessage = String(
-                format: String(localized: "reminder.sync.failed"),
-                report.failures.count
+            reminderSyncMessage = LocalizedCountText.message(
+                singularKey: "reminder.sync.failed.one",
+                pluralKey: "reminder.sync.failed.many",
+                count: report.failures.count
             )
         }
         return report
@@ -412,9 +413,10 @@ final class AppEnvironment: ObservableObject {
         } completion: { [weak self] report in
             guard let self else { return }
             if report.hasFailures {
-                reminderSyncMessage = String(
-                    format: String(localized: "reminder.sync.failed"),
-                    report.failures.count
+                reminderSyncMessage = LocalizedCountText.message(
+                    singularKey: "reminder.sync.failed.one",
+                    pluralKey: "reminder.sync.failed.many",
+                    count: report.failures.count
                 )
             }
         }
