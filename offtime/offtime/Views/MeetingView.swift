@@ -174,6 +174,7 @@ struct MeetingView: View {
                     )
                 },
                 onScheduleCreated: {
+                    viewModel.saveSelectedParticipantIDs()
                     toastMessage = String(localized: "meeting.schedule.success")
                 }
             )
@@ -535,7 +536,7 @@ struct MeetingView: View {
         ) ?? ""
     }
 
-    // MARK: - 共同窗口卡片
+    // MARK: - 共同可联系时段卡片
 
     private var windowsCard: some View {
         CardView {
@@ -679,7 +680,7 @@ private func meetingDurationText(_ minutes: Int) -> String {
     )
 }
 
-// MARK: - 共同窗口详情弹层
+// MARK: - 共同可联系时段详情弹层
 
 private struct MeetingWindowDetailSheet: View {
     let window: MeetingAvailabilityWindow

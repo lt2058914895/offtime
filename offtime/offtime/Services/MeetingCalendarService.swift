@@ -52,7 +52,6 @@ final class MeetingCalendarService {
 
     private let store = EKEventStore()
     private let eventIdentifiersKey = "meeting.calendar.eventIdentifiers.v1"
-    private let eventStartDatesKey = "meeting.calendar.eventStartDates.v1"
     private var sessionEvents: [String: EKEvent] = [:]
 
     private init() {}
@@ -80,7 +79,6 @@ final class MeetingCalendarService {
 
         let integrationKey = integrationKeyOverride ?? Self.integrationKey(for: event)
         var identifiers = storedEventIdentifiers()
-        var startDates = storedEventStartDates()
         let existing = sessionEvents[integrationKey]
             ?? identifiers[integrationKey].flatMap(store.event(withIdentifier:))
 
@@ -118,21 +116,9 @@ final class MeetingCalendarService {
 
         let result: MeetingCalendarWriteResult = existing == nil ? .created : .updated
         identifiers[integrationKey] = calendarEvent.eventIdentifier
-        startDates[integrationKey] = event.startDate.timeIntervalSinceReferenceDate
         UserDefaults.standard.set(identifiers, forKey: eventIdentifiersKey)
-        UserDefaults.standard.set(startDates, forKey: eventStartDatesKey)
         sessionEvents[integrationKey] = calendarEvent
         return result
-    }
-
-    func hasSavedEvent(for event: MeetingCalendarEvent) -> Bool {
-        guard hasCalendarAccess else { return false }
-        return storedEventIdentifiers()[Self.integrationKey(for: event)] != nil
-    }
-
-    /// 使用日历读取权限核对已记录的事件是否仍存在；用户从 Calendar 删除后清除本地状态。
-    func refreshSavedEvent(for event: MeetingCalendarEvent) async -> Bool {
-        await eventStatus(for: event) == .available
     }
 
     func eventStatus(for event: MeetingCalendarEvent) async -> MeetingCalendarEventStatus {
@@ -184,13 +170,6 @@ final class MeetingCalendarService {
     /// 仅在用户主动选择“添加到日历”时调用。
     func requestAccessIfNeeded() async -> Bool {
         await requestCalendarAccess()
-    }
-
-    func savedStartDate(for event: MeetingCalendarEvent) -> Date? {
-        guard let timestamp = storedEventStartDates()[Self.integrationKey(for: event)] else {
-            return nil
-        }
-        return Date(timeIntervalSinceReferenceDate: timestamp)
     }
 
     static func integrationKey(for event: MeetingCalendarEvent) -> String {
@@ -245,17 +224,10 @@ final class MeetingCalendarService {
         UserDefaults.standard.dictionary(forKey: eventIdentifiersKey) as? [String: String] ?? [:]
     }
 
-    private func storedEventStartDates() -> [String: Double] {
-        UserDefaults.standard.dictionary(forKey: eventStartDatesKey) as? [String: Double] ?? [:]
-    }
-
     private func clearStoredEvent(for integrationKey: String) {
         var identifiers = storedEventIdentifiers()
-        var startDates = storedEventStartDates()
         identifiers.removeValue(forKey: integrationKey)
-        startDates.removeValue(forKey: integrationKey)
         UserDefaults.standard.set(identifiers, forKey: eventIdentifiersKey)
-        UserDefaults.standard.set(startDates, forKey: eventStartDatesKey)
         sessionEvents.removeValue(forKey: integrationKey)
     }
 }

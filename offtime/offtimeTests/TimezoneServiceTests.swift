@@ -106,8 +106,14 @@ final class TimezoneServiceTests: XCTestCase {
             targetWorkEnd: 17
         )
 
-        // 本地 9–18 点与目标 UTC+2 的 8–17 点（即 UTC 6–15 点）相交 9–15 点，共 6 小时。
+        // 在目标 UTC+2 的 24 小时轴上，共享时段为 11–17 点，共 6 小时。
         XCTAssertEqual(overlap.hourlyOverlap.filter { $0 }.count, 6)
+        XCTAssertFalse(overlap.halfHourlyOverlap[21])
+        XCTAssertTrue(overlap.halfHourlyOverlap[22])
+        XCTAssertTrue(overlap.halfHourlyOverlap[33])
+        XCTAssertFalse(overlap.halfHourlyOverlap[34])
+        XCTAssertEqual(overlap.currentAxisHour, 12, accuracy: 0.01)
+        XCTAssertTrue(overlap.halfHourlyOverlap[Int(overlap.currentAxisHour * 2)])
         XCTAssertTrue(overlap.isCurrentlyOverlapping)
     }
 
@@ -131,12 +137,12 @@ final class TimezoneServiceTests: XCTestCase {
             targetWorkEndMinutes: 17 * 60
         )
 
-        // 本地 9:30–18:00 与目标城市 8:00–17:00 相交为本地 9:30–15:00。
+        // 在目标城市时间轴上，共享时段为 11:30–17:00。
         XCTAssertEqual(overlap.halfHourlyOverlap.filter { $0 }.count, 11)
-        XCTAssertFalse(overlap.halfHourlyOverlap[18])
-        XCTAssertTrue(overlap.halfHourlyOverlap[19])
-        XCTAssertTrue(overlap.halfHourlyOverlap[29])
-        XCTAssertFalse(overlap.halfHourlyOverlap[30])
+        XCTAssertFalse(overlap.halfHourlyOverlap[22])
+        XCTAssertTrue(overlap.halfHourlyOverlap[23])
+        XCTAssertTrue(overlap.halfHourlyOverlap[33])
+        XCTAssertFalse(overlap.halfHourlyOverlap[34])
         XCTAssertTrue(overlap.isCurrentlyOverlapping)
     }
 

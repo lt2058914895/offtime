@@ -121,7 +121,7 @@ final class CityDetailViewModel: ObservableObject {
         WorkHours(startMinutes: targetWorkStartMinutes, endMinutes: targetWorkEndMinutes).sanitized()
     }
 
-    /// 可联系重叠时段（以本地 24 小时为轴，双方均在各自工作时段内）
+    /// 可联系重叠时段（时间轴以目标城市 24 小时展示，双方均在各自工作时段内）
     var overlap: WorkingHoursOverlap {
         let key = OverlapKey(
             date: currentDate,

@@ -771,28 +771,6 @@ struct CityDetailView: View {
 
     // MARK: - Components
 
-    private func cardHeader(
-        title: LocalizedStringKey,
-        subtitle: LocalizedStringKey,
-        @ViewBuilder accessory: () -> some View = { EmptyView() }
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundColor(.primary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-                accessory()
-            }
-        }
-    }
-
     private func dashedDivider() -> some View {
         GeometryReader { proxy in
             Path { path in

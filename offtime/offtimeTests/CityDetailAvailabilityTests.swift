@@ -245,12 +245,67 @@ final class CityDetailAvailabilityTests: XCTestCase {
         )
     }
 
+    func testCrossTimezoneScheduleAndNextContactShareLocalClock() throws {
+        let currentDate = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 12,
+            day: 10,
+            hour: 16,
+            minute: 45
+        )
+        let city = CityModel(
+            cityName: "卡尔加里",
+            cityEn: "Calgary",
+            timezoneId: "America/Edmonton",
+            workStartMinutes: 8 * 60,
+            workEndMinutes: 22 * 60,
+            workdayMaskRaw: Workweek.everyDay.rawValue
+        )
+        let viewModel = CityDetailViewModel(city: city)
+        viewModel.localTimezoneId = "Asia/Shanghai"
+        viewModel.currentDate = currentDate
+        viewModel.updateLocalSchedule(
+            hours: WorkHours(startMinutes: 8 * 60, endMinutes: 12 * 60),
+            workdays: .everyDay
+        )
+
+        let expectedNext = try makeDate(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 12,
+            day: 11,
+            hour: 8
+        )
+        let localText = DateDisplayFormat.relativeDateTime(
+            expectedNext,
+            relativeTo: currentDate,
+            timezone: try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai")),
+            use24Hour: true
+        )
+        let targetText = DateDisplayFormat.relativeDateTime(
+            expectedNext,
+            relativeTo: currentDate,
+            timezone: try XCTUnwrap(TimeZone(identifier: "America/Edmonton")),
+            use24Hour: true
+        )
+
+        XCTAssertEqual(viewModel.overlap.nextOverlapDate, expectedNext)
+        XCTAssertTrue(viewModel.overlapStatusText.contains(localText))
+        XCTAssertFalse(viewModel.overlapStatusText.contains(targetText))
+        XCTAssertEqual(
+            viewModel.weeklyContactableScheduleGroups.first?.ranges,
+            [ContactableTimeRange(startMinuteOfDay: 8 * 60, endMinuteOfDay: 12 * 60)]
+        )
+    }
+
     private func makeDate(
         timezoneId: String,
         year: Int,
         month: Int,
         day: Int,
-        hour: Int
+        hour: Int,
+        minute: Int = 0
     ) throws -> Date {
         let timezone = try XCTUnwrap(TimeZone(identifier: timezoneId))
         var calendar = Calendar(identifier: .gregorian)
@@ -260,7 +315,8 @@ final class CityDetailAvailabilityTests: XCTestCase {
                 year: year,
                 month: month,
                 day: day,
-                hour: hour
+                hour: hour,
+                minute: minute
             )
         ))
     }

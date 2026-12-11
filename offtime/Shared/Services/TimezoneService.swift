@@ -3,8 +3,6 @@ import Foundation
 final class TimezoneService {
     static let shared = TimezoneService()
     
-    private let calendar = Calendar.current
-    
     /// 线程安全的 TimeZone 缓存：避免每秒每城市重复调用 `TimeZone(identifier:)` 解析
     private let timezoneCache = NSCache<NSString, NSTimeZone>()
     /// 线程安全的 DateFormatter 缓存：key = "timezoneId|dateFormat|localeIdentifier"
@@ -237,22 +235,6 @@ final class TimezoneService {
         
         let components = sourceCalendar.dateComponents([.year, .month, .day, .hour, .minute], from: sourceDate)
         return targetCalendar.date(from: components)
-    }
-    
-    // MARK: - Timezone Info
-    
-    func getTimezoneInfo(timezoneId: String) -> TimezoneInfo? {
-        guard let timezone = timezone(for: timezoneId) else {
-            return nil
-        }
-        
-        let offset = timezone.secondsFromGMT(for: Date()) / 3600
-        
-        return TimezoneInfo(
-            id: timezoneId,
-            name: timezone.localizedName(for: .standard, locale: Locale.current) ?? timezoneId,
-            offset: Double(offset * 3600)
-        )
     }
     
     /// 获取城市的夏令时状态

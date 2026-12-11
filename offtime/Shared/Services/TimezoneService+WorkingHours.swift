@@ -28,7 +28,7 @@ extension TimezoneService {
         )
     }
 
-    /// 计算本地时区与目标时区的工作时段重叠情况（以本地 24 小时为轴）。
+    /// 计算本地时区与目标时区的工作时段重叠情况（以目标城市 24 小时为轴）。
     /// 时段本身以分钟存储，按 30 分钟槽位输出；这样 9:30 开始/17:30 结束也能准确展示。
     func getWorkingHoursOverlap(
         timezoneId: String,
@@ -44,25 +44,32 @@ extension TimezoneService {
         var localCalendar = Calendar(identifier: .gregorian)
         localCalendar.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
 
-        let currentHour = localCalendar.component(.hour, from: date)
-        let currentMinute = localCalendar.component(.minute, from: date)
-        let currentLocalHour = Double(currentHour) + Double(currentMinute) / 60.0
-
-        let empty = WorkingHoursOverlap(
-            halfHourlyOverlap: Array(repeating: false, count: MinuteTime.slotCount),
-            isCurrentlyOverlapping: false,
-            nextOverlapDate: nil,
-            currentLocalHour: currentLocalHour
-        )
-
         guard let targetTimezone = TimeZone(identifier: timezoneId) else {
-            return empty
+            let currentHour = localCalendar.component(.hour, from: date)
+            let currentMinute = localCalendar.component(.minute, from: date)
+            return WorkingHoursOverlap(
+                halfHourlyOverlap: Array(repeating: false, count: MinuteTime.slotCount),
+                isCurrentlyOverlapping: false,
+                nextOverlapDate: nil,
+                currentAxisHour: Double(currentHour) + Double(currentMinute) / 60.0
+            )
         }
 
         var targetCalendar = Calendar(identifier: .gregorian)
         targetCalendar.timeZone = targetTimezone
 
-        guard let localStartOfDay = localCalendar.dateInterval(of: .day, for: date)?.start else {
+        let currentTargetHour = targetCalendar.component(.hour, from: date)
+        let currentTargetMinute = targetCalendar.component(.minute, from: date)
+        let currentAxisHour = Double(currentTargetHour) + Double(currentTargetMinute) / 60.0
+
+        let empty = WorkingHoursOverlap(
+            halfHourlyOverlap: Array(repeating: false, count: MinuteTime.slotCount),
+            isCurrentlyOverlapping: false,
+            nextOverlapDate: nil,
+            currentAxisHour: currentAxisHour
+        )
+
+        guard let targetStartOfDay = targetCalendar.dateInterval(of: .day, for: date)?.start else {
             return empty
         }
 
@@ -94,9 +101,9 @@ extension TimezoneService {
         for slot in 0..<MinuteTime.slotCount {
             let minuteOfDay = slot * MinuteTime.stepMinutes
             guard let slotDate = MinuteTime.date(
-                on: localStartOfDay,
+                on: targetStartOfDay,
                 minuteOfDay: minuteOfDay,
-                calendar: localCalendar
+                calendar: targetCalendar
             ) else {
                 halfHourlyOverlap.append(false)
                 continue
@@ -111,16 +118,16 @@ extension TimezoneService {
         // 使用 Calendar.nextDate 而不是按墙上时间重建 48 个槽位，
         // 这样秋令时重复的 01:00 / 01:30 两次出现都能参与搜索。
         if !isCurrentlyOverlapping,
-           let endDate = localCalendar.date(byAdding: .day, value: 8, to: localStartOfDay) {
+           let endDate = targetCalendar.date(byAdding: .day, value: 8, to: targetStartOfDay) {
             func nextHalfHourBoundary(after date: Date) -> Date? {
-                let onTheHour = localCalendar.nextDate(
+                let onTheHour = targetCalendar.nextDate(
                     after: date,
                     matching: DateComponents(minute: 0, second: 0),
                     matchingPolicy: .nextTime,
                     repeatedTimePolicy: .first,
                     direction: .forward
                 )
-                let onTheHalfHour = localCalendar.nextDate(
+                let onTheHalfHour = targetCalendar.nextDate(
                     after: date,
                     matching: DateComponents(minute: 30, second: 0),
                     matchingPolicy: .nextTime,
@@ -144,7 +151,7 @@ extension TimezoneService {
             halfHourlyOverlap: halfHourlyOverlap,
             isCurrentlyOverlapping: isCurrentlyOverlapping,
             nextOverlapDate: nextOverlapDate,
-            currentLocalHour: currentLocalHour
+            currentAxisHour: currentAxisHour
         )
     }
 }

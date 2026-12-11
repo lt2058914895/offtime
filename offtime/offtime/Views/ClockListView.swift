@@ -25,7 +25,7 @@ struct ClockListView: View {
 
     private var isIPad: Bool { horizontalSizeClass == .regular }
 
-    /// 当前城市时区：作为"本地"时区基准（设置页当前城市选择后全局生效）
+    /// 本地时间时区：作为所有城市比较的时间基准。
     private var localTimezoneId: String {
         appEnvironment.settings.currentLocation.timezoneId
     }
@@ -38,7 +38,7 @@ struct ClockListView: View {
         appEnvironment.settings.currentLocation.cityNames?.en
     }
 
-    /// 当前城市不作为目标城市展示；数据库记录保留，以便切换当前城市后恢复。
+    /// 本地城市不作为目标城市展示；数据库记录保留，以便切换后恢复。
     private var visibleCities: [CityRecordSnapshot] {
         viewModel.visibleCities(
             from: cityDataCoordinator.cities,
@@ -78,7 +78,6 @@ struct ClockListView: View {
 
     /// Timer 只在「App 在前台」且「当前是时钟 Tab」时运行：
     /// 切到设置 Tab 或进后台时暂停，省掉每秒无用的时区重算，防发热省电。
-    /// 切到其他 Tab 或进后台时暂停，省掉每秒无用的时区重算，防发热省电。
     private var shouldRunTimer: Bool {
         scenePhase == .active && activeTab == .clock
     }
@@ -570,7 +569,7 @@ struct ClockListCell: View {
     let onDelete: () -> Void
     var onTap: () -> Void = {}
 
-    /// 是否为设置页当前城市（城市名+时区均匹配才标记"本地"）
+    /// 是否为“本地时间”对应的城市（城市名和时区均匹配才标记“本地”）
     private var isLocal: Bool {
         CityIdentity.isSameCity(
             cityName: city.cityName,
@@ -729,7 +728,7 @@ struct ClockGridCell: View {
     let onDelete: () -> Void
     var onTap: () -> Void = {}
 
-    /// 是否为设置页当前城市（城市名+时区均匹配才标记"本地"）
+    /// 是否为“本地时间”对应的城市（城市名和时区均匹配才标记“本地”）
     private var isLocal: Bool {
         CityIdentity.isSameCity(
             cityName: city.cityName,

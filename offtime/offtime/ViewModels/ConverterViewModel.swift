@@ -199,11 +199,6 @@ final class ConverterViewModel: ObservableObject {
         )
     }
 
-    func isCityDaytime(_ city: CityModel?) -> Bool {
-        guard let city else { return true }
-        return timezoneService.isDaytime(timezoneId: city.timezoneId, date: Date())
-    }
-
     private func convert(
         source: CityModel?,
         targets: [CityModel],
@@ -307,16 +302,6 @@ final class ConverterViewModel: ObservableObject {
             from: Date()
         )
         return Calendar.current.date(from: components) ?? Date()
-    }
-
-    func setSourceTime(hour: Int, minute: Int) {
-        var components = Calendar.current.dateComponents(
-            [.year, .month, .day],
-            from: sourceDate
-        )
-        components.hour = hour
-        components.minute = minute
-        sourceDate = Calendar.current.date(from: components) ?? sourceDate
     }
 
     func addTarget(_ city: CityModel) {

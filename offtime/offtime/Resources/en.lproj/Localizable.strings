@@ -72,8 +72,6 @@
 "detail.contactable.noNext" = "No contactable time";
 "detail.contactable.everyDay" = "Every day";
 "detail.contactable.dayRange" = "%@–%@";
-"detail.contactable.range" = "%@–%@ (%@%@)";
-"detail.contactable.none" = "No contactable time. Try adjusting your contactable hours.";
 "detail.contactable.noCommonWorkday" = "No shared days";
 "detail.contactable.noCommonWorkday.title" = "No shared contactable days";
 "detail.contactable.noCommonWorkday.detail" = "Your contactable days and theirs don't overlap.";
@@ -91,12 +89,9 @@
 "detail.work.end" = "End";
 "detail.work.dailyHours" = "Daily Contactable Hours";
 "detail.rules.title" = "Their Contactable Hours (%@)";
-"detail.hours" = "h";
 "detail.localWorkHours.title" = "My Contactable Hours";
 "detail.localWorkHours.editHint" = "Open my contactable hours settings";
-"detail.work.hours.action.edit" = "Edit";
 "detail.workdays.title" = "Weekly Contactable Days";
-"detail.workdays.summary" = "%@";
 "detail.workdays.preset.monFri" = "Mon–Fri";
 "detail.workdays.preset.sunThu" = "Sun–Thu";
 "detail.workdays.preset.monSat" = "Mon–Sat";
@@ -117,7 +112,6 @@
 "city.reminder.noCommonWorkday.detail" = "Adjust your contactable days or theirs first.";
 "city.reminder.noCommonWorkingHours.detail" = "Adjust your contactable hours or theirs first.";
 "city.reminder.add" = "Add Reminder";
-"city.reminder.cancel" = "Cancel Reminder";
 "city.reminder.remove" = "Remove reminder";
 "city.reminder.contactable.body" = "It’s %@ — contactable now";
 "city.reminder.weekdays.both" = "Both sides' contactable days";
@@ -154,8 +148,8 @@
 "city.no.results" = "No cities found";
 "city.hint.add" = "Add this city";
 "city.hint.select" = "Select this city";
-"city.current.badge" = "Current city";
-"city.current.hint" = "Your current city does not need to be added to the clock list";
+"city.current.badge" = "Local city";
+"city.current.hint" = "Your local city doesn't need to be added as a target city";
 "city.try.different" = "Try different keywords";
 "city.data.not.found" = "City data file not found";
 
@@ -167,7 +161,7 @@
 // MARK: - Meeting
 "meeting.participants.title" = "Cities";
 "meeting.participants.subtitle" = "Select the cities you need to contact";
-"meeting.participants.hint" = "Add cities in the Clock tab to compare more schedules.";
+"meeting.participants.hint" = "Add more cities in the Clock tab to compare shared contactable times.";
 "meeting.local.badge" = "Local";
 "meeting.settings.duration.format" = "%d min";
 "meeting.settings.range" = "Date";
@@ -176,10 +170,10 @@
 "meeting.date.status.contactable" = "Available";
 "meeting.date.status.coordinate" = "Adjust";
 "meeting.date.status.unavailable" = "None";
-"meeting.date.option.accessibility" = "%@, %@, %d shared windows";
-"meeting.windows.title" = "Shared Contactable Windows";
+"meeting.date.option.accessibility" = "%@, %@, %d shared contactable periods";
+"meeting.windows.title" = "Shared Contactable Periods";
 "meeting.windows.capacity" = "%@ available";
-"meeting.windows.empty" = "No shared windows for this date";
+"meeting.windows.empty" = "No shared contactable periods for this date";
 "meeting.duration.hours" = "%d hr";
 "meeting.duration.hoursMinutes" = "%d hr %d min";
 "meeting.slots.tier.all" = "Everyone Contactable";
@@ -196,7 +190,7 @@
 "meeting.current.available" = "Available now";
 "meeting.current.next" = "Next available: %@";
 "meeting.current.none" = "No shared contactable time in the next 14 days";
-"meeting.detail.title" = "Shared Contactable Window Details";
+"meeting.detail.title" = "Shared Contactable Period Details";
 "meeting.detail.subtitle" = "Local time in each city";
 "meeting.detail.time" = "Contact Time";
 "meeting.detail.time.adjustable" = "(Adjustable)";
@@ -243,9 +237,6 @@
 "meeting.share.save.permission.title" = "Photo Access Needed";
 "meeting.share.save.permission.message" = "Allow %@ to add photos in Settings.";
 "meeting.share.save.settings.action" = "Open Settings";
-"meeting.calendar.action" = "Add to Calendar";
-"meeting.calendar.hint" = "Add to your calendar with a 10-minute alert";
-"meeting.calendar.hint.saved" = "Added to Calendar; manage it in the Calendar app";
 "meeting.calendar.editor.title" = "Create Schedule";
 "meeting.calendar.field.title" = "Title";
 "meeting.calendar.field.start" = "Starts";
@@ -263,10 +254,6 @@
 "meeting.calendar.alert.1day" = "1 day before";
 "meeting.calendar.alert.2days" = "2 days before";
 "meeting.calendar.alert.1week" = "1 week before";
-"meeting.calendar.add.action" = "Add";
-"meeting.calendar.open.action" = "Open System Calendar";
-"meeting.calendar.success.created" = "Added to your system calendar";
-"meeting.calendar.success.updated" = "Calendar event updated";
 "meeting.calendar.failed.title" = "Unable to Add to Calendar";
 "meeting.calendar.permission.title" = "Calendar Access Needed";
 "meeting.calendar.error.access" = "Allow %@ to add events in Settings.";
@@ -282,10 +269,8 @@
 "meeting.ics.participant" = "%@: %@";
 "meeting.ics.participants" = "Cities: %@";
 "meeting.ics.local_time" = "Local time: %@";
-"meeting.add.success" = "Schedule created. You can find it in Schedules.";
 "meeting.add.conflict" = "A schedule has already been created for this time.";
 "meeting.add.conflict.title" = "Unable to Create Schedule";
-"meeting.add.conflict.view" = "View Scheduled";
 "meeting.list.title" = "Schedules";
 "meeting.list.empty.title" = "No Schedules";
 "meeting.list.empty" = "Schedules you create will appear here.";
@@ -298,7 +283,6 @@
 "meeting.list.filter.empty" = "No schedules in this category";
 "meeting.list.notificationPermission.title" = "System Notifications Are Off";
 "system.notification.disabled.subtitle" = "Existing reminders won’t notify you";
-"meeting.list.actions.title" = "Schedule Actions";
 "meeting.list.action.edit" = "Edit Schedule";
 "meeting.list.action.edit.hint" = "Edit the title, notes, and reminder";
 "meeting.list.hint" = "Swipe left to delete. Tap to choose an action.";
@@ -317,7 +301,6 @@
 "converter.select.city.hint" = "Please select a city";
 "converter.timezone.parse.failed" = "Timezone parse failed";
 "converter.convert.failed" = "Time conversion failed";
-"converter.load.cities.failed" = "Failed to load cities";
 "converter.add.city.failed" = "Failed to add city";
 "converter.add.target" = "Add";
 "converter.remove.target" = "Remove target city";

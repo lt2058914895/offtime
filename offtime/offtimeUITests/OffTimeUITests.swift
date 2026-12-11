@@ -96,7 +96,7 @@ final class OffTimeUITests: XCTestCase {
         let firstWindow = app.buttons.matching(identifier: "meeting.window.option").firstMatch
         XCTAssertTrue(firstWindow.waitForExistence(timeout: 3))
         firstWindow.tap()
-        XCTAssertTrue(app.navigationBars["共同可联系窗口详情"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["共同可联系时段详情"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["联系时间"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["meeting.detail.startTime"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["meeting.detail.endTime"].exists)

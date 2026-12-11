@@ -26,11 +26,130 @@ final class WorkdayIntegrationTests: XCTestCase {
             targetWorkdays: .mondayToFriday
         )
 
-        // 上海周一 09:00 是纽约周日 21:00，不能因为发起地是周一就算共同工作日。
+        // 上海周一 09:00 是纽约周日 21:00。时间轴按纽约当天计算，因此周日没有绿色区域。
         XCTAssertFalse(overlap.isCurrentlyOverlapping)
-        XCTAssertFalse(overlap.halfHourlyOverlap[18])
-        // 上海周一 12:00 起纽约进入周一。
-        XCTAssertTrue(overlap.halfHourlyOverlap[24])
+        XCTAssertFalse(overlap.halfHourlyOverlap.contains(true))
+        XCTAssertEqual(overlap.currentAxisHour, 21, accuracy: 0.01)
+        // 下一次可联系是纽约周一 00:00，即上海周一 12:00。
+        XCTAssertEqual(
+            overlap.nextOverlapDate,
+            try date(
+                timezoneId: "Asia/Shanghai",
+                year: 2026,
+                month: 8,
+                day: 24,
+                hour: 12
+            )
+        )
+    }
+
+    func testCalgaryAxisUsesTargetCityClockAndLocalNextTime() throws {
+        let targetTimezoneId = "America/Edmonton"
+        var targetCalendar = Calendar(identifier: .gregorian)
+        targetCalendar.timeZone = try XCTUnwrap(TimeZone(identifier: targetTimezoneId))
+        var localCalendar = Calendar(identifier: .gregorian)
+        localCalendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let shanghaiMorning = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 12,
+            day: 11,
+            hour: 0,
+            minute: 30
+        )
+
+        let currentlyContactable = service.getWorkingHoursOverlap(
+            timezoneId: targetTimezoneId,
+            date: shanghaiMorning,
+            localTimezoneId: "Asia/Shanghai",
+            localWorkStartMinutes: 0,
+            localWorkEndMinutes: MinuteTime.minutesPerDay,
+            targetWorkStartMinutes: 9 * 60,
+            targetWorkEndMinutes: 18 * 60,
+            localWorkdays: .everyDay,
+            targetWorkdays: .everyDay
+        )
+
+        // 红线与绿色段都必须使用同一绝对时刻在卡尔加里当地的钟点。
+        let firstTargetHour = Double(targetCalendar.component(.hour, from: shanghaiMorning))
+            + Double(targetCalendar.component(.minute, from: shanghaiMorning)) / 60
+        XCTAssertEqual(currentlyContactable.currentAxisHour, firstTargetHour, accuracy: 0.01)
+        XCTAssertNotEqual(
+            currentlyContactable.currentAxisHour,
+            Double(localCalendar.component(.hour, from: shanghaiMorning)),
+            accuracy: 0.01
+        )
+        XCTAssertEqual(
+            currentlyContactable.halfHourlyOverlap.indices.filter {
+                currentlyContactable.halfHourlyOverlap[$0]
+            },
+            Array(18..<36)
+        )
+        XCTAssertTrue(
+            currentlyContactable.halfHourlyOverlap[Int(currentlyContactable.currentAxisHour * 2)]
+        )
+        XCTAssertTrue(currentlyContactable.isCurrentlyOverlapping)
+        XCTAssertNil(currentlyContactable.nextOverlapDate)
+
+        let shanghaiAfternoon = try date(
+            timezoneId: "Asia/Shanghai",
+            year: 2026,
+            month: 12,
+            day: 10,
+            hour: 16,
+            minute: 45
+        )
+        let beforeWorkInCalgary = service.getWorkingHoursOverlap(
+            timezoneId: targetTimezoneId,
+            date: shanghaiAfternoon,
+            localTimezoneId: "Asia/Shanghai",
+            localWorkStartMinutes: 0,
+            localWorkEndMinutes: MinuteTime.minutesPerDay,
+            targetWorkStartMinutes: 9 * 60,
+            targetWorkEndMinutes: 18 * 60,
+            localWorkdays: .everyDay,
+            targetWorkdays: .everyDay
+        )
+        let secondTargetHour = Double(targetCalendar.component(.hour, from: shanghaiAfternoon))
+            + Double(targetCalendar.component(.minute, from: shanghaiAfternoon)) / 60
+        let expectedNext = try date(
+            timezoneId: targetTimezoneId,
+            year: 2026,
+            month: 12,
+            day: 10,
+            hour: 9
+        )
+
+        XCTAssertEqual(beforeWorkInCalgary.currentAxisHour, secondTargetHour, accuracy: 0.01)
+        XCTAssertNotEqual(
+            beforeWorkInCalgary.currentAxisHour,
+            Double(localCalendar.component(.hour, from: shanghaiAfternoon)),
+            accuracy: 0.01
+        )
+        XCTAssertFalse(
+            beforeWorkInCalgary.halfHourlyOverlap[Int(beforeWorkInCalgary.currentAxisHour * 2)]
+        )
+        XCTAssertFalse(beforeWorkInCalgary.isCurrentlyOverlapping)
+        XCTAssertEqual(beforeWorkInCalgary.nextOverlapDate, expectedNext)
+        let localNextText = DateDisplayFormat.relativeDateTime(
+            expectedNext,
+            relativeTo: shanghaiAfternoon,
+            timezone: try XCTUnwrap(localCalendar.timeZone),
+            use24Hour: true,
+            locale: Locale(identifier: "zh_CN")
+        )
+        let targetNextText = DateDisplayFormat.relativeDateTime(
+            expectedNext,
+            relativeTo: shanghaiAfternoon,
+            timezone: try XCTUnwrap(targetCalendar.timeZone),
+            use24Hour: true,
+            locale: Locale(identifier: "zh_CN")
+        )
+        XCTAssertNotEqual(localNextText, targetNextText)
+        XCTAssertEqual(
+            targetNextText,
+            "09:00"
+        )
     }
 
     func testMiddleEastWorkweekRemovesFridayAndFindsNextMonday() throws {
