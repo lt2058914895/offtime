@@ -70,8 +70,14 @@ final class OffTimeUITests: XCTestCase {
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         searchField.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
-        searchField.typeText("L")
-        XCTAssertEqual(searchField.value as? String, "L")
+        searchField.typeText("Calgary")
+        XCTAssertEqual(searchField.value as? String, "Calgary")
+        let calgaryResult = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "Calgary")
+        ).firstMatch
+        XCTAssertTrue(
+            calgaryResult.waitForExistence(timeout: 3)
+        )
     }
 
     func testMeetingDateWindowAndSharedWindowsAreVisible() {

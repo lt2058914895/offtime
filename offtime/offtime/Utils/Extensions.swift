@@ -18,7 +18,7 @@ extension Locale {
 
 extension String {
     /// 计算与目标字符串的编辑距离（Levenshtein Distance），用于模糊匹配
-    func levenshteinDistance(to target: String) -> Int {
+    nonisolated func levenshteinDistance(to target: String) -> Int {
         let len1 = count
         let len2 = target.count
 

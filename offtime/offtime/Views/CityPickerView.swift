@@ -2,7 +2,6 @@ import SwiftUI
 
 struct CityPickerView: View {
     @StateObject private var viewModel = CityPickerViewModel()
-    @State private var searchText = ""
     @State private var toastMessage: String?
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
@@ -27,7 +26,7 @@ struct CityPickerView: View {
         ZStack {
             CitySearchListView(
                 viewModel: viewModel,
-                searchText: $searchText,
+                searchText: $viewModel.searchText,
                 showAddButton: true,
                 onCitySelected: { city in
                     selectCity(city)
@@ -53,9 +52,6 @@ struct CityPickerView: View {
         }
         .onChange(of: cityDataCoordinator.revision) { _, _ in
             viewModel.syncAddedCities(cityDataCoordinator.cities)
-        }
-        .onChange(of: searchText) { _, newValue in
-            viewModel.searchText = newValue
         }
         .toast(message: $toastMessage)
     }

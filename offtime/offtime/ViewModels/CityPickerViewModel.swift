@@ -1,9 +1,241 @@
 import Foundation
 import Combine
 
+private nonisolated struct CitySearchRecord: Sendable {
+    let city: CitySuggestion
+    let countryDisplayName: String
+    let cityNameKey: String
+    let cityEnglishKey: String
+    let countryCodeKey: String
+    let countryDisplayKey: String
+    let countryEnglishKey: String
+}
+
+private nonisolated struct CountrySearchRecord: Sendable {
+    let match: CityPickerViewModel.CountryMatch
+    let codeKey: String
+    let displayNameKey: String
+    let englishNameKey: String
+    let pinyinKey: String
+}
+
+private nonisolated struct CitySearchOutput: Sendable {
+    let results: [CityPickerViewModel.SearchResultCity]
+    let countries: [CityPickerViewModel.CountryMatch]
+}
+
+private nonisolated struct CitySearchIndex: Sendable {
+    let records: [CitySearchRecord]
+    let countries: [CountrySearchRecord]
+
+    static let empty = CitySearchIndex(records: [], countries: [])
+
+    func search(query: String) -> CitySearchOutput {
+        let lowerQuery = query.lowercased()
+
+        let matchedCountries = countries.compactMap { record -> CityPickerViewModel.CountryMatch? in
+            let hit = record.codeKey.contains(lowerQuery)
+                || record.displayNameKey.contains(lowerQuery)
+                || record.englishNameKey.contains(lowerQuery)
+                || (!record.pinyinKey.isEmpty && record.pinyinKey.contains(lowerQuery))
+            return hit ? record.match : nil
+        }
+
+        var matchedRecords = records.filter { record in
+            record.cityNameKey.contains(lowerQuery)
+                || record.cityEnglishKey.contains(lowerQuery)
+                || record.countryCodeKey.contains(lowerQuery)
+                || record.countryDisplayKey.contains(lowerQuery)
+                || record.countryEnglishKey.contains(lowerQuery)
+        }
+
+        if matchedRecords.isEmpty {
+            let threshold = max(1, lowerQuery.count / 2)
+            matchedRecords = records.filter { record in
+                let nameDistance = lowerQuery.levenshteinDistance(to: record.cityNameKey)
+                let englishDistance = lowerQuery.levenshteinDistance(to: record.cityEnglishKey)
+                return min(nameDistance, englishDistance) <= threshold
+            }
+        }
+
+        let results = matchedRecords
+            .map {
+                CityPickerViewModel.SearchResultCity(
+                    city: $0.city,
+                    countryName: $0.countryDisplayName
+                )
+            }
+            .sorted {
+                $0.city.cityName.localizedStandardCompare($1.city.cityName) == .orderedAscending
+            }
+        let englishNameByCode = Dictionary(
+            uniqueKeysWithValues: countries.map { ($0.match.code, $0.englishNameKey) }
+        )
+        let sortedCountries = matchedCountries.sorted {
+            (englishNameByCode[$0.code] ?? "")
+                < (englishNameByCode[$1.code] ?? "")
+        }
+        return CitySearchOutput(results: results, countries: sortedCountries)
+    }
+}
+
+private nonisolated struct CityCatalogSnapshot: Sendable {
+    let groups: [CountryGroup]
+    let indexLetters: [String]
+    let searchIndex: CitySearchIndex
+}
+
+private nonisolated enum CityPickerCatalogBuilder {
+    static let englishLocale = Locale(identifier: "en_US")
+
+    static func displayLocale(localeIdentifier: String) -> Locale {
+        localeIdentifier.hasPrefix("zh")
+            ? Locale(identifier: "zh_CN")
+            : Locale(identifier: "en_US")
+    }
+
+    static func build(cities: [CitySuggestion], localeIdentifier: String) -> CityCatalogSnapshot {
+        let displayLocale = displayLocale(localeIdentifier: localeIdentifier)
+        let usesChinese = localeIdentifier.hasPrefix("zh")
+        var countryNames: [String: String] = [:]
+        var countryEnglishNames: [String: String] = [:]
+        var countryPinyin: [String: String] = [:]
+
+        for city in cities where countryNames[city.country] == nil {
+            let localizedName = displayLocale.localizedString(forRegionCode: city.country) ?? city.country
+            let englishName = englishLocale.localizedString(forRegionCode: city.country) ?? city.country
+            let displayName = usesChinese && localizedName != englishName
+                ? "\(localizedName) \(englishName)"
+                : localizedName
+            countryNames[city.country] = displayName
+            countryEnglishNames[city.country] = englishName
+            countryPinyin[city.country] = usesChinese ? pinyin(of: displayName) : ""
+        }
+
+        let hot = cities.filter { $0.continent == "hot" }
+        let arctic = cities.filter { $0.continent == "arctic" }
+        let antarctica = cities.filter { $0.continent == "antarctica" }
+        let rest = cities.filter {
+            $0.continent != "hot" && $0.continent != "arctic" && $0.continent != "antarctica"
+        }
+        let groupedRest = Dictionary(grouping: rest, by: \.country)
+
+        var groups = groupedRest.compactMap { code, items in
+            CountryGroup(
+                code: code,
+                name: countryNames[code] ?? code,
+                indexLetter: indexLetter(for: countryEnglishNames[code] ?? code),
+                cities: items.sorted {
+                    $0.cityName.localizedStandardCompare($1.cityName) == .orderedAscending
+                }
+            )
+        }
+        groups.sort {
+            (countryEnglishNames[$0.code] ?? $0.code).lowercased()
+                < (countryEnglishNames[$1.code] ?? $1.code).lowercased()
+        }
+        let indexLetters = NSOrderedSet(array: groups.map(\.indexLetter)).array as? [String] ?? []
+
+        var specialGroups: [CountryGroup] = []
+        if !arctic.isEmpty {
+            specialGroups.append(
+                CountryGroup(
+                    code: "arctic",
+                    name: String(localized: "continent.arctic"),
+                    indexLetter: "★",
+                    cities: arctic.sorted {
+                        $0.cityName.localizedStandardCompare($1.cityName) == .orderedAscending
+                    }
+                )
+            )
+        }
+        if !antarctica.isEmpty {
+            specialGroups.append(
+                CountryGroup(
+                    code: "antarctica",
+                    name: String(localized: "continent.antarctica"),
+                    indexLetter: "★",
+                    cities: antarctica.sorted {
+                        $0.cityName.localizedStandardCompare($1.cityName) == .orderedAscending
+                    }
+                )
+            )
+        }
+        if !hot.isEmpty {
+            specialGroups.insert(
+                CountryGroup(
+                    code: "hot",
+                    name: String(localized: "continent.hot"),
+                    indexLetter: "★",
+                    cities: hot
+                ),
+                at: 0
+            )
+        }
+
+        let countryMatchesByCode = groupedRest.map { code, items in
+            CountrySearchRecord(
+                match: CityPickerViewModel.CountryMatch(
+                    code: code,
+                    name: countryNames[code] ?? code,
+                    cities: items
+                ),
+                codeKey: code.lowercased(),
+                displayNameKey: (countryNames[code] ?? code).lowercased(),
+                englishNameKey: (countryEnglishNames[code] ?? code).lowercased(),
+                pinyinKey: countryPinyin[code] ?? ""
+            )
+        }
+
+        let searchRecords = cities.map { city in
+            CitySearchRecord(
+                city: city,
+                countryDisplayName: countryNames[city.country] ?? city.country,
+                cityNameKey: city.cityName.lowercased(),
+                cityEnglishKey: city.cityEn.lowercased(),
+                countryCodeKey: city.country.lowercased(),
+                countryDisplayKey: (countryNames[city.country] ?? city.country).lowercased(),
+                countryEnglishKey: (countryEnglishNames[city.country] ?? city.country).lowercased()
+            )
+        }
+
+        return CityCatalogSnapshot(
+            groups: specialGroups + groups,
+            indexLetters: indexLetters,
+            searchIndex: CitySearchIndex(
+                records: searchRecords,
+                countries: countryMatchesByCode
+            )
+        )
+    }
+
+    private static func indexLetter(for countryName: String) -> String {
+        guard let first = countryName.lowercased().first else { return "#" }
+        let letter = String(first).uppercased()
+        return letter.range(of: "[A-Z]", options: .regularExpression) != nil ? letter : "#"
+    }
+
+    private static func pinyin(of text: String) -> String {
+        var result = text.lowercased()
+        if text.range(of: "\\p{Han}", options: .regularExpression) != nil {
+            let mutable = NSMutableString(string: text) as CFMutableString
+            if CFStringTransform(mutable, nil, kCFStringTransformToLatin, false) {
+                CFStringTransform(mutable, nil, kCFStringTransformStripDiacritics, false)
+                result = (mutable as String).lowercased().filter { !$0.isWhitespace }
+            }
+        }
+        return result
+    }
+}
+
 @MainActor
 final class CityPickerViewModel: ObservableObject {
-    @Published var searchText = ""
+    @Published var searchText = "" {
+        didSet {
+            guard oldValue != searchText else { return }
+            scheduleSearch()
+        }
+    }
     @Published var cityGroups: [CountryGroup] = []
     @Published var searchResults: [SearchResultCity] = []
     @Published var indexLetters: [String] = []
@@ -13,16 +245,17 @@ final class CityPickerViewModel: ObservableObject {
     @Published var addedCityKeys: Set<String> = []
     @Published var viewState: ViewState = .loading
     @Published var errorMessage: String?
+    @Published private(set) var isSearchPending = false
 
     /// 搜索结果条目：城市 + 所属国家名（用于副标题消歧）
-    struct SearchResultCity: Identifiable {
+    nonisolated struct SearchResultCity: Identifiable, Sendable {
         let city: CitySuggestion
         let countryName: String
         var id: String { city.id }
     }
 
     /// 国家匹配结果：搜索时优先展示，点击后查看该国全部城市
-    struct CountryMatch: Identifiable {
+    nonisolated struct CountryMatch: Identifiable, Sendable {
         let code: String
         let name: String
         let cities: [CitySuggestion]
@@ -33,23 +266,23 @@ final class CityPickerViewModel: ObservableObject {
     private let currentCityEn: String?
     private let currentTimezoneId: String?
 
-    private var allCities: [CitySuggestion] = []
-    private var cachedCountryNames: [String: String] = [:]
-    private var cachedPinyin: [String: String] = [:]
     private var browseGroups: [CountryGroup] = []
     private var browseIndexLetters: [String] = []
+    private var searchIndex = CitySearchIndex.empty
+    private var searchTask: Task<Void, Never>?
+    private var searchRevision = 0
 
     private struct CatalogCache {
         let localeIdentifier: String
-        let cities: [CitySuggestion]
-        let groups: [CountryGroup]
-        let indexLetters: [String]
+        let snapshot: CityCatalogSnapshot
     }
 
     private static var catalogCache: CatalogCache?
     private(set) var hasPrepared = false
 
-    var isSearching: Bool { !searchText.isEmpty }
+    var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     init(
         currentCityName: String? = nil,
@@ -59,13 +292,6 @@ final class CityPickerViewModel: ObservableObject {
         self.currentCityName = currentCityName
         self.currentCityEn = currentCityEn
         self.currentTimezoneId = currentTimezoneId
-
-        $searchText
-            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
-            .sink { [weak self] text in
-                self?.filterCities(text: text)
-            }
-            .store(in: &cancellables)
     }
 
     func prepare() async {
@@ -73,11 +299,9 @@ final class CityPickerViewModel: ObservableObject {
         hasPrepared = true
         await loadCities()
     }
-    
-    private var cancellables = Set<AnyCancellable>()
-    
+
     // MARK: - Load Cities from JSON
-    
+
     private func loadCities() async {
         viewState = .loading
 
@@ -92,159 +316,43 @@ final class CityPickerViewModel: ObservableObject {
 
         let localeIdentifier = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
         if let cache = Self.catalogCache, cache.localeIdentifier == localeIdentifier {
-            allCities = cache.cities
-            browseGroups = cache.groups
-            browseIndexLetters = cache.indexLetters
+            applyCatalog(cache.snapshot)
         } else {
-            allCities = cities
-            browseGroups = groupByCountry(allCities)
-            browseIndexLetters = indexLetters
+            let snapshot = await Task.detached(priority: .userInitiated) {
+                CityPickerCatalogBuilder.build(
+                    cities: cities,
+                    localeIdentifier: localeIdentifier
+                )
+            }.value
+            applyCatalog(snapshot)
             Self.catalogCache = CatalogCache(
                 localeIdentifier: localeIdentifier,
-                cities: allCities,
-                groups: browseGroups,
-                indexLetters: browseIndexLetters
+                snapshot: snapshot
             )
         }
         cityGroups = browseGroups
         indexLetters = browseIndexLetters
         viewState = .idle
+        scheduleSearch(delayMilliseconds: 0)
     }
 
-    // MARK: - 国家名
-
-    private static var displayLocale: Locale {
-        let language = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
-        switch language {
-        case "en": return Locale(identifier: "en_US")
-        default: return Locale(identifier: "zh_CN")
-        }
-    }
-
-    private static var englishLocale = Locale(identifier: "en_US")
-
-    /// 当前是否中文环境（决定索引与排序是否使用拼音）
-    private static var isChineseLocale: Bool {
-        (Bundle.main.preferredLocalizations.first ?? "zh-Hans").hasPrefix("zh")
-    }
-
-    /// 当前界面语言下的国家名（缓存）；中文环境额外附带英文名，便于跨语言识别
-    private func countryName(for code: String) -> String {
-        if let cached = cachedCountryNames[code] { return cached }
-        let localizedName = Self.displayLocale.localizedString(forRegionCode: code) ?? code
-        let englishName = Self.englishLocale.localizedString(forRegionCode: code) ?? code
-        let name = Self.isChineseLocale && localizedName != englishName
-            ? "\(localizedName) \(englishName)"
-            : localizedName
-        cachedCountryNames[code] = name
-        return name
-    }
-
-    /// 英文国家名（用于搜索匹配）
-    private func countryNameEn(for code: String) -> String {
-        Self.englishLocale.localizedString(forRegionCode: code) ?? code
-    }
-
-    // MARK: - 分组（按国家）
-
-    private func groupByCountry(_ cities: [CitySuggestion]) -> [CountryGroup] {
-        let hot = cities.filter { $0.continent == "hot" }
-        let arctic = cities.filter { $0.continent == "arctic" }
-        let antarctica = cities.filter { $0.continent == "antarctica" }
-        let rest = cities.filter {
-            $0.continent != "hot" && $0.continent != "arctic" && $0.continent != "antarctica"
-        }
-
-        var groups = Dictionary(grouping: rest, by: { $0.country }).compactMap { code, items in
-            CountryGroup(
-                code: code,
-                name: countryName(for: code),
-                indexLetter: indexLetter(for: code),
-                cities: items.sorted {
-                    $0.cityName.localizedStandardCompare($1.cityName) == .orderedAscending
-                }
-            )
-        }
-        groups.sort {
-            countrySortKey(code: $0.code, name: $0.name)
-                < countrySortKey(code: $1.code, name: $1.name)
-        }
-        indexLetters = NSOrderedSet(array: groups.map { $0.indexLetter }).array as? [String] ?? []
-
-        var special: [CountryGroup] = []
-        if !arctic.isEmpty {
-            special.append(
-                CountryGroup(
-                    code: "arctic",
-                    name: String(localized: "continent.arctic"),
-                    indexLetter: "★",
-                    cities: arctic.sorted {
-                        $0.cityName.localizedStandardCompare($1.cityName) == .orderedAscending
-                    }
-                )
-            )
-        }
-        if !antarctica.isEmpty {
-            special.append(
-                CountryGroup(
-                    code: "antarctica",
-                    name: String(localized: "continent.antarctica"),
-                    indexLetter: "★",
-                    cities: antarctica.sorted {
-                        $0.cityName.localizedStandardCompare($1.cityName) == .orderedAscending
-                    }
-                )
-            )
-        }
-        if !hot.isEmpty {
-            special.insert(
-                CountryGroup(
-                    code: "hot",
-                    name: String(localized: "continent.hot"),
-                    indexLetter: "★",
-                    cities: hot
-                ),
-                at: 0
-            )
-        }
-        return special + groups
-    }
-
-    // MARK: - 索引与排序（统一按英文国家名）
-
-    /// 拼音缓存：中文环境下排序与索引都需要多次转换
-    private func pinyin(of text: String) -> String {
-        if let cached = cachedPinyin[text] { return cached }
-        var result = text.lowercased()
-        if text.range(of: "\\p{Han}", options: .regularExpression) != nil {
-            let mutable = NSMutableString(string: text) as CFMutableString
-            if CFStringTransform(mutable, nil, kCFStringTransformToLatin, false) {
-                CFStringTransform(mutable, nil, kCFStringTransformStripDiacritics, false)
-                result = (mutable as String).lowercased().filter { !$0.isWhitespace }
-            }
-        }
-        cachedPinyin[text] = result
-        return result
-    }
-
-    /// 国家分组的索引字母：统一取英文名首字母，避免不同语言下索引与列表错位
-    private func indexLetter(for code: String) -> String {
-        let source = countryNameEn(for: code).lowercased()
-        guard let first = source.first else { return "#" }
-        let letter = String(first).uppercased()
-        return letter.range(of: "[A-Z]", options: .regularExpression) != nil ? letter : "#"
-    }
-
-    /// 国家排序键：统一按英文名，保证分组顺序与索引条一致
-    private func countrySortKey(code: String, name: String) -> String {
-        countryNameEn(for: code).lowercased()
+    private func applyCatalog(_ snapshot: CityCatalogSnapshot) {
+        browseGroups = snapshot.groups
+        browseIndexLetters = snapshot.indexLetters
+        searchIndex = snapshot.searchIndex
     }
 
     // MARK: - 搜索
 
-    private func filterCities(text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
+    private func scheduleSearch(delayMilliseconds: UInt64 = 120) {
+        searchTask?.cancel()
+        searchRevision += 1
+        let revision = searchRevision
+        let query = searchText
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
         guard !trimmed.isEmpty else {
+            isSearchPending = false
             cityGroups = browseGroups
             indexLetters = browseIndexLetters
             searchResults = []
@@ -254,71 +362,43 @@ final class CityPickerViewModel: ObservableObject {
             return
         }
 
-        // 已选中国家：仅当关键词仍为该国家名时展示该国城市，否则回退普通搜索
-        if let selected = selectedCountry, trimmed == selected.name {
-            matchedCountries = []
-            searchResults = selectedCountryCities.map {
-                SearchResultCity(city: $0, countryName: selected.name)
-            }
-            cityGroups = []
+        guard !searchIndex.records.isEmpty else {
+            isSearchPending = false
             return
         }
-        selectedCountry = nil
-        selectedCountryCities = []
 
-        let lowerText = trimmed.lowercased()
-
-        // 国家匹配（优先展示，点击可查看该国全部城市）
-        matchedCountries = findCountries(query: lowerText)
-
-        // 先尝试精确匹配（包含）
-        var filtered = allCities.filter { city in
-            city.cityName.lowercased().contains(lowerText) ||
-            city.cityEn.lowercased().contains(lowerText) ||
-            city.country.lowercased().contains(lowerText) ||
-            countryName(for: city.country).lowercased().contains(lowerText) ||
-            countryNameEn(for: city.country).lowercased().contains(lowerText)
-        }
-
-        // 如果没有精确匹配，尝试模糊匹配（编辑距离）
-        if filtered.isEmpty {
-            filtered = allCities.compactMap { city in
-                let nameDistance = lowerText.levenshteinDistance(to: city.cityName.lowercased())
-                let enDistance = lowerText.levenshteinDistance(to: city.cityEn.lowercased())
-                let minDistance = min(nameDistance, enDistance)
-                let threshold = max(1, lowerText.count / 2)
-                return minDistance <= threshold ? city : nil
+        isSearchPending = true
+        searchTask = Task { [weak self] in
+            if delayMilliseconds > 0 {
+                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
             }
-        }
+            guard !Task.isCancelled, let self, self.searchRevision == revision else {
+                return
+            }
 
-        searchResults = filtered.map { city in
-            SearchResultCity(city: city, countryName: countryName(for: city.country))
-        }
-        searchResults.sort {
-            $0.city.cityName.localizedStandardCompare($1.city.cityName) == .orderedAscending
-        }
-        cityGroups = []
-    }
+            if let selected = self.selectedCountry, trimmed == selected.name {
+                self.matchedCountries = []
+                self.searchResults = self.selectedCountryCities.map {
+                    SearchResultCity(city: $0, countryName: selected.name)
+                }
+                self.cityGroups = []
+                self.isSearchPending = false
+                return
+            }
 
-    /// 查找匹配关键词的国家（支持国家码 / 中文名 / 英文名 / 中文拼音）
-    private func findCountries(query: String) -> [CountryMatch] {
-        let grouped = Dictionary(grouping: allCities.filter { city in
-            city.continent != "hot" && city.continent != "arctic" && city.continent != "antarctica"
-        }, by: { $0.country })
+            self.selectedCountry = nil
+            self.selectedCountryCities = []
 
-        let matches = grouped.compactMap { code, cities -> CountryMatch? in
-            let name = countryName(for: code)
-            let enName = countryNameEn(for: code)
-            let pinyinName = Self.isChineseLocale ? pinyin(of: name) : ""
-            let hit = code.lowercased().contains(query)
-                || name.lowercased().contains(query)
-                || enName.lowercased().contains(query)
-                || (!pinyinName.isEmpty && pinyinName.contains(query))
-            return hit ? CountryMatch(code: code, name: name, cities: cities) : nil
-        }
-        return matches.sorted {
-            countrySortKey(code: $0.code, name: $0.name)
-                < countrySortKey(code: $1.code, name: $1.name)
+            let index = self.searchIndex
+            let output = await Task.detached(priority: .userInitiated) {
+                index.search(query: trimmed)
+            }.value
+
+            guard !Task.isCancelled, self.searchRevision == revision else { return }
+            self.searchResults = output.results
+            self.matchedCountries = output.countries
+            self.cityGroups = []
+            self.isSearchPending = false
         }
     }
 

@@ -611,7 +611,7 @@ nonisolated struct CitySuggestion: Equatable, Identifiable, Codable, Sendable {
     }
 }
 
-struct CountryGroup: Equatable, Identifiable {
+nonisolated struct CountryGroup: Equatable, Identifiable, Sendable {
     let code: String
     let name: String
     let indexLetter: String

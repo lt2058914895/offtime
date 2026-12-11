@@ -103,4 +103,30 @@ final class CurrentCityTargetFilteringTests: XCTestCase {
         XCTAssertFalse(systemTimezoneViewModel.isCurrentCity(currentCity))
         XCTAssertFalse(systemTimezoneViewModel.isCurrentCity(sameTimezoneTarget))
     }
+
+    func testCityPickerSearchFindsCityAndRestoresBrowseState() async throws {
+        let viewModel = CityPickerViewModel()
+        await viewModel.prepare()
+        XCTAssertFalse(viewModel.cityGroups.isEmpty)
+
+        viewModel.searchText = "卡尔加里"
+        XCTAssertEqual(viewModel.searchText, "卡尔加里")
+        XCTAssertTrue(viewModel.isSearchPending)
+        for _ in 0..<40 where viewModel.isSearchPending || viewModel.searchResults.isEmpty {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        XCTAssertFalse(viewModel.isSearchPending)
+        XCTAssertTrue(viewModel.searchResults.contains {
+            $0.city.cityEn == "Calgary"
+                && $0.city.timezoneId == "America/Edmonton"
+        })
+
+        viewModel.searchText = ""
+        XCTAssertFalse(viewModel.isSearching)
+        XCTAssertFalse(viewModel.searchResults.contains {
+            $0.city.cityEn == "Calgary"
+        })
+        XCTAssertFalse(viewModel.cityGroups.isEmpty)
+    }
 }

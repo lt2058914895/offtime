@@ -2,7 +2,6 @@ import SwiftUI
 
 struct CitySelectorView: View {
     @StateObject private var viewModel = CityPickerViewModel()
-    @State private var searchText = ""
     @Environment(\.dismiss) private var dismiss
     
     let onCitySelected: (CitySuggestion) -> Void
@@ -63,7 +62,7 @@ struct CitySelectorView: View {
 
             CitySearchListView(
                 viewModel: viewModel,
-                searchText: $searchText,
+                searchText: $viewModel.searchText,
                 showAddButton: false,
                 onCitySelected: { city in
                     onCitySelected(city)
@@ -87,9 +86,6 @@ struct CitySelectorView: View {
         .task {
             await Task.yield()
             await viewModel.prepare()
-        }
-        .onChange(of: searchText) { _, newValue in
-            viewModel.searchText = newValue
         }
     }
 

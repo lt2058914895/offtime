@@ -104,6 +104,16 @@ struct CitySearchListView: View {
             ForEach(viewModel.selectedCountryCities) { city in
                 cityRow(city, countryName: nil)
             }
+        } else if viewModel.isSearchPending
+                    && viewModel.searchResults.isEmpty
+                    && viewModel.matchedCountries.isEmpty {
+            Section {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
         } else if viewModel.searchResults.isEmpty && viewModel.matchedCountries.isEmpty {
             noResultsSection
         } else {
