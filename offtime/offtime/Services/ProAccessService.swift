@@ -58,6 +58,12 @@ final class ProAccessService: ObservableObject {
         _ = await (entitlements, products)
     }
 
+    /// 启动时只需要恢复权益和监听交易；商品列表在用户打开付费页时再请求。
+    func prepareRuntimeEntitlements() async {
+        startTransactionListener()
+        await refreshEntitlementsWithRetry()
+    }
+
     private func refreshEntitlementsWithRetry() async {
         if await refreshEntitlements() { return }
 

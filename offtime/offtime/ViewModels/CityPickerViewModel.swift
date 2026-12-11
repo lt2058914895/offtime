@@ -29,7 +29,6 @@ final class CityPickerViewModel: ObservableObject {
         var id: String { code }
     }
 
-    private let cityService = CityService.shared
     private let currentCityName: String?
     private let currentCityEn: String?
     private let currentTimezoneId: String?
@@ -73,7 +72,6 @@ final class CityPickerViewModel: ObservableObject {
         guard !hasPrepared else { return }
         hasPrepared = true
         await loadCities()
-        await refreshAddedCities()
     }
     
     private var cancellables = Set<AnyCancellable>()
@@ -338,19 +336,19 @@ final class CityPickerViewModel: ObservableObject {
 
     // MARK: - 已添加城市标记
 
-    func refreshAddedCities() async {
-        let cities = (try? await CityService.loadSnapshots(
-            modelContainer: cityService.modelContainer
-        )) ?? []
+    func syncAddedCities(_ cities: [CityRecordSnapshot]) {
         addedCityKeys = Set(cities.map {
-                CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId)
-            })
+            CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId)
+        })
     }
 
     // MARK: - City Exists Check
 
     func isCurrentCity(_ city: CitySuggestion) -> Bool {
-        CityIdentity.isSameCity(
+        guard currentCityName != nil || currentCityEn != nil else {
+            return false
+        }
+        return CityIdentity.isSameCity(
             cityName: city.cityName,
             cityEn: city.cityEn,
             timezoneId: city.timezoneId,
@@ -360,16 +358,9 @@ final class CityPickerViewModel: ObservableObject {
         )
     }
 
-    func checkCityExists(cityEn: String, timezoneId: String) async -> Bool {
-        guard let cities = try? await CityService.loadSnapshots(
-            modelContainer: cityService.modelContainer
-        ) else {
-            return false
-        }
+    func checkCityExists(cityEn: String, timezoneId: String) -> Bool {
         let key = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
-        return cities.contains {
-            CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId) == key
-        }
+        return addedCityKeys.contains(key)
     }
     
     func dismissError() {

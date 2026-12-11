@@ -7,6 +7,7 @@ private let reminderCardCornerRadius: CGFloat = 18
 struct ReminderListView: View {
     @StateObject private var viewModel = ReminderListViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -206,7 +207,11 @@ struct ReminderListView: View {
             }
         }
         .task {
-            await viewModel.loadReminders()
+            await cityDataCoordinator.loadIfNeeded()
+            await viewModel.loadReminders(cities: cityDataCoordinator.cities)
+        }
+        .onChange(of: cityDataCoordinator.revision) { _, _ in
+            viewModel.syncCities(cityDataCoordinator.cities)
         }
         .alert(
             String(localized: "reminder.action.updateFailed.title"),
@@ -864,20 +869,17 @@ struct ReminderListView: View {
             )
         }
 
-        if appEnvironment.settings.currentCityTimezoneId == reminder.timezoneId,
-           let currentCityName = appEnvironment.settings.currentCityName {
-            let matched = CityService.matchCity(
-                cityName: currentCityName,
-                timezoneId: reminder.timezoneId
-            )
-            return CityDisplay.primaryName(
-                cityName: currentCityName,
-                cityEn: appEnvironment.settings.currentCityEn ?? matched.en
-            )
+        let location = appEnvironment.settings.currentLocation
+        if location.timezoneId == reminder.timezoneId {
+            switch location {
+            case .city(let name, let en, _):
+                return CityDisplay.primaryName(cityName: name, cityEn: en)
+            case .systemTimezone(let timezoneId):
+                return CurrentLocation.systemTimezoneName(for: timezoneId)
+            }
         }
 
-        let city = CityService.matchCity(for: reminder.timezoneId)
-        return CityDisplay.primaryName(cityName: city.name, cityEn: city.en)
+        return CurrentLocation.systemTimezoneName(for: reminder.timezoneId)
     }
 
     private func scheduleText(

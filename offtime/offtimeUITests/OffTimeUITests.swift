@@ -1,7 +1,7 @@
 import XCTest
 
 final class OffTimeUITests: XCTestCase {
-    func testOnboardingShowsFeaturesThenCityStep() {
+    func testOnboardingConfiguresLocalTimeThenStarts() {
         let app = XCUIApplication()
         app.launchArguments += ["-onboarding_completed", "NO"]
         app.launch()
@@ -11,14 +11,20 @@ final class OffTimeUITests: XCTestCase {
 
         nextButton.tap()
 
-        let featuresTitle = app.staticTexts["onboarding.features.title"]
-        XCTAssertTrue(featuresTitle.waitForExistence(timeout: 3))
+        let localTimeTitle = app.staticTexts["onboarding.localTime.title"]
+        XCTAssertTrue(localTimeTitle.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["onboarding.useDeviceTimezone"].exists)
+        XCTAssertTrue(app.buttons["onboarding.selectCity"].exists)
 
-        nextButton.tap()
+        app.buttons["onboarding.useDeviceTimezone"].tap()
+        app.buttons["onboarding.start"].tap()
 
-        let citiesTitle = app.staticTexts["onboarding.cities.title"]
-        XCTAssertTrue(citiesTitle.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["onboarding.start"].exists)
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        tabBar.buttons.element(boundBy: 3).tap()
+        XCTAssertTrue(
+            app.staticTexts["系统时区"].waitForExistence(timeout: 3)
+        )
     }
 
     func testShowsMainTabs() {

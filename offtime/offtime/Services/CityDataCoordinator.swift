@@ -1,0 +1,139 @@
+import Combine
+import Foundation
+
+/// 时钟数据的唯一入口。查询会合并为一个任务，只有仓储提交后的快照才会发布给 UI。
+@MainActor
+final class CityDataCoordinator: ObservableObject {
+    @Published private(set) var cities: [CityRecordSnapshot] = []
+    @Published private(set) var viewState: ViewState = .loading
+    @Published private(set) var revision: UInt64 = 0
+    @Published private(set) var errorMessage: String?
+
+    /// 城市数据提交成功后的统一发布点，用于 Widget、设置版本等派生状态。
+    var onCommitted: (([CityRecordSnapshot]) -> Void)?
+
+    private var repository: CityRepository?
+    private var loadTask: Task<Void, Never>?
+    private var hasLoaded = false
+
+    func configure(repository: CityRepository?) {
+        self.repository = repository
+    }
+
+    func loadIfNeeded() async {
+        guard !hasLoaded else { return }
+        await refresh()
+    }
+
+    func refresh() async {
+        if let loadTask {
+            await loadTask.value
+            return
+        }
+        guard let repository else {
+            viewState = .failure(String(localized: "db.read.failed"))
+            errorMessage = String(localized: "db.read.failed.restart")
+            return
+        }
+
+        viewState = .loading
+        let task = Task { [weak self] in
+            do {
+                let batch = try await repository.loadSnapshot()
+                self?.apply(batch)
+            } catch {
+                self?.viewState = .failure(String(localized: "db.read.failed"))
+                self?.errorMessage = String(localized: "db.read.failed.restart")
+            }
+        }
+        loadTask = task
+        await task.value
+        loadTask = nil
+        hasLoaded = viewState == .idle
+    }
+
+    func addCity(
+        cityName: String,
+        cityEn: String,
+        timezoneId: String,
+        country: String
+    ) async throws {
+        let repository = try requireRepository()
+        let batch = try await repository.addCity(
+            cityName: cityName,
+            cityEn: cityEn,
+            timezoneId: timezoneId,
+            country: country
+        )
+        applyCommitted(batch)
+    }
+
+    func deleteCity(id: UUID) async throws {
+        let repository = try requireRepository()
+        let batch = try await repository.deleteCity(id: id)
+        applyCommitted(batch)
+    }
+
+    func deleteCities(ids: [UUID]) async throws {
+        let repository = try requireRepository()
+        let batch = try await repository.deleteCities(ids: ids)
+        applyCommitted(batch)
+    }
+
+    func reorderCities(orderedIDs: [UUID]) async throws {
+        let repository = try requireRepository()
+        let batch = try await repository.reorderCities(orderedIDs: orderedIDs)
+        applyCommitted(batch)
+    }
+
+    @discardableResult
+    func updateWorkHoursAndWorkdays(
+        id: UUID,
+        workHours: WorkHours,
+        workdays: Workweek
+    ) async throws -> Bool {
+        let repository = try requireRepository()
+        let result = try await repository.updateWorkHoursAndWorkdays(
+            id: id,
+            workHours: workHours,
+            workdays: workdays
+        )
+        applyCommitted(result.batch)
+        return result.workdaysChanged
+    }
+
+    func containsCity(cityEn: String, timezoneId: String) -> Bool {
+        let key = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
+        return cities.contains {
+            CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId) == key
+        }
+    }
+
+    func dismissError() {
+        errorMessage = nil
+    }
+
+    private func applyCommitted(_ batch: CitySnapshotBatch) {
+        let previousRevision = revision
+        apply(batch)
+        hasLoaded = true
+        if batch.revision > previousRevision {
+            onCommitted?(batch.cities)
+        }
+    }
+
+    private func apply(_ batch: CitySnapshotBatch) {
+        guard batch.revision >= revision else { return }
+        revision = batch.revision
+        cities = batch.cities
+        viewState = .idle
+        errorMessage = nil
+    }
+
+    private func requireRepository() throws -> CityRepository {
+        guard let repository else {
+            throw CityError.storeUnavailable
+        }
+        return repository
+    }
+}

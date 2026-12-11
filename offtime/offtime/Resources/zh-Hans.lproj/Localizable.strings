@@ -142,6 +142,7 @@
 // MARK: - City Picker
 "city.picker.title" = "添加城市";
 "city.selector.title" = "选择城市";
+"city.selector.use.system.timezone" = "使用设备时区";
 "city.search.placeholder" = "搜索城市或国家";
 "city.search.country" = "国家";
 "city.search.index" = "国家索引";
@@ -326,7 +327,7 @@
 "settings.reminders.section" = "提醒与显示";
 "settings.support.section" = "支持";
 "settings.current.city" = "当前城市";
-"settings.current.city.none" = "未选择";
+"settings.current.city.system" = "系统时区";
 "settings.work.hours" = "我的可联系时间";
 "settings.work.hours.row" = "可联系时间";
 "settings.work.hours.hint" = "对所有城市的可联系时间生效 · 修改后自动保存";
@@ -502,24 +503,13 @@
 // MARK: - Onboarding
 "onboarding.welcome.title" = "欢迎使用%@";
 "onboarding.welcome.subtitle" = "跨境沟通、国际行程，时间一目了然";
-"onboarding.cities.title" = "添加你关心的城市";
-"onboarding.cities.subtitle" = "已为你加入本地城市，再添加几个常关注的城市吧";
-"onboarding.features.title" = "更多功能";
-"onboarding.features.worldClock" = "世界时钟";
-"onboarding.features.worldClock.desc" = "同时查看多个城市的当地时间、日期、时差、可联系时间";
-"onboarding.features.manage" = "城市管理";
-"onboarding.features.manage.desc" = "多选删除、拖动排序，管理常用城市";
-"onboarding.features.meeting" = "多城市共同联系时间";
-"onboarding.features.meeting.desc" = "查看多个城市的共同可联系时间，需要时再创建日程";
-"onboarding.features.converter" = "时区转换";
-"onboarding.features.converter.desc" = "任意城市间快速换算时间";
-"onboarding.features.reminder" = "提醒管理";
-"onboarding.features.reminder.desc" = "查看、修改、暂停/恢复提醒";
-"onboarding.features.widget" = "小组件";
-"onboarding.features.widget.desc" = "主屏幕/锁屏随时看时间；Pro 可自定义主题";
+"onboarding.localTime.title" = "设置本地时间";
+"onboarding.localTime.subtitle" = "检测到设备时区：%@。\n可以直接使用设备时区，也可以选择具体城市。";
+"onboarding.localTime.deviceTimezone" = "使用设备时区";
+"onboarding.localTime.chooseCity" = "选择我所在的城市";
+"onboarding.localTime.chooseCity.detail" = "搜索城市名称，获取更准确的城市信息";
 "onboarding.next" = "下一步";
 "onboarding.start" = "开始使用";
-"onboarding.skip" = "跳过";
 
 // MARK: - Web Error
 

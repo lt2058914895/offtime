@@ -199,9 +199,9 @@ struct SettingsView: View {
             title: String(localized: "settings.current.city")
         ) {
             VStack(alignment: .trailing, spacing: 2) {
-                Text(currentCityDisplayName ?? String(localized: "settings.current.city.none"))
+                Text(currentCityDisplayName)
                     .font(.body)
-                    .foregroundStyle(currentCityDisplayName == nil ? .secondary : .primary)
+                    .foregroundStyle(.primary)
 
                 if let caption = currentCitySecondaryDisplayName {
                     Text(caption)
@@ -269,27 +269,24 @@ struct SettingsView: View {
         }
     }
 
-    private var currentCityDisplayName: String? {
-        guard let names = resolvedCurrentCityNames else { return nil }
-        return CityDisplay.primaryName(
-            cityName: names.name,
-            cityEn: names.en
-        )
+    private var currentCityDisplayName: String {
+        switch appEnvironment.settings.currentLocation {
+        case .systemTimezone:
+            return String(localized: "settings.current.city.system")
+        case .city(let name, let en, _):
+            return CityDisplay.primaryName(cityName: name, cityEn: en)
+        }
     }
 
     private var currentCitySecondaryDisplayName: String? {
-        guard let names = resolvedCurrentCityNames else { return nil }
-        return CityDisplay.secondaryName(
-            cityName: names.name,
-            cityEn: names.en
-        )
-    }
-
-    private var resolvedCurrentCityNames: (name: String, en: String)? {
-        guard let name = appEnvironment.settings.currentCityName else { return nil }
-        let timezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
-        let matched = CityService.matchCity(cityName: name, timezoneId: timezoneId)
-        return (name, appEnvironment.settings.currentCityEn ?? matched.en)
+        switch appEnvironment.settings.currentLocation {
+        case .systemTimezone(let timezoneId):
+            let name = CurrentLocation.systemTimezoneName(for: timezoneId)
+            let offset = CurrentLocation.utcOffsetText(for: timezoneId)
+            return "\(name) · \(offset)"
+        case .city(let name, let en, _):
+            return CityDisplay.secondaryName(cityName: name, cityEn: en)
+        }
     }
 
     private var widgetRow: some View {
@@ -421,9 +418,15 @@ struct SettingsView: View {
     private func handleAppRoute(_ route: AppRoute) -> some View {
         switch route {
         case .citySelector:
-            CitySelectorView(onCitySelected: { city in
-                appEnvironment.switchCurrentCity(city)
-            })
+            CitySelectorView(
+                onCitySelected: { city in
+                    appEnvironment.switchCurrentCity(city)
+                },
+                showsSystemTimezoneOption: true,
+                onUseSystemTimezone: {
+                    appEnvironment.useDeviceTimezoneForCurrentLocation()
+                }
+            )
         case .reminderList:
             ReminderListView()
         case .addWidgetGuide:

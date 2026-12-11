@@ -130,7 +130,7 @@ enum MeetingCalendarExportService {
         try? fileManager.removeItem(at: url.deletingLastPathComponent())
     }
 
-    static func cleanupExpiredTemporaryFiles(fileManager: FileManager = .default) {
+    nonisolated static func cleanupExpiredTemporaryFiles(fileManager: FileManager = .default) {
         let root = fileManager.temporaryDirectory
             .appendingPathComponent("OffTime-Meeting-Shares", isDirectory: true)
         guard let entries = try? fileManager.contentsOfDirectory(

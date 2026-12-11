@@ -109,39 +109,34 @@ final class WorkweekTests: XCTestCase {
     }
 
     @MainActor
-    func testCityServiceRejectsEmptyWorkweek() throws {
+    func testCityRepositoryRejectsEmptyWorkweek() async throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
         let container = try ModelContainer(
-            for: CityModel.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            for: schema,
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
         )
-        let context = container.mainContext
-        let city = CityModel(
-            cityName: "上海",
-            cityEn: "Shanghai",
-            timezoneId: "Asia/Shanghai",
-            workdayMaskRaw: Workweek.everyDay.rawValue
-        )
-        context.insert(city)
-        try context.save()
-
-        XCTAssertThrowsError(try CityService.shared.addCity(
+        let repository = CityRepository(modelContainer: container)
+        let committed = try await repository.addCity(
             cityName: "北京",
             cityEn: "Beijing",
             timezoneId: "Asia/Shanghai",
-            workdays: Workweek(rawValue: 0),
-            context: context
-        )) { error in
+            country: "CN"
+        )
+        let city = try XCTUnwrap(committed.cities.first)
+
+        do {
+            try await repository.updateWorkHoursAndWorkdays(
+                id: city.id,
+                workHours: city.workHours,
+                workdays: Workweek(rawValue: 0)
+            )
+            XCTFail("Empty workweek must be rejected")
+        } catch {
             XCTAssertEqual(error as? CityError, .invalidWorkweek)
         }
 
-        XCTAssertThrowsError(try CityService.shared.updateWorkdays(
-            id: city.id,
-            workdays: Workweek(rawValue: 0),
-            context: context
-        )) { error in
-            XCTAssertEqual(error as? CityError, .invalidWorkweek)
-        }
-        XCTAssertEqual(city.workdays, .everyDay)
+        let loaded = try await repository.loadSnapshot()
+        XCTAssertEqual(loaded.cities.first?.workdays, .everyDay)
     }
 
     func testPresetMatchingFallsBackToCustom() throws {

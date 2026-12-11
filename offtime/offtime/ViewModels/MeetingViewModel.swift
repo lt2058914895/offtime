@@ -42,7 +42,6 @@ final class MeetingViewModel: ObservableObject {
     /// 会议日期（本地自然日）
     @Published var meetingDate: Date
 
-    private let cityService: CityService
     private let timezoneService: TimezoneService
 
     private static let lastSelectedIDsKey = "meeting_lastSelectedParticipantIDs"
@@ -59,8 +58,7 @@ final class MeetingViewModel: ObservableObject {
         value: [Date: MeetingDateAvailability]
     )?
 
-    init(cityService: CityService? = nil) {
-        self.cityService = cityService ?? .shared
+    init() {
         self.timezoneService = .shared
 
         var calendar = Calendar(identifier: .gregorian)
@@ -211,17 +209,17 @@ final class MeetingViewModel: ObservableObject {
         localCityName: String?,
         localCityEn: String?,
         localWorkHours: WorkHours = AppSettings.storedLocalWorkHours,
-        localWorkdays: Workweek = .default
+        localWorkdays: Workweek = .default,
+        cities: [CityRecordSnapshot] = []
     ) async {
         self.localTimezoneId = localTimezoneId
         normalizeMeetingDateIfNeeded()
 
-        let matchedLocalCity = CityService.matchCity(
-            cityName: localCityName ?? "",
-            timezoneId: localTimezoneId
+        let systemTimezoneName = CurrentLocation.systemTimezoneName(
+            for: localTimezoneId
         )
-        let localName = localCityName ?? matchedLocalCity.name
-        let localEn = localCityEn ?? matchedLocalCity.en
+        let localName = localCityName ?? systemTimezoneName
+        let localEn = localCityEn ?? systemTimezoneName
 
         var loaded: [MeetingParticipant] = [
             MeetingParticipant(
@@ -238,25 +236,21 @@ final class MeetingViewModel: ObservableObject {
 
         let localKey = CityIdentity.key(cityEn: localEn, timezoneId: localTimezoneId)
 
-        if let cities = try? await CityService.loadSnapshots(
-            modelContainer: cityService.modelContainer
-        ) {
-            for city in cities {
-                let cityKey = CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
-                if cityKey == localKey { continue }
-                loaded.append(
-                    MeetingParticipant(
-                        id: city.id.uuidString,
-                        cityName: city.cityName,
-                        cityEn: city.cityEn,
-                        timezoneId: city.timezoneId,
-                        workStartMinutes: city.workStartMinutes,
-                        workEndMinutes: city.workEndMinutes,
-                        workdays: Workweek(storedRawValue: city.workdayMaskRaw),
-                        isLocal: false
-                    )
+        for city in cities {
+            let cityKey = CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
+            if cityKey == localKey { continue }
+            loaded.append(
+                MeetingParticipant(
+                    id: city.id.uuidString,
+                    cityName: city.cityName,
+                    cityEn: city.cityEn,
+                    timezoneId: city.timezoneId,
+                    workStartMinutes: city.workStartMinutes,
+                    workEndMinutes: city.workEndMinutes,
+                    workdays: city.workdays,
+                    isLocal: false
                 )
-            }
+            )
         }
 
         // 保持已有勾选（按 id 稳定），并确保默认选中前 3 个

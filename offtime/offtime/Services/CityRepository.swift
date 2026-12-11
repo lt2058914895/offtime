@@ -1,0 +1,219 @@
+import Foundation
+import SwiftData
+
+nonisolated struct CitySnapshotBatch: Sendable, Equatable {
+    let cities: [CityRecordSnapshot]
+    let revision: UInt64
+}
+
+/// 城市数据的唯一写者。所有查询和修改都在同一个 ModelActor context 中串行执行，
+/// 返回已提交后的不可变快照，调用方不得直接访问 CityModel。
+@ModelActor
+actor CityRepository {
+    private var revision: UInt64 = 0
+
+    func loadSnapshot() throws -> CitySnapshotBatch {
+        let context = modelExecutor.modelContext
+        do {
+            let cities = try fetchCities(in: context)
+            if migrateLegacyFieldsIfNeeded(in: cities, context: context) {
+                try commit(context)
+            }
+            return makeBatch(from: cities)
+        } catch {
+            context.rollback()
+            throw Self.map(error)
+        }
+    }
+
+    @discardableResult
+    func addCity(
+        cityName: String,
+        cityEn: String,
+        timezoneId: String,
+        country: String,
+        workdays: Workweek? = nil
+    ) async throws -> CitySnapshotBatch {
+        let context = modelExecutor.modelContext
+        do {
+            let resolvedWorkdays = workdays ?? CityService.defaultWorkdays(
+                cityEn: cityEn,
+                timezoneId: timezoneId
+            )
+            guard Workweek.isValidStoredRawValue(resolvedWorkdays.rawValue) else {
+                throw CityError.invalidWorkweek
+            }
+
+            let cities = try fetchCities(in: context)
+            let identityKey = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
+            guard !cities.contains(where: {
+                CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId) == identityKey
+            }) else {
+                throw CityError.alreadyExists
+            }
+
+            let nextSortIndex = (cities.map(\.sortIndex).max() ?? -1) + 1
+            context.insert(
+                CityModel(
+                    cityName: cityName,
+                    cityEn: cityEn,
+                    timezoneId: timezoneId,
+                    country: country,
+                    sortIndex: nextSortIndex,
+                    workdayMaskRaw: resolvedWorkdays.rawValue
+                )
+            )
+            try commit(context)
+            revision &+= 1
+            return makeBatch(from: try fetchCities(in: context))
+        } catch {
+            context.rollback()
+            throw Self.map(error)
+        }
+    }
+
+    @discardableResult
+    func deleteCity(id: UUID) async throws -> CitySnapshotBatch {
+        try await deleteCities(ids: [id])
+    }
+
+    @discardableResult
+    func deleteCities(ids: [UUID]) async throws -> CitySnapshotBatch {
+        let context = modelExecutor.modelContext
+        do {
+            let uniqueIDs = Set(ids)
+            guard !uniqueIDs.isEmpty else {
+                return makeBatch(from: try fetchCities(in: context))
+            }
+
+            let cities = try fetchCities(in: context)
+            let byID = Dictionary(uniqueKeysWithValues: cities.map { ($0.id, $0) })
+            guard uniqueIDs.allSatisfy({ byID[$0] != nil }) else {
+                throw CityError.notFound
+            }
+
+            for id in uniqueIDs {
+                guard let city = byID[id] else { throw CityError.notFound }
+                context.delete(city)
+            }
+            try commit(context)
+            revision &+= 1
+            return makeBatch(from: try fetchCities(in: context))
+        } catch {
+            context.rollback()
+            throw Self.map(error)
+        }
+    }
+
+    @discardableResult
+    func reorderCities(orderedIDs: [UUID]) async throws -> CitySnapshotBatch {
+        let context = modelExecutor.modelContext
+        do {
+            let cities = try fetchCities(in: context)
+            let existingIDs = Set(cities.map(\.id))
+            guard orderedIDs.count == existingIDs.count,
+                  Set(orderedIDs) == existingIDs else {
+                throw CityError.invalidOrder
+            }
+            guard cities.map(\.id) != orderedIDs else {
+                return makeBatch(from: cities)
+            }
+
+            let byID = Dictionary(uniqueKeysWithValues: cities.map { ($0.id, $0) })
+            for (index, id) in orderedIDs.enumerated() {
+                guard let city = byID[id] else { throw CityError.notFound }
+                city.sortIndex = index
+            }
+            try commit(context)
+            revision &+= 1
+            return makeBatch(from: try fetchCities(in: context))
+        } catch {
+            context.rollback()
+            throw Self.map(error)
+        }
+    }
+
+    @discardableResult
+    func updateWorkHoursAndWorkdays(
+        id: UUID,
+        workHours: WorkHours,
+        workdays: Workweek
+    ) async throws -> (batch: CitySnapshotBatch, workdaysChanged: Bool) {
+        let context = modelExecutor.modelContext
+        do {
+            guard Workweek.isValidStoredRawValue(workdays.rawValue) else {
+                throw CityError.invalidWorkweek
+            }
+            let idToFind = id
+            var descriptor = FetchDescriptor<CityModel>(
+                predicate: #Predicate { $0.id == idToFind }
+            )
+            descriptor.fetchLimit = 1
+            guard let city = try context.fetch(descriptor).first else {
+                throw CityError.notFound
+            }
+
+            let sanitizedHours = workHours.sanitized()
+            let workdaysChanged = city.workdays != workdays
+            guard workdaysChanged || city.workHours != sanitizedHours else {
+                return (
+                    makeBatch(from: try fetchCities(in: context)),
+                    false
+                )
+            }
+            city.updateWorkHours(sanitizedHours)
+            city.updateWorkdays(workdays)
+            try commit(context)
+            revision &+= 1
+            return (
+                makeBatch(from: try fetchCities(in: context)),
+                workdaysChanged
+            )
+        } catch {
+            context.rollback()
+            throw Self.map(error)
+        }
+    }
+
+    private func fetchCities(in context: ModelContext) throws -> [CityModel] {
+        let descriptor = FetchDescriptor<CityModel>(
+            sortBy: [SortDescriptor(\.sortIndex)]
+        )
+        return try context.fetch(descriptor)
+    }
+
+    private func makeBatch(from cities: [CityModel]) -> CitySnapshotBatch {
+        CitySnapshotBatch(
+            cities: cities.map(CityRecordSnapshot.init(city:)),
+            revision: revision
+        )
+    }
+
+    private func commit(_ context: ModelContext) throws {
+        try context.save()
+    }
+
+    /// 兼容旧版本字段的读取回退仍然保留；写回只在这里发生，且不占用主线程。
+    private func migrateLegacyFieldsIfNeeded(
+        in cities: [CityModel],
+        context: ModelContext
+    ) -> Bool {
+        var didChange = false
+        for city in cities {
+            if city.migrateLegacyWorkHoursIfNeeded() {
+                didChange = true
+            }
+            if city.migrateLegacyWorkdaysIfNeeded() {
+                didChange = true
+            }
+        }
+        return didChange
+    }
+
+    private static func map(_ error: Error) -> CityError {
+        if let cityError = error as? CityError {
+            return cityError
+        }
+        return .databaseError(error.localizedDescription)
+    }
+}

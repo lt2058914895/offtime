@@ -10,10 +10,12 @@ final class ShareTextFormattingTests: XCTestCase {
         )!
         viewModel.use24Hour = true
 
-        let city = CityModel(
-            cityName: "上海",
-            cityEn: "Shanghai",
-            timezoneId: "Asia/Shanghai"
+        let city = CityRecordSnapshot(
+            city: CityModel(
+                cityName: "上海",
+                cityEn: "Shanghai",
+                timezoneId: "Asia/Shanghai"
+            )
         )
 
         let text = viewModel.copyTimeText(city: city)

@@ -97,15 +97,12 @@ final class ConverterViewModel: ObservableObject {
     @Published var availableCities: [CityModel] = []
 
     private let timezoneService = TimezoneService.shared
-    private let cityService: CityService
     private var cancellables = Set<AnyCancellable>()
     private(set) var hasLoadedCities = false
     private static let sourceSnapshotKey = "converter_source_city_snapshot"
     private static let targetSnapshotsKey = "converter_target_city_snapshots"
 
-    init(cityService: CityService? = nil) {
-        self.cityService = cityService ?? CityService.shared
-
+    init() {
         $sourceCity
             .combineLatest($targetCities, $sourceDate)
             .debounce(for: .milliseconds(100), scheduler: RunLoop.main)
@@ -127,21 +124,14 @@ final class ConverterViewModel: ObservableObject {
             .store(in: &cancellables)
     }
 
-    func loadCities() async {
-        do {
-            let snapshots = try await CityService.loadSnapshots(
-                modelContainer: cityService.modelContainer
-            )
-            availableCities = snapshots.map { $0.makeModel() }
-            hasLoadedCities = true
-        } catch {
-            errorMessage = String(localized: "converter.load.cities.failed")
-        }
+    func loadCities(from snapshots: [CityRecordSnapshot]) {
+        availableCities = snapshots.map { $0.makeModel() }
+        hasLoadedCities = true
     }
 
-    func loadCitiesIfNeeded() async {
+    func loadCitiesIfNeeded(from snapshots: [CityRecordSnapshot]) {
         guard !hasLoadedCities else { return }
-        await loadCities()
+        loadCities(from: snapshots)
     }
 
     /// 仅在用户从未选择过起点时使用设置页当前城市；已保存的选择不受时钟列表影响。
@@ -296,7 +286,8 @@ final class ConverterViewModel: ObservableObject {
         if let match = availableCities.first(where: { $0.timezoneId == timezoneId }) {
             return match
         }
-        let (name, en) = CityService.matchCity(for: timezoneId)
+        let name = CurrentLocation.systemTimezoneName(for: timezoneId)
+        let en = name
         return CityModel(cityName: name, cityEn: en, timezoneId: timezoneId)
     }
 
@@ -371,18 +362,23 @@ final class ConverterViewModel: ObservableObject {
         saveTargetSnapshots()
     }
 
-    func addCity(cityName: String, cityEn: String, timezoneId: String, country: String = "") {
+    func addCity(
+        cityName: String,
+        cityEn: String,
+        timezoneId: String,
+        country: String = "",
+        coordinator: CityDataCoordinator
+    ) async {
         do {
-            let exists = try cityService.hasCity(cityEn: cityEn, timezoneId: timezoneId)
-            if !exists {
-                try cityService.addCity(
+            if !coordinator.containsCity(cityEn: cityEn, timezoneId: timezoneId) {
+                try await coordinator.addCity(
                     cityName: cityName,
                     cityEn: cityEn,
                     timezoneId: timezoneId,
                     country: country
                 )
             }
-            availableCities = try cityService.getAllCities()
+            loadCities(from: coordinator.cities)
         } catch {
             errorMessage = String(localized: "converter.add.city.failed")
         }

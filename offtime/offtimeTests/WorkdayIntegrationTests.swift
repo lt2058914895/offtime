@@ -1,4 +1,5 @@
 import XCTest
+import SwiftData
 @testable import offtime
 
 final class WorkdayIntegrationTests: XCTestCase {
@@ -219,11 +220,13 @@ final class WorkdayIntegrationTests: XCTestCase {
         let viewModel = ClockListViewModel()
         viewModel.currentDate = saturday
 
-        let currentCity = CityModel(
-            cityName: "上海",
-            cityEn: "Shanghai",
-            timezoneId: "Asia/Shanghai",
-            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        let currentCity = CityRecordSnapshot(
+            city: CityModel(
+                cityName: "上海",
+                cityEn: "Shanghai",
+                timezoneId: "Asia/Shanghai",
+                workdayMaskRaw: Workweek.mondayToFriday.rawValue
+            )
         )
         let overlap = viewModel.getWorkingHoursOverlap(
             city: currentCity,
@@ -235,11 +238,13 @@ final class WorkdayIntegrationTests: XCTestCase {
         )
         XCTAssertTrue(overlap.isCurrentlyOverlapping)
 
-        let otherCity = CityModel(
-            cityName: "苏州",
-            cityEn: "Suzhou",
-            timezoneId: "Asia/Shanghai",
-            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        let otherCity = CityRecordSnapshot(
+            city: CityModel(
+                cityName: "苏州",
+                cityEn: "Suzhou",
+                timezoneId: "Asia/Shanghai",
+                workdayMaskRaw: Workweek.mondayToFriday.rawValue
+            )
         )
         let otherOverlap = viewModel.getWorkingHoursOverlap(
             city: otherCity,
@@ -326,7 +331,7 @@ final class WorkdayIntegrationTests: XCTestCase {
     }
 
     @MainActor
-    func testTargetCitySaveDoesNotOverwriteLegacyLocalHours() {
+    func testTargetCitySaveDoesNotOverwriteLegacyLocalHours() async throws {
         let city = CityModel(
             cityName: "纽约",
             cityEn: "New York",
@@ -337,7 +342,22 @@ final class WorkdayIntegrationTests: XCTestCase {
             localWorkEndMinutes: 17 * 60,
             workdayMaskRaw: Workweek.mondayToFriday.rawValue
         )
-        let viewModel = CityDetailViewModel(city: city)
+        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+        )
+        container.mainContext.insert(city)
+        try container.mainContext.save()
+
+        let repository = CityRepository(modelContainer: container)
+        let commit = try await repository.loadSnapshot()
+        let displayCity = try XCTUnwrap(commit.cities.first).makeModel()
+        let coordinator = CityDataCoordinator()
+        coordinator.configure(repository: repository)
+        await coordinator.loadIfNeeded()
+
+        let viewModel = CityDetailViewModel(city: displayCity)
         viewModel.updateLocalSchedule(
             hours: WorkHours(startMinutes: 10 * 60, endMinutes: 19 * 60),
             workdays: .everyDay
@@ -346,11 +366,13 @@ final class WorkdayIntegrationTests: XCTestCase {
         viewModel.targetWorkEndMinutes = 18 * 60 + 30
         viewModel.targetWorkdays = .sundayToThursday
 
-        viewModel.saveWorkHours()
+        _ = await viewModel.saveWorkHours(using: coordinator)
+        let saved = try await repository.loadSnapshot()
+        let savedCity = try XCTUnwrap(saved.cities.first)
 
-        XCTAssertEqual(city.workHours, WorkHours(startMinutes: 9 * 60 + 30, endMinutes: 18 * 60 + 30))
-        XCTAssertEqual(city.workdays, .sundayToThursday)
-        XCTAssertEqual(city.localWorkHours, WorkHours(startMinutes: 8 * 60, endMinutes: 17 * 60))
+        XCTAssertEqual(savedCity.workHours, WorkHours(startMinutes: 9 * 60 + 30, endMinutes: 18 * 60 + 30))
+        XCTAssertEqual(savedCity.workdays, .sundayToThursday)
+        XCTAssertEqual(savedCity.localWorkHours, WorkHours(startMinutes: 8 * 60, endMinutes: 17 * 60))
     }
 
     @MainActor

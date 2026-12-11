@@ -4,6 +4,7 @@ import SwiftUI
 
 struct CityDetailView: View {
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: CityDetailViewModel
@@ -41,18 +42,14 @@ struct CityDetailView: View {
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
             viewModel.use24Hour = appEnvironment.settings.use24Hour
-            viewModel.localTimezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
-            viewModel.localCityNameOverride = appEnvironment.settings.currentCityName
-            viewModel.localCityEnOverride = appEnvironment.settings.currentCityEn
+            applyCurrentLocation()
             applyLocalWorkSettings()
             Task {
                 await viewModel.loadReminders()
             }
         }
-        .onChange(of: appEnvironment.settings.currentCityTimezoneId) { _, _ in
-            viewModel.localTimezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
-            viewModel.localCityNameOverride = appEnvironment.settings.currentCityName
-            viewModel.localCityEnOverride = appEnvironment.settings.currentCityEn
+        .onChange(of: appEnvironment.settings.currentLocation) { _, _ in
+            applyCurrentLocation()
             applyLocalWorkSettings()
         }
         .onChange(of: appEnvironment.settings.localWorkdayMask) { _, _ in
@@ -65,9 +62,11 @@ struct CityDetailView: View {
             viewModel.currentDate = newValue
         }
         .onDisappear {
-            let targetWorkdaysChanged = viewModel.saveWorkHours()
-            if targetWorkdaysChanged {
-                Task {
+            Task {
+                let targetWorkdaysChanged = await viewModel.saveWorkHours(
+                    using: cityDataCoordinator
+                )
+                if targetWorkdaysChanged {
                     let report = await viewModel.rescheduleRemindersAfterTargetWorkdayChange()
                     if report.hasFailures {
                         appEnvironment.reminderSyncMessage = String(
@@ -77,7 +76,6 @@ struct CityDetailView: View {
                     }
                 }
             }
-            appEnvironment.citiesRevision += 1
         }
         .toast(message: $reminderToastMessage)
     }
@@ -87,6 +85,13 @@ struct CityDetailView: View {
             hours: appEnvironment.settings.localWorkHours,
             workdays: appEnvironment.settings.localWorkdays
         )
+    }
+
+    private func applyCurrentLocation() {
+        let location = appEnvironment.settings.currentLocation
+        viewModel.localTimezoneId = location.timezoneId
+        viewModel.localCityNameOverride = location.cityNames?.name
+        viewModel.localCityEnOverride = location.cityNames?.en
     }
 
     private var localCityDisplayName: String {

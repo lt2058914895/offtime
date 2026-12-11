@@ -1,0 +1,85 @@
+import SwiftData
+import XCTest
+@testable import offtime
+
+@MainActor
+final class CityDataCoordinatorTests: XCTestCase {
+    private var container: ModelContainer!
+    private var repository: CityRepository!
+    private var coordinator: CityDataCoordinator!
+
+    override func setUpWithError() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
+        container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+        )
+        repository = CityRepository(modelContainer: container)
+        coordinator = CityDataCoordinator()
+        coordinator.configure(repository: repository)
+    }
+
+    override func tearDownWithError() throws {
+        coordinator = nil
+        repository = nil
+        container = nil
+    }
+
+    func testPublicationOnlyOccursAfterACommitAndKeepsLatestSnapshot() async throws {
+        var publishedSnapshots: [[CityRecordSnapshot]] = []
+        coordinator.onCommitted = { publishedSnapshots.append($0) }
+
+        await coordinator.loadIfNeeded()
+        XCTAssertEqual(coordinator.viewState, .idle)
+        XCTAssertTrue(publishedSnapshots.isEmpty)
+
+        try await coordinator.addCity(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            country: "CN"
+        )
+
+        XCTAssertEqual(coordinator.cities.map(\.cityEn), ["Shanghai"])
+        XCTAssertEqual(publishedSnapshots.count, 1)
+        XCTAssertEqual(publishedSnapshots.last, coordinator.cities)
+        XCTAssertGreaterThan(coordinator.revision, 0)
+    }
+
+    func testNoOpCommitDoesNotPublishARevisionChange() async throws {
+        await coordinator.loadIfNeeded()
+        try await coordinator.addCity(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            country: "CN"
+        )
+        var publishedRevisionCount = 0
+        coordinator.onCommitted = { _ in publishedRevisionCount += 1 }
+
+        let city = try XCTUnwrap(coordinator.cities.first)
+        let changed = try await coordinator.updateWorkHoursAndWorkdays(
+            id: city.id,
+            workHours: city.workHours,
+            workdays: city.workdays
+        )
+
+        XCTAssertFalse(changed)
+        XCTAssertEqual(publishedRevisionCount, 0)
+    }
+
+    func testFailedInitialLoadCanRetryAfterRepositoryIsConfigured() async {
+        let unconfigured = CityDataCoordinator()
+        await unconfigured.loadIfNeeded()
+
+        if case .failure = unconfigured.viewState {
+            // Expected.
+        } else {
+            XCTFail("Load without a repository must fail")
+        }
+
+        unconfigured.configure(repository: repository)
+        await unconfigured.loadIfNeeded()
+        XCTAssertEqual(unconfigured.viewState, .idle)
+    }
+}

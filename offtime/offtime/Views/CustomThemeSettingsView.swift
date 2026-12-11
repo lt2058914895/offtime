@@ -1,12 +1,11 @@
 import SwiftUI
-import SwiftData
 
 struct CustomThemeSettingsView: View {
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @EnvironmentObject private var proAccessService: ProAccessService
+    @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \CityModel.sortIndex) private var cityModels: [CityModel] = []
     @State private var showProPaywall = false
     @State private var draftTheme: ThemeStyleConfiguration?
     @State private var customBackgroundColor: Color?
@@ -87,7 +86,7 @@ struct CustomThemeSettingsView: View {
 
             WidgetStylePreviewView(
                 cities: previewCities,
-                localTimezoneId: settings.currentCityTimezoneId ?? TimeZone.current.identifier,
+                localTimezoneId: settings.currentLocation.timezoneId,
                 use24Hour: settings.use24Hour,
                 date: appEnvironment.currentDate,
                 theme: editingTheme
@@ -381,9 +380,9 @@ struct CustomThemeSettingsView: View {
     }
 
     private var previewCities: [WidgetCitySnapshot] {
-        let localTimezoneId = settings.currentCityTimezoneId ?? TimeZone.current.identifier
+        let localTimezoneId = settings.currentLocation.timezoneId
 
-        return cityModels.map { city in
+        return cityDataCoordinator.cities.map { city in
             let workHours = city.workHours
             return WidgetCitySnapshot(
                 id: city.id.uuidString,

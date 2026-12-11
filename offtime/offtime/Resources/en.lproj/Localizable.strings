@@ -142,6 +142,7 @@
 // MARK: - City Picker
 "city.picker.title" = "Add City";
 "city.selector.title" = "Select City";
+"city.selector.use.system.timezone" = "Use Device Time Zone";
 "city.search.placeholder" = "Search city or country";
 "city.search.country" = "Countries";
 "city.search.index" = "Country index";
@@ -326,7 +327,7 @@
 "settings.reminders.section" = "Reminders & Appearance";
 "settings.support.section" = "Support";
 "settings.current.city" = "Current City";
-"settings.current.city.none" = "Not Selected";
+"settings.current.city.system" = "System Time Zone";
 "settings.work.hours" = "My Contactable Hours";
 "settings.work.hours.row" = "Contactable Hours";
 "settings.work.hours.hint" = "Applies to contactable time across all cities · Changes are saved automatically.";
@@ -502,24 +503,13 @@
 // MARK: - Onboarding
 "onboarding.welcome.title" = "Welcome to %@";
 "onboarding.welcome.subtitle" = "Cross-border communication and international travel — time at a glance";
-"onboarding.cities.title" = "Add cities you track";
-"onboarding.cities.subtitle" = "Your local city is already added. Add a few more you check often.";
-"onboarding.features.title" = "More features";
-"onboarding.features.worldClock" = "World Clock";
-"onboarding.features.worldClock.desc" = "See local time, date, time differences, and contactable hours across cities at a glance";
-"onboarding.features.manage" = "Manage Cities";
-"onboarding.features.manage.desc" = "Manage your city list with multi-select delete and drag-to-reorder";
-"onboarding.features.meeting" = "Shared Contact Time Across Cities";
-"onboarding.features.meeting.desc" = "See when people in multiple cities are available, then create a schedule if needed";
-"onboarding.features.converter" = "Time Converter";
-"onboarding.features.converter.desc" = "Quickly convert time between any cities";
-"onboarding.features.reminder" = "Reminder Management";
-"onboarding.features.reminder.desc" = "View, edit, pause, or resume reminders";
-"onboarding.features.widget" = "Widgets";
-"onboarding.features.widget.desc" = "See cities on the Home or Lock Screen; Pro adds custom themes";
+"onboarding.localTime.title" = "Set Local Time";
+"onboarding.localTime.subtitle" = "Detected device time zone: %@.\nUse it directly or choose a specific city.";
+"onboarding.localTime.deviceTimezone" = "Use Device Time Zone";
+"onboarding.localTime.chooseCity" = "Choose My City";
+"onboarding.localTime.chooseCity.detail" = "Search for a city for more accurate local details";
 "onboarding.next" = "Next";
 "onboarding.start" = "Get Started";
-"onboarding.skip" = "Skip";
 
 // MARK: - Web Error
 

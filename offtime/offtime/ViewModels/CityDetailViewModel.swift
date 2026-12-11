@@ -563,27 +563,20 @@ final class CityDetailViewModel: ObservableObject {
 
     /// 保存目标城市工作时段与工作周。返回目标城市工作周是否变化。
     @discardableResult
-    func saveWorkHours() -> Bool {
+    func saveWorkHours(using coordinator: CityDataCoordinator) async -> Bool {
         let resolvedTargetHours = targetWorkHours
         targetWorkStartMinutes = resolvedTargetHours.startMinutes
         targetWorkEndMinutes = resolvedTargetHours.endMinutes
         do {
-            let changed = try CityService.shared.updateWorkHoursAndWorkdays(
+            let changed = try await coordinator.updateWorkHoursAndWorkdays(
                 id: city.id,
                 workHours: resolvedTargetHours,
-                workdays: targetWorkdays,
-                context: city.modelContext
+                workdays: targetWorkdays
             )
+            city.updateWorkHours(resolvedTargetHours)
+            city.updateWorkdays(targetWorkdays)
             return changed
         } catch {
-            // 非持久化展示模型（例如单元测试或尚未插入上下文的城市）直接更新内存对象。
-            if city.modelContext == nil {
-                let changed = city.workdays != targetWorkdays
-                city.updateWorkHours(resolvedTargetHours)
-                if city.updateWorkdays(targetWorkdays) {
-                    return changed
-                }
-            }
             reminderStatus = String(localized: "detail.workdays.invalid")
             reminderStatusIsError = true
             return false
@@ -725,18 +718,22 @@ final class CityDetailViewModel: ObservableObject {
 
     /// 当前城市名（触发提醒的城市）——优先使用设置页选择的城市名
     var localCityName: String {
-        localCityNameOverride ?? CityService.matchCity(for: localTimezoneId).name
+        localCityNameOverride
+            ?? CurrentLocation.systemTimezoneName(for: localTimezoneId)
     }
 
     /// 当前城市英文名——优先使用设置页选择的城市英文名
     var localCityEn: String {
         localCityEnOverride
-            ?? CityService.matchCity(cityName: localCityName, timezoneId: localTimezoneId).en
+            ?? CurrentLocation.systemTimezoneName(for: localTimezoneId)
     }
 
     /// 当前城市国家码
     var localCountryCode: String {
-        CityService.countryCode(cityEn: localCityEn, timezoneId: localTimezoneId)
+        guard localCityNameOverride != nil || localCityEnOverride != nil else {
+            return ""
+        }
+        return CityService.countryCode(cityEn: localCityEn, timezoneId: localTimezoneId)
     }
 
     /// 目标城市国家码：优先取模型字段，旧数据为空时从内置城市目录按 英文名+时区 补全

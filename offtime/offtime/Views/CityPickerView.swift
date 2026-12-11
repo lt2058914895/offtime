@@ -5,6 +5,7 @@ struct CityPickerView: View {
     @State private var searchText = ""
     @State private var toastMessage: String?
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     
     let onCitySelected: (CitySuggestion) -> Void
 
@@ -47,8 +48,11 @@ struct CityPickerView: View {
         }
         .toolbar(.hidden, for: .tabBar)
         .task {
-            await Task.yield()
             await viewModel.prepare()
+            viewModel.syncAddedCities(cityDataCoordinator.cities)
+        }
+        .onChange(of: cityDataCoordinator.revision) { _, _ in
+            viewModel.syncAddedCities(cityDataCoordinator.cities)
         }
         .onChange(of: searchText) { _, newValue in
             viewModel.searchText = newValue
@@ -62,7 +66,10 @@ struct CityPickerView: View {
                 toastMessage = String(localized: "city.current.hint")
                 return
             }
-            let exists = await viewModel.checkCityExists(cityEn: city.cityEn, timezoneId: city.timezoneId)
+            let exists = viewModel.checkCityExists(
+                cityEn: city.cityEn,
+                timezoneId: city.timezoneId
+            )
             if exists {
                 toastMessage = String(localized: "clock.city.exists")
                 return
@@ -75,4 +82,5 @@ struct CityPickerView: View {
 
 #Preview {
     CityPickerView(onCitySelected: { _ in })
+        .environmentObject(CityDataCoordinator())
 }

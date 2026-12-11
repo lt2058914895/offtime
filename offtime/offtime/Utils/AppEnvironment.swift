@@ -10,6 +10,8 @@ final class AppEnvironment: ObservableObject {
     /// SwiftData ModelContainer，App 启动时创建一次，全生命周期复用。
     /// 持久化与内存兜底均失败时为 nil，由根视图展示不可用提示。
     let modelContainer: ModelContainer?
+    /// 城市数据唯一仓储；主线程只持有引用，不直接访问 CityModel。
+    let cityRepository: CityRepository?
     /// 持久化数据库无法打开时禁止继续使用临时内存库，避免新增数据静默丢失。
     let isUsingEphemeralStore: Bool
     
@@ -27,8 +29,9 @@ final class AppEnvironment: ObservableObject {
     private let logger = Logger(subsystem: "lt.offtime", category: "AppEnvironment")
     private var minuteTimer: Timer?
     private let backupService = PersistentStoreBackupService()
-    private var cityStoreObserver: NSObjectProtocol?
     private let localWorkdayRescheduleCoordinator = ReminderRescheduleCoordinator()
+    /// 城市快照的内存提供者。Widget 必须复用已提交快照，不能再次查询数据库。
+    var citySnapshotProvider: (() -> [CityRecordSnapshot])?
 
     init() {
         let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
@@ -91,6 +94,11 @@ final class AppEnvironment: ObservableObject {
             }
         }
         modelContainer = resolvedContainer
+        if let resolvedContainer, !usesEphemeralStore {
+            cityRepository = CityRepository(modelContainer: resolvedContainer)
+        } else {
+            cityRepository = nil
+        }
         isUsingEphemeralStore = usesEphemeralStore
         storageRecoveryMessage = recoveredStoreAfterFailure
             ? String(localized: "storage.recovered.message")
@@ -99,7 +107,6 @@ final class AppEnvironment: ObservableObject {
         if let resolvedContainer, !usesEphemeralStore {
             CityService.shared.configure(modelContainer: resolvedContainer)
         }
-        observeCityStoreChanges()
         // 首帧渲染前同步读取引导状态，避免非新用户进入 App 时引导页一闪而过
         loadOnboardingState()
     }
@@ -109,9 +116,6 @@ final class AppEnvironment: ObservableObject {
         loadOnboardingState()
         guard !isUsingEphemeralStore, modelContainer != nil else { return }
         loadSettings()
-        if onboardingCompleted {
-            publishWidgetSnapshot()
-        }
     }
 
     // MARK: - 分钟时钟
@@ -143,23 +147,18 @@ final class AppEnvironment: ObservableObject {
 
     // MARK: - Widget 数据同步
 
-    private func observeCityStoreChanges() {
-        cityStoreObserver = NotificationCenter.default.addObserver(
-            forName: .cityStoreDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in
-                self.publishWidgetSnapshot()
-            }
-        }
-    }
-
     func publishWidgetSnapshot() {
         guard !isUsingEphemeralStore else { return }
-        guard let modelContainer else { return }
-        WidgetSnapshotService.publish(modelContainer: modelContainer, settings: settings)
+        guard let citySnapshotProvider else { return }
+        WidgetSnapshotService.publish(
+            snapshots: citySnapshotProvider(),
+            settings: settings
+        )
+    }
+
+    func publishWidgetSnapshot(snapshots: [CityRecordSnapshot]) {
+        guard !isUsingEphemeralStore else { return }
+        WidgetSnapshotService.publish(snapshots: snapshots, settings: settings)
     }
 
     // MARK: - 引导状态
@@ -239,10 +238,26 @@ final class AppEnvironment: ObservableObject {
                 forKey: "settings_custom_widget_background_photo"
             )
         )
-        let currentCityTimezoneId = UserDefaults.standard.string(forKey: "settings_currentCityTimezoneId")
-            ?? TimeZone.current.identifier
-        let currentCityName = UserDefaults.standard.string(forKey: "settings_currentCityName")
-        let currentCityEn = UserDefaults.standard.string(forKey: "settings_currentCityEn")
+        let storedCurrentCityTimezoneId = UserDefaults.standard.string(
+            forKey: "settings_currentCityTimezoneId"
+        )
+        let storedCurrentCityName = UserDefaults.standard.string(forKey: "settings_currentCityName")
+        let storedCurrentCityEn = UserDefaults.standard.string(forKey: "settings_currentCityEn")
+        let currentCityName = storedCurrentCityName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentCityTimezoneId: String
+        let currentCityEn: String?
+        if let currentCityName, !currentCityName.isEmpty {
+            currentCityTimezoneId = storedCurrentCityTimezoneId ?? TimeZone.current.identifier
+            let matched = CityService.matchCity(
+                cityName: currentCityName,
+                timezoneId: currentCityTimezoneId
+            )
+            currentCityEn = storedCurrentCityEn ?? matched.en
+        } else {
+            // 设备时区模式必须跟随系统变化，而不是冻结在首次选择时。
+            currentCityTimezoneId = TimeZone.current.identifier
+            currentCityEn = nil
+        }
         let localWorkdayMask = UserDefaults.standard.object(
             forKey: AppSettings.localWorkdayDefaultsKey
         ) as? Int
@@ -252,7 +267,7 @@ final class AppEnvironment: ObservableObject {
             themeMode: themeMode,
             widgetCustomTheme: widgetCustomTheme,
             currentCityTimezoneId: currentCityTimezoneId,
-            currentCityName: currentCityName,
+            currentCityName: currentCityName?.isEmpty == false ? currentCityName : nil,
             currentCityEn: currentCityEn,
             localWorkStartMinutes: localWorkHours.startMinutes,
             localWorkEndMinutes: localWorkHours.endMinutes,
@@ -275,7 +290,11 @@ final class AppEnvironment: ObservableObject {
             newSettings.widgetCustomTheme.backgroundPhoto,
             forKey: "settings_custom_widget_background_photo"
         )
-        UserDefaults.standard.set(newSettings.currentCityTimezoneId, forKey: "settings_currentCityTimezoneId")
+        if let timezoneId = newSettings.currentCityTimezoneId {
+            UserDefaults.standard.set(timezoneId, forKey: "settings_currentCityTimezoneId")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "settings_currentCityTimezoneId")
+        }
         if let name = newSettings.currentCityName {
             UserDefaults.standard.set(name, forKey: "settings_currentCityName")
         } else {
@@ -327,23 +346,17 @@ final class AppEnvironment: ObservableObject {
     }
 
     /// 在后台读取城市快照后迁移旧版按城市保存的作息；首屏不执行该查询。
-    func migrateLegacySettingsIfNeeded() async {
+    func migrateLegacySettingsIfNeeded(snapshots: [CityRecordSnapshot]) async {
         guard onboardingCompleted else { return }
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: AppSettings.localWorkHoursMigrationDefaultsKey),
-              !isUsingEphemeralStore,
-              let modelContainer else {
+              !isUsingEphemeralStore else {
             return
         }
 
         let timezoneId = defaults.string(forKey: "settings_currentCityTimezoneId")
             ?? TimeZone.current.identifier
         let cityName = defaults.string(forKey: "settings_currentCityName")
-        guard let snapshots = try? await CityService.loadSnapshots(
-            modelContainer: modelContainer
-        ) else {
-            return
-        }
         let currentCity = snapshots.first { city in
             guard city.timezoneId == timezoneId else { return false }
             guard let cityName, !cityName.isEmpty else { return true }
@@ -398,6 +411,15 @@ final class AppEnvironment: ObservableObject {
         newSettings.currentCityTimezoneId = city.timezoneId
         newSettings.currentCityName = city.cityName
         newSettings.currentCityEn = city.cityEn
+        updateSettings(newSettings)
+    }
+
+    /// 设备时区是合法的本地时间基准，不代表任何具体城市。
+    func useDeviceTimezoneForCurrentLocation() {
+        var newSettings = settings
+        newSettings.currentCityTimezoneId = nil
+        newSettings.currentCityName = nil
+        newSettings.currentCityEn = nil
         updateSettings(newSettings)
     }
 
@@ -463,11 +485,6 @@ final class AppEnvironment: ObservableObject {
         UserDefaults.standard.set(accentColor.rawValue, forKey: key)
     }
 
-    deinit {
-        if let cityStoreObserver {
-            NotificationCenter.default.removeObserver(cityStoreObserver)
-        }
-    }
 }
 
 /// 将高频工作周修改合并为一个串行任务；执行期间收到新请求时，会在结束后按最新配置再执行一次。

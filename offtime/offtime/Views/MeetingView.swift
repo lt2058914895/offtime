@@ -5,6 +5,7 @@ import SwiftData
 struct MeetingView: View {
     @StateObject private var viewModel = MeetingViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @State private var lastSeenCitiesRevision: Int = 0
@@ -58,13 +59,17 @@ struct MeetingView: View {
     }
 
     private func loadParticipants() async {
-        let localTimezoneId = appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
+        await cityDataCoordinator.loadIfNeeded()
+        let currentLocation = appEnvironment.settings.currentLocation
+        let localTimezoneId = currentLocation.timezoneId
+        let currentCityNames = currentLocation.cityNames
         await viewModel.loadParticipants(
             localTimezoneId: localTimezoneId,
-            localCityName: appEnvironment.settings.currentCityName,
-            localCityEn: appEnvironment.settings.currentCityEn,
+            localCityName: currentCityNames?.name,
+            localCityEn: currentCityNames?.en,
             localWorkHours: appEnvironment.settings.localWorkHours,
-            localWorkdays: appEnvironment.settings.localWorkdays
+            localWorkdays: appEnvironment.settings.localWorkdays,
+            cities: cityDataCoordinator.cities
         )
         lastSeenCitiesRevision = appEnvironment.citiesRevision
     }
@@ -133,7 +138,7 @@ struct MeetingView: View {
                 Task { await loadParticipants() }
             }
         }
-        .onChange(of: appEnvironment.settings.currentCityTimezoneId) { _, _ in
+        .onChange(of: appEnvironment.settings.currentLocation) { _, _ in
             Task { await loadParticipants() }
         }
         .onChange(of: appEnvironment.settings.localWorkdayMask) { _, _ in
@@ -1169,4 +1174,5 @@ private struct CardView<Content: View>: View {
 #Preview {
     MeetingView()
         .environmentObject(AppEnvironment())
+        .environmentObject(CityDataCoordinator())
 }

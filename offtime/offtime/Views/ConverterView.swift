@@ -4,6 +4,7 @@ import SwiftData
 struct ConverterView: View {
     @StateObject private var viewModel = ConverterViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var path = NavigationPath()
@@ -29,26 +30,27 @@ struct ConverterView: View {
     private var usesHorizontalLayout: Bool { isIPad || isLandscape }
 
     private var currentCityModel: CityModel? {
-        guard let timezoneId = appEnvironment.settings.currentCityTimezoneId else {
-            return nil
+        let location = appEnvironment.settings.currentLocation
+        let timezoneId = location.timezoneId
+        let names: (name: String, en: String)
+        switch location {
+        case .systemTimezone:
+            let name = CurrentLocation.systemTimezoneName(for: timezoneId)
+            names = (name, name)
+        case .city(let name, let en, _):
+            names = (name, en)
         }
-        let names = CityService.matchCity(
-            cityName: appEnvironment.settings.currentCityName ?? "",
-            timezoneId: timezoneId
-        )
-        let currentCityName = appEnvironment.settings.currentCityName ?? names.name
-        let currentCityEn = appEnvironment.settings.currentCityEn ?? names.en
-        let matchedCity = viewModel.availableCities.first { city in
+
+        if let matchedCity = viewModel.availableCities.first(where: { city in
             guard city.timezoneId == timezoneId else { return false }
             return CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
-                == CityIdentity.key(cityEn: currentCityEn, timezoneId: timezoneId)
-        }
-        if let matchedCity {
+                == CityIdentity.key(cityEn: names.en, timezoneId: timezoneId)
+        }) {
             return matchedCity
         }
         return CityModel(
-            cityName: currentCityName,
-            cityEn: currentCityEn,
+            cityName: names.name,
+            cityEn: names.en,
             timezoneId: timezoneId
         )
     }
@@ -94,20 +96,17 @@ struct ConverterView: View {
             applyPrefillIfNeeded()
         }
         .task {
-            // 先让 Tab 切换完成首帧，再读取城市列表，避免切换动作等待 SwiftData。
-            await Task.yield()
-            await viewModel.loadCitiesIfNeeded()
+            await cityDataCoordinator.loadIfNeeded()
+            viewModel.loadCitiesIfNeeded(from: cityDataCoordinator.cities)
         }
-        .onChange(of: appEnvironment.settings.currentCityTimezoneId) { _, _ in
+        .onChange(of: appEnvironment.settings.currentLocation) { _, _ in
             viewModel.applyDefaultSource(currentCity: currentCityModel)
         }
         .onChange(of: prefill) { _, _ in
             applyPrefillIfNeeded()
         }
         .onChange(of: appEnvironment.citiesRevision) { _, newValue in
-            Task {
-                await viewModel.loadCities()
-            }
+            viewModel.loadCities(from: cityDataCoordinator.cities)
         }
         .toast(message: $viewModel.errorMessage)
     }
@@ -677,5 +676,7 @@ private struct ConverterTimeGrid: View {
 struct ConverterView_Previews: PreviewProvider {
     static var previews: some View {
         ConverterView()
+            .environmentObject(AppEnvironment())
+            .environmentObject(CityDataCoordinator())
     }
 }

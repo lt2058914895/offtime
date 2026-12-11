@@ -11,6 +11,7 @@ struct MeetingListView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @Query(sort: \MeetingModel.startDate, order: .reverse) private var meetings: [MeetingModel]
     @State private var deleteAlert: MeetingDeleteAlert?
@@ -621,13 +622,13 @@ struct MeetingListView: View {
             }
         }
 
-        let savedCities = (try? CityService.shared.getAllCities())?.map {
+        let savedCities = cityDataCoordinator.cities.map {
             MeetingCityTimezoneCandidate(
                 cityName: $0.cityName,
                 cityEn: $0.cityEn,
                 timezoneId: $0.timezoneId
             )
-        } ?? []
+        }
         let catalogCities = (CityService.allCities() ?? []).map {
             MeetingCityTimezoneCandidate(
                 cityName: $0.cityName,
@@ -635,7 +636,15 @@ struct MeetingListView: View {
                 timezoneId: $0.timezoneId
             )
         }
-        let localNames = CityService.matchCity(for: meeting.localTimezoneId)
+        let localNames = appEnvironment.settings.currentLocation.cityNames
+            ?? (
+                name: CurrentLocation.systemTimezoneName(
+                    for: meeting.localTimezoneId
+                ),
+                en: CurrentLocation.systemTimezoneName(
+                    for: meeting.localTimezoneId
+                )
+            )
         let normalizedLocalEnglishName = CityIdentity.normalizedEnglishName(localNames.en)
 
         return meeting.participantNames.enumerated().map { index, cityName in
@@ -735,6 +744,7 @@ struct MeetingListView: View {
 #Preview {
     MeetingListView()
         .environmentObject(AppEnvironment())
+        .environmentObject(CityDataCoordinator())
         .environmentObject(AppActionSheetPresenter())
 }
 

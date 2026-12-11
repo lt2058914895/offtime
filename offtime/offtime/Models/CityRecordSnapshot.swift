@@ -30,6 +30,24 @@ nonisolated struct CityRecordSnapshot: Sendable, Identifiable, Equatable {
         workdayMaskRaw = city.workdayMaskRaw
     }
 
+    var workHours: WorkHours {
+        WorkHours(
+            startMinutes: workStartMinutes,
+            endMinutes: workEndMinutes
+        ).sanitized()
+    }
+
+    var localWorkHours: WorkHours {
+        WorkHours(
+            startMinutes: localWorkStartMinutes,
+            endMinutes: localWorkEndMinutes
+        ).sanitized()
+    }
+
+    var workdays: Workweek {
+        Workweek(storedRawValue: workdayMaskRaw)
+    }
+
     @MainActor
     func makeModel() -> CityModel {
         CityModel(

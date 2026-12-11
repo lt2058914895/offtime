@@ -11,11 +11,10 @@ final class ReminderListViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     private let reminderService: CityReminderService
-    private let cityService = CityService.shared
     private let timezoneService = TimezoneService.shared
 
-    /// 城市 ID → CityModel 缓存，用于 section header 展示国旗、国家、UTC、时差、DST
-    private var cityCache: [UUID: CityModel] = [:]
+    /// 城市数据来自已提交快照，不持有 SwiftData 模型。
+    private var cityCache: [UUID: CityRecordSnapshot] = [:]
 
     init(reminderService: CityReminderService? = nil) {
         self.reminderService = reminderService ?? CityReminderService(
@@ -23,8 +22,9 @@ final class ReminderListViewModel: ObservableObject {
         )
     }
 
-    func loadReminders() async {
+    func loadReminders(cities: [CityRecordSnapshot]) async {
         isLoading = true
+        syncCities(cities)
         do {
             reminders = try await reminderService.allReminders()
         } catch {
@@ -32,7 +32,6 @@ final class ReminderListViewModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
         isNotificationDeliveryAvailable = await reminderService.isNotificationDeliveryAvailable()
-        loadCityCache()
         isLoading = false
     }
 
@@ -106,25 +105,20 @@ final class ReminderListViewModel: ObservableObject {
 
     // MARK: - 城市信息查询
 
-    private func loadCityCache() {
-        do {
-            let cities = try cityService.getAllCities()
-            cityCache = Dictionary(
-                cities.map { ($0.id, $0) },
-                uniquingKeysWith: { current, _ in current }
-            )
-        } catch {
-            cityCache = [:]
-        }
+    func syncCities(_ cities: [CityRecordSnapshot]) {
+        cityCache = Dictionary(
+            cities.map { ($0.id, $0) },
+            uniquingKeysWith: { current, _ in current }
+        )
     }
 
     /// 根据 cityID 获取城市模型
-    func city(for id: UUID) -> CityModel? {
+    func city(for id: UUID) -> CityRecordSnapshot? {
         cityCache[id]
     }
 
     /// 城市国家码：优先取模型字段，旧数据为空时从内置城市目录补全
-    func countryCode(for city: CityModel) -> String {
+    func countryCode(for city: CityRecordSnapshot) -> String {
         if !city.country.isEmpty { return city.country }
         return CityService.countryCode(cityEn: city.cityEn, timezoneId: city.timezoneId)
     }

@@ -5,13 +5,14 @@ import UniformTypeIdentifiers
 struct ClockListView: View {
     @StateObject private var viewModel = ClockListViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     /// 当前选中的 Tab（由 MainTabView 传入），用于「仅时钟 Tab 才运行 Timer」
     @Binding var activeTab: AppTab
     @State private var path = NavigationPath()
     @State private var isShowingDeleteConfirm = false
-    @State private var cityToDelete: CityModel?
+    @State private var cityToDelete: CityRecordSnapshot?
     /// 我们自己的编辑模式开关(单一数据源)。List 的原生 editMode 通过 .constant 只读传入，
     /// 避免 SwiftUI 通过双向绑定回写状态引起渲染循环 / 挂死。
     @State private var isEditing = false
@@ -21,38 +22,27 @@ struct ClockListView: View {
     @State private var dropTargetCityID: UUID?
     /// 长按城市「分享时间」要分享的文案（非空时弹出 ShareSheet）
     @State private var shareItem: ShareTextItem?
-    /// 上次见到的城市数据版本号，用于切回 Tab 时判断是否需要静默刷新
-    @State private var lastSeenCitiesRevision: Int = 0
 
     private var isIPad: Bool { horizontalSizeClass == .regular }
 
     /// 当前城市时区：作为"本地"时区基准（设置页当前城市选择后全局生效）
     private var localTimezoneId: String {
-        appEnvironment.settings.currentCityTimezoneId ?? TimeZone.current.identifier
+        appEnvironment.settings.currentLocation.timezoneId
     }
 
     private var localCityName: String? {
-        appEnvironment.settings.currentCityName
-            ?? CityService.matchCity(
-                cityName: "",
-                timezoneId: localTimezoneId
-            ).name
+        appEnvironment.settings.currentLocation.cityNames?.name
     }
 
     private var localCityEn: String? {
-        appEnvironment.settings.currentCityEn
-            ?? CityService.matchCity(
-                cityName: "",
-                timezoneId: localTimezoneId
-            ).en
+        appEnvironment.settings.currentLocation.cityNames?.en
     }
 
     /// 当前城市不作为目标城市展示；数据库记录保留，以便切换当前城市后恢复。
-    private var visibleCities: [CityModel] {
+    private var visibleCities: [CityRecordSnapshot] {
         viewModel.visibleCities(
-            currentCityName: localCityName,
-            currentCityEn: localCityEn,
-            currentTimezoneId: localTimezoneId
+            from: cityDataCoordinator.cities,
+            currentLocation: appEnvironment.settings.currentLocation
         )
     }
 
@@ -64,7 +54,7 @@ struct ClockListView: View {
         !visibleCities.isEmpty && viewModel.selectedCityIds == visibleCityIDs
     }
 
-    private var selectedCitiesForDeletion: [CityModel] {
+    private var selectedCitiesForDeletion: [CityRecordSnapshot] {
         visibleCities.filter { viewModel.selectedCityIds.contains($0.id) }
     }
 
@@ -111,11 +101,11 @@ struct ClockListView: View {
                     iphoneLayout
                 }
                 
-                if visibleCities.isEmpty && viewModel.viewState == .idle {
+                if visibleCities.isEmpty && cityDataCoordinator.viewState == .idle {
                     EmptyStateView()
                 }
                 
-                if viewModel.viewState == .loading {
+                if cityDataCoordinator.viewState == .loading {
                     LoadingView()
                 }
             }
@@ -147,8 +137,24 @@ struct ClockListView: View {
                 switch route {
                 case .cityPicker:
                     CityPickerView(onCitySelected: { city in
-                        viewModel.addCity(cityName: city.cityName, cityEn: city.cityEn, timezoneId: city.timezoneId, country: city.country)
-                        path.removeLast()
+                        Task {
+                            do {
+                                try await cityDataCoordinator.addCity(
+                                    cityName: city.cityName,
+                                    cityEn: city.cityEn,
+                                    timezoneId: city.timezoneId,
+                                    country: city.country
+                                )
+                                Haptics.success()
+                                path.removeLast()
+                            } catch CityError.alreadyExists {
+                                viewModel.errorMessage = String(localized: "clock.city.exists")
+                                Haptics.warning()
+                            } catch {
+                                viewModel.errorMessage = String(localized: "clock.add.failed")
+                                Haptics.error()
+                            }
+                        }
                     },
                     currentCityName: localCityName,
                     currentCityEn: localCityEn,
@@ -159,8 +165,8 @@ struct ClockListView: View {
                 case .citySelector:
                     EmptyView()
                 case .cityDetail(let cityId):
-                    if let city = visibleCities.first(where: { $0.id == cityId }) {
-                        CityDetailView(city: city)
+                    if let snapshot = visibleCities.first(where: { $0.id == cityId }) {
+                        CityDetailView(city: snapshot.makeModel())
                     } else {
                         EmptyView()
                     }
@@ -195,23 +201,9 @@ struct ClockListView: View {
             .onAppear {
                 // 兜底：首次显示时按当前状态校正 Timer（onChange 首次不触发）
                 updateTimer()
-                // 导入等操作会递增 citiesRevision；切回本 Tab 时若发生变化则静默刷新
-                if appEnvironment.citiesRevision != lastSeenCitiesRevision {
-                    lastSeenCitiesRevision = appEnvironment.citiesRevision
-                    Task {
-                        await viewModel.reloadCitiesSilently()
-                    }
-                }
             }
             .task {
-                await Task.yield()
-                await viewModel.loadCitiesIfNeeded()
-            }
-            .onChange(of: appEnvironment.citiesRevision) { _, newValue in
-                lastSeenCitiesRevision = newValue
-                Task {
-                    await viewModel.reloadCitiesSilently()
-                }
+                await cityDataCoordinator.loadIfNeeded()
             }
             .onChange(of: shouldRunTimer) {
                 // Timer 仅在「前台 + 时钟 Tab」运行：切到其它 Tab 或进后台时暂停，
@@ -222,7 +214,16 @@ struct ClockListView: View {
                 Button(String(localized: "common.cancel"), role: .cancel) {}
                 Button(String(localized: "common.delete"), role: .destructive) {
                     if let city = cityToDelete {
-                        viewModel.deleteCity(id: city.id)
+                        Task {
+                            do {
+                                try await cityDataCoordinator.deleteCity(id: city.id)
+                                Haptics.medium()
+                                await cleanupReminders(for: [city.id])
+                            } catch {
+                                viewModel.errorMessage = String(localized: "clock.delete.failed")
+                                Haptics.error()
+                            }
+                        }
                     }
                 }
             } message: {
@@ -231,7 +232,18 @@ struct ClockListView: View {
             .alert(String(localized: "clock.confirm.delete"), isPresented: $isShowingBatchDeleteConfirm) {
                 Button(String(localized: "common.cancel"), role: .cancel) {}
                 Button(String(localized: "common.delete"), role: .destructive) {
-                    viewModel.deleteSelectedCities()
+                    let ids = Array(viewModel.selectedCityIds)
+                    Task {
+                        do {
+                            try await cityDataCoordinator.deleteCities(ids: ids)
+                            viewModel.clearSelection()
+                            Haptics.medium()
+                            await cleanupReminders(for: ids)
+                        } catch {
+                            viewModel.errorMessage = String(localized: "clock.delete.failed")
+                            Haptics.error()
+                        }
+                    }
                 }
             } message: {
                 Text(batchDeleteMessage)
@@ -336,7 +348,7 @@ struct ClockListView: View {
         }
     }
 
-    private func clockListCell(_ city: CityModel) -> some View {
+    private func clockListCell(_ city: CityRecordSnapshot) -> some View {
         ClockListCell(
             city: city,
             time: viewModel.getLocalTime(city: city),
@@ -456,7 +468,7 @@ struct ClockListView: View {
     private func move(from source: IndexSet, to destination: Int) {
         var reordered = visibleCities
         reordered.move(fromOffsets: source, toOffset: destination)
-        viewModel.reorderCities(reordered)
+        persistReorder(reordered)
     }
 
     /// iPad 网格拖放：把来源城市移动到目标城市所在的顺序位置。
@@ -470,15 +482,35 @@ struct ClockListView: View {
         var reordered = visibleCities
         let movedCity = reordered.remove(at: sourceIndex)
         reordered.insert(movedCity, at: min(targetIndex, reordered.count))
-        viewModel.reorderCities(reordered)
+        persistReorder(reordered)
     }
 
-    private func deleteMessage(for city: CityModel?) -> String {
+    private func deleteMessage(for city: CityRecordSnapshot?) -> String {
         guard let city else {
             return String(localized: "clock.confirm.delete.message.generic")
         }
         let name = CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn)
         return String(format: String(localized: "clock.confirm.delete.message"), name)
+    }
+
+    private func persistReorder(_ visible: [CityRecordSnapshot]) {
+        let visibleIDs = Set(visible.map(\.id))
+        let hidden = cityDataCoordinator.cities.filter { !visibleIDs.contains($0.id) }
+        let orderedIDs = (visible + hidden).map(\.id)
+        Task {
+            do {
+                try await cityDataCoordinator.reorderCities(orderedIDs: orderedIDs)
+                Haptics.light()
+            } catch {
+                viewModel.errorMessage = String(localized: "clock.reorder.failed")
+            }
+        }
+    }
+
+    private func cleanupReminders(for cityIDs: [UUID]) async {
+        guard let modelContainer = appEnvironment.modelContainer else { return }
+        let service = CityReminderService(modelContainer: modelContainer)
+        try? await service.deleteReminders(cityIDs: cityIDs)
     }
     
     /// 切换管理模式；退出时清空勾选，避免残留选中状态
@@ -496,7 +528,7 @@ struct ClockListView: View {
 }
 
 struct ClockListCell: View {
-    let city: CityModel
+    let city: CityRecordSnapshot
     let time: String
     let date: String
     let weekday: String
@@ -654,7 +686,7 @@ struct ClockListCell: View {
 
 // MARK: - iPad 网格卡片
 struct ClockGridCell: View {
-    let city: CityModel
+    let city: CityRecordSnapshot
     let time: String
     let date: String
     let weekday: String
@@ -828,7 +860,7 @@ struct ClockGridCell: View {
 
 private struct ClockGridCellReorderModifier: ViewModifier {
     let isEnabled: Bool
-    let city: CityModel
+    let city: CityRecordSnapshot
     @Binding var draggingCityID: UUID?
     @Binding var dropTargetCityID: UUID?
     let onMove: (UUID, UUID) -> Void
@@ -972,4 +1004,6 @@ private func utcText(for timezoneId: String) -> String {
 
 #Preview {
     ClockListView(activeTab: .constant(.clock))
+        .environmentObject(AppEnvironment())
+        .environmentObject(CityDataCoordinator())
 }

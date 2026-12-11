@@ -352,6 +352,45 @@ enum ViewState: Equatable {
     case failure(String)
 }
 
+nonisolated enum CurrentLocation: Equatable, Sendable {
+    case systemTimezone(String)
+    case city(name: String, en: String, timezoneId: String)
+
+    var timezoneId: String {
+        switch self {
+        case .systemTimezone(let timezoneId):
+            return timezoneId
+        case .city(_, _, let timezoneId):
+            return timezoneId
+        }
+    }
+
+    var cityNames: (name: String, en: String)? {
+        guard case .city(let name, let en, _) = self else { return nil }
+        return (name, en)
+    }
+
+    static func systemTimezoneName(for timezoneId: String) -> String {
+        TimeZone(identifier: timezoneId)?.localizedName(
+            for: .generic,
+            locale: .current
+        ) ?? timezoneId
+    }
+
+    static func utcOffsetText(for timezoneId: String) -> String {
+        guard let timezone = TimeZone(identifier: timezoneId) else {
+            return timezoneId
+        }
+        let seconds = timezone.secondsFromGMT()
+        let hours = seconds / 3600
+        let minutes = abs(seconds % 3600) / 60
+        if minutes == 0 {
+            return String(format: "UTC%+d", hours)
+        }
+        return String(format: "UTC%+d:%02d", hours, minutes)
+    }
+}
+
 struct AppSettings: Equatable, Codable {
     var use24Hour: Bool
     var themeMode: ThemeMode
@@ -376,13 +415,28 @@ extension AppSettings {
         use24Hour: Locale.systemUses24Hour,
         themeMode: .system,
         widgetCustomTheme: .default,
-        currentCityTimezoneId: TimeZone.current.identifier,
+        currentCityTimezoneId: nil,
         currentCityName: nil,
         currentCityEn: nil,
         localWorkStartMinutes: MinuteTime.defaultWorkStartMinutes,
         localWorkEndMinutes: MinuteTime.defaultWorkEndMinutes,
         localWorkdayMask: Workweek.everyDay.rawValue
     )
+
+    var currentLocation: CurrentLocation {
+        let timezoneId = currentCityTimezoneId ?? TimeZone.current.identifier
+        guard let name = currentCityName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else {
+            return .systemTimezone(timezoneId)
+        }
+        let en = currentCityEn?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedEn = en.flatMap { $0.isEmpty ? nil : $0 } ?? name
+        return .city(
+            name: name,
+            en: resolvedEn,
+            timezoneId: timezoneId
+        )
+    }
 
     var localWorkHours: WorkHours {
         get {

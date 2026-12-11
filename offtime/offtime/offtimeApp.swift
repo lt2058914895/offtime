@@ -7,12 +7,11 @@ import UIKit
 struct offtimeApp: App {
     @StateObject private var appEnvironment = AppEnvironment()
     @StateObject private var proAccessService = ProAccessService.shared
-    @StateObject private var cityDataPreloader = CityDataPreloader.shared
+    @StateObject private var cityDataCoordinator = CityDataCoordinator()
     @Environment(\.scenePhase) private var scenePhase
     @State private var isRunningPostOnboardingSync = false
 
     init() {
-        MeetingCalendarExportService.cleanupExpiredTemporaryFiles()
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         // iOS 17 起 SwiftUI 的 .tint 不再控制分段控件选中段填充色，
         // 改为通过外观代理统一设置为应用主题色（蓝色）。
@@ -45,7 +44,7 @@ struct offtimeApp: App {
             }
             .environmentObject(appEnvironment)
             .environmentObject(proAccessService)
-            .environmentObject(cityDataPreloader)
+            .environmentObject(cityDataCoordinator)
             .preferredColorScheme(appEnvironment.colorScheme)
             .toast(message: Binding(
                 get: { appEnvironment.reminderSyncMessage },
@@ -66,8 +65,22 @@ struct offtimeApp: App {
             }
             .task {
                 appEnvironment.setup()
-                cityDataPreloader.start()
-                await synchronizeRuntimeStateIfReady()
+                cityDataCoordinator.configure(repository: appEnvironment.cityRepository)
+                appEnvironment.citySnapshotProvider = { [weak cityDataCoordinator] in
+                    cityDataCoordinator?.cities ?? []
+                }
+                cityDataCoordinator.onCommitted = { snapshots in
+                    appEnvironment.citiesRevision += 1
+                    appEnvironment.publishWidgetSnapshot(snapshots: snapshots)
+                }
+                await cityDataCoordinator.loadIfNeeded()
+                appEnvironment.publishWidgetSnapshot(snapshots: cityDataCoordinator.cities)
+                Task.detached(priority: .utility) {
+                    MeetingCalendarExportService.cleanupExpiredTemporaryFiles()
+                }
+                Task(priority: .utility) {
+                    await synchronizeRuntimeStateIfReady()
+                }
             }
             .onChange(of: appEnvironment.onboardingCompleted) { _, isCompleted in
                 guard isCompleted else { return }
@@ -118,11 +131,12 @@ struct offtimeApp: App {
         isRunningPostOnboardingSync = true
         defer { isRunningPostOnboardingSync = false }
 
-        await appEnvironment.migrateLegacySettingsIfNeeded()
+        await appEnvironment.migrateLegacySettingsIfNeeded(
+            snapshots: cityDataCoordinator.cities
+        )
         appEnvironment.loadSettings()
-        appEnvironment.publishWidgetSnapshot()
         await appEnvironment.synchronizeCalendarSchedules()
-        await proAccessService.load()
+        await proAccessService.prepareRuntimeEntitlements()
         await appEnvironment.synchronizeReminders(
             isProUnlocked: proAccessService.isUnlocked
         )
@@ -290,5 +304,6 @@ struct MainTabView: View {
     MainTabView()
         .environmentObject(AppEnvironment())
         .environmentObject(ProAccessService())
+        .environmentObject(CityDataCoordinator())
         .modelContainer(for: CityModel.self, inMemory: true)
 }
