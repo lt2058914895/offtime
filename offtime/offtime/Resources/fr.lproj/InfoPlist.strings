@@ -1,0 +1,5 @@
+/* OffTime - Localisation française d’Info.plist */
+
+"CFBundleDisplayName" = "OffTime";
+"NSCalendarsFullAccessUsageDescription" = "Permet d’ajouter des événements et de synchroniser leur état avec votre calendrier";
+"NSPhotoLibraryAddUsageDescription" = "Permet d’enregistrer les images des événements dans votre photothèque";

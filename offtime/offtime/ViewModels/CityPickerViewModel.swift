@@ -89,9 +89,7 @@ private nonisolated enum CityPickerCatalogBuilder {
     static let englishLocale = Locale(identifier: "en_US")
 
     static func displayLocale(localeIdentifier: String) -> Locale {
-        localeIdentifier.hasPrefix("zh")
-            ? Locale(identifier: "zh_CN")
-            : Locale(identifier: "en_US")
+        AppLocalization.locale(for: localeIdentifier)
     }
 
     static func build(cities: [CitySuggestion], localeIdentifier: String) -> CityCatalogSnapshot {
@@ -314,7 +312,7 @@ final class CityPickerViewModel: ObservableObject {
             return
         }
 
-        let localeIdentifier = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
+        let localeIdentifier = AppLocalization.languageIdentifier
         if let cache = Self.catalogCache, cache.localeIdentifier == localeIdentifier {
             applyCatalog(cache.snapshot)
         } else {

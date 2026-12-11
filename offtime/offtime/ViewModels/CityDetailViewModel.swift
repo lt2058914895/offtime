@@ -18,8 +18,47 @@ struct ContactableTimeRange: Identifiable, Equatable, Hashable {
     let endMinuteOfDay: Int
 
     var id: Int { startMinuteOfDay }
+    var durationMinutes: Int {
+        max(0, endMinuteOfDay - startMinuteOfDay)
+    }
+
     var text: String {
         "\(MinuteTime.text(startMinuteOfDay))–\(MinuteTime.text(endMinuteOfDay))"
+    }
+
+    func durationText(bundle: Bundle = .main) -> String {
+        let hours = durationMinutes / MinuteTime.minutesPerHour
+        let minutes = durationMinutes % MinuteTime.minutesPerHour
+
+        if hours == 0 {
+            return String(
+                format: bundle.localizedString(
+                    forKey: "detail.contactable.duration.minutes",
+                    value: nil,
+                    table: nil
+                ),
+                minutes
+            )
+        }
+        if minutes == 0 {
+            return String(
+                format: bundle.localizedString(
+                    forKey: "detail.contactable.duration.hours",
+                    value: nil,
+                    table: nil
+                ),
+                hours
+            )
+        }
+        return String(
+            format: bundle.localizedString(
+                forKey: "detail.contactable.duration.hoursMinutes",
+                value: nil,
+                table: nil
+            ),
+            hours,
+            minutes
+        )
     }
 }
 

@@ -3,6 +3,43 @@ import XCTest
 
 @MainActor
 final class CityDetailAvailabilityTests: XCTestCase {
+    func testContactableRangeDurationFormattingFollowsLanguage() throws {
+        let halfHour = ContactableTimeRange(
+            startMinuteOfDay: 9 * 60,
+            endMinuteOfDay: 9 * 60 + 30
+        )
+        let oneHour = ContactableTimeRange(
+            startMinuteOfDay: 9 * 60,
+            endMinuteOfDay: 10 * 60
+        )
+        let ninetyMinutes = ContactableTimeRange(
+            startMinuteOfDay: 9 * 60,
+            endMinuteOfDay: 10 * 60 + 30
+        )
+        let chinese = try localizationBundle("zh-Hans")
+        let english = try localizationBundle("en")
+        let french = try localizationBundle("fr")
+        let japanese = try localizationBundle("ja")
+
+        XCTAssertEqual(halfHour.durationMinutes, 30)
+        XCTAssertEqual(oneHour.durationMinutes, 60)
+        XCTAssertEqual(ninetyMinutes.durationMinutes, 90)
+
+        XCTAssertEqual(halfHour.durationText(bundle: chinese), "30 分钟")
+        XCTAssertEqual(oneHour.durationText(bundle: chinese), "1 小时")
+        XCTAssertEqual(ninetyMinutes.durationText(bundle: chinese), "1 小时 30 分钟")
+        XCTAssertEqual(ninetyMinutes.durationText(bundle: english), "1 hr 30 min")
+        XCTAssertEqual(ninetyMinutes.durationText(bundle: french), "1 h 30 min")
+        XCTAssertEqual(ninetyMinutes.durationText(bundle: japanese), "1時間30分")
+    }
+
+    private func localizationBundle(_ language: String) throws -> Bundle {
+        let path = try XCTUnwrap(
+            Bundle.main.path(forResource: language, ofType: "lproj")
+        )
+        return try XCTUnwrap(Bundle(path: path))
+    }
+
     func testDisjointWorkdaysUseNoCommonWorkdayStateAndBlockReminders() async throws {
         let date = try makeDate(
             timezoneId: "Asia/Shanghai",

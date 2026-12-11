@@ -59,7 +59,7 @@ enum CityDisplay {
     /// App 实际使用的本地化语言是否为中文。
     /// 进程内只解析一次：`preferredLocalizations` 每次都要访问 bundle，
     /// 小组件渲染大尺寸时一行会调用两次（主名 + 副名），6 行就是十几次。
-    static let isChineseLocale: Bool = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") ?? false
+    static let isChineseLocale: Bool = AppLocalization.languageIdentifier.hasPrefix("zh")
 
     /// 主显示名：中文环境返回 cityName，非中文环境返回 cityEn
     static func primaryName(cityName: String, cityEn: String) -> String {
@@ -89,12 +89,6 @@ enum CountryDisplay {
 
     static func name(for countryCode: String) -> String {
         guard countryCode.count == 2 else { return "" }
-        let language = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
-        let locale: Locale
-        switch language {
-        case "en": locale = Locale(identifier: "en_US")
-        default: locale = Locale(identifier: "zh_CN")
-        }
-        return locale.localizedString(forRegionCode: countryCode) ?? ""
+        return AppLocalization.locale.localizedString(forRegionCode: countryCode) ?? ""
     }
 }

@@ -1,0 +1,20 @@
+/* OffTime Widgets - Localisation française */
+
+// MARK: - Gallery
+"widget.gallery.name" = "OffTime";
+"widget.gallery.description" = "Affiche l’ordre de votre liste d’horloges ; modifiez le widget pour choisir les villes à afficher";
+
+// MARK: - Empty state
+"widget.empty.title" = "Ouvrez OffTime pour ajouter une ville";
+"widget.empty.subtitle" = "Les villes ajoutées dans l’app apparaîtront ici";
+
+// MARK: - Configuration
+"widget.intent.title" = "Villes OffTime";
+"widget.intent.description" = "Choisissez les villes affichées par ce widget ; leur ordre suit toujours votre liste d’horloges.";
+"widget.intent.cities" = "Villes à afficher";
+"widget.intent.city.type" = "Ville";
+
+// MARK: - Shared strings (TimezoneService)
+"clock.tomorrow" = "Demain";
+"clock.yesterday" = "Hier";
+"clock.dst.summer" = "Heure d’été";

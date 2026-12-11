@@ -72,6 +72,9 @@
 "detail.contactable.noNext" = "暂无可联系时间";
 "detail.contactable.everyDay" = "每天";
 "detail.contactable.dayRange" = "%@至%@";
+"detail.contactable.duration.hours" = "%d 小时";
+"detail.contactable.duration.hoursMinutes" = "%d 小时 %d 分钟";
+"detail.contactable.duration.minutes" = "%d 分钟";
 "detail.contactable.noCommonWorkday" = "没有共同可联系日";
 "detail.contactable.noCommonWorkday.title" = "你们没有共同的可联系日";
 "detail.contactable.noCommonWorkday.detail" = "你和对方没有相同的可联系日。";

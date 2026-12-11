@@ -980,13 +980,7 @@ private func flagEmoji(for countryCode: String) -> String {
 /// 当前 App 语言下的国家名
 private func appCountryName(for countryCode: String) -> String {
     guard countryCode.count == 2 else { return "" }
-    let language = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
-    let locale: Locale
-    switch language {
-    case "en": locale = Locale(identifier: "en_US")
-    default: locale = Locale(identifier: "zh_CN")
-    }
-    return locale.localizedString(forRegionCode: countryCode) ?? ""
+    return AppLocalization.locale.localizedString(forRegionCode: countryCode) ?? ""
 }
 
 struct DayNightTimeBadge: View {

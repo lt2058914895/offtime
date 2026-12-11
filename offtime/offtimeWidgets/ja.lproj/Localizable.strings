@@ -1,0 +1,20 @@
+/* OffTime Widgets - 日本語ローカライズ */
+
+// MARK: - Gallery
+"widget.gallery.name" = "OffTime";
+"widget.gallery.description" = "時計リストの表示順で都市を表示します。ウィジェットを編集して表示する都市を選択できます";
+
+// MARK: - Empty state
+"widget.empty.title" = "OffTimeを開いて都市を追加";
+"widget.empty.subtitle" = "Appで追加した都市がここに表示されます";
+
+// MARK: - Configuration
+"widget.intent.title" = "OffTimeの都市";
+"widget.intent.description" = "このウィジェットに表示する都市を選択します。表示順は常に時計リストと同じです。";
+"widget.intent.cities" = "表示する都市";
+"widget.intent.city.type" = "都市";
+
+// MARK: - Shared strings (TimezoneService)
+"clock.tomorrow" = "明日";
+"clock.yesterday" = "昨日";
+"clock.dst.summer" = "夏時間";

@@ -143,6 +143,30 @@ final class OffTimeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Adjustable"].exists)
     }
 
+    func testFrenchMultiCityCopyIsLocalized() {
+        assertMultiCityCopy(
+            language: "fr",
+            locale: "fr_FR",
+            tabLabel: "Multi-villes",
+            pageTitle: "Disponibilités multi-villes",
+            participantSubtitle: "Sélectionnez les villes à contacter",
+            contactTimeTitle: "Choisir l’heure de contact",
+            adjustableLabel: "Modifiable"
+        )
+    }
+
+    func testJapaneseMultiCityCopyIsLocalized() {
+        assertMultiCityCopy(
+            language: "ja",
+            locale: "ja_JP",
+            tabLabel: "複数都市",
+            pageTitle: "複数都市の連絡可能時間",
+            participantSubtitle: "同時に連絡する都市を選択",
+            contactTimeTitle: "連絡時間を選択",
+            adjustableLabel: "調整可能"
+        )
+    }
+
     func testMeetingDateWindowScrollsAcrossFourteenDays() {
         let app = XCUIApplication()
         app.launchArguments += ["-onboarding_completed", "YES"]
@@ -179,6 +203,41 @@ final class OffTimeUITests: XCTestCase {
         secondWeekAttachment.name = "Meeting date window after scrolling"
         secondWeekAttachment.lifetime = .keepAlways
         add(secondWeekAttachment)
+    }
+
+    private func assertMultiCityCopy(
+        language: String,
+        locale: String,
+        tabLabel: String,
+        pageTitle: String,
+        participantSubtitle: String,
+        contactTimeTitle: String,
+        adjustableLabel: String
+    ) {
+        let app = XCUIApplication()
+        app.launchArguments += [
+            "-onboarding_completed", "YES",
+            "-AppleLanguages", "(\(language))",
+            "-AppleLocale", locale
+        ]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
+        let multiCityTab = tabBar.buttons[tabLabel]
+        XCTAssertTrue(multiCityTab.waitForExistence(timeout: 5))
+        multiCityTab.tap()
+
+        XCTAssertTrue(app.navigationBars[pageTitle].waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts[participantSubtitle].waitForExistence(timeout: 3)
+        )
+
+        let firstWindow = app.buttons.matching(identifier: "meeting.window.option").firstMatch
+        XCTAssertTrue(firstWindow.waitForExistence(timeout: 3))
+        firstWindow.tap()
+        XCTAssertTrue(app.staticTexts[contactTimeTitle].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts[adjustableLabel].exists)
     }
 
     func testThemePickerUsesBottomActionSheet() {

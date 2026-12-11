@@ -6,12 +6,7 @@ enum DateDisplayFormat {
     static let yearMonthDayAndTime = "yyyy/MM/dd HH:mm"
 
     private static let formatterCache = NSCache<NSString, DateFormatter>()
-    private static var appLocale: Locale {
-        let language = Bundle.main.preferredLocalizations.first ?? "en"
-        return language.hasPrefix("zh")
-            ? Locale(identifier: "zh_CN")
-            : Locale(identifier: "en_US")
-    }
+    private static var appLocale: Locale { AppLocalization.locale }
 
     static func date(_ date: Date, timezone: TimeZone) -> String {
         let cacheKey = timezone.identifier as NSString

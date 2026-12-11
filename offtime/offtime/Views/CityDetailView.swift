@@ -416,10 +416,18 @@ struct CityDetailView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(group.ranges) { range in
-                            Text(range.text)
-                                .font(.body.weight(.medium))
-                                .monospacedDigit()
-                                .foregroundStyle(Color.accentColor)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    timeRangeText(range)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    Spacer(minLength: 0)
+                                    durationText(range, allowsWrapping: false)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    timeRangeText(range)
+                                    durationText(range, allowsWrapping: true)
+                                }
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -442,6 +450,28 @@ struct CityDetailView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(Color.accentColor.opacity(0.14), lineWidth: 0.5)
         }
+    }
+
+    private func timeRangeText(_ range: ContactableTimeRange) -> some View {
+        Text(range.text)
+            .font(.body.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(Color.accentColor)
+    }
+
+    private func durationText(
+        _ range: ContactableTimeRange,
+        allowsWrapping: Bool
+    ) -> some View {
+        let text = range.durationText()
+        return Text(text)
+            .font(.subheadline.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(Color(.systemIndigo))
+            .lineLimit(allowsWrapping ? nil : 1)
+            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: !allowsWrapping, vertical: true)
+            .accessibilityLabel(text)
     }
 
     private func unavailableScheduleContent(
@@ -1082,11 +1112,5 @@ private func flagEmoji(for countryCode: String) -> String {
 /// 当前 App 语言下的国家名
 private func appCountryName(for countryCode: String) -> String {
     guard countryCode.count == 2 else { return "" }
-    let language = Bundle.main.preferredLocalizations.first ?? "zh-Hans"
-    let locale: Locale
-    switch language {
-    case "en": locale = Locale(identifier: "en_US")
-    default: locale = Locale(identifier: "zh_CN")
-    }
-    return locale.localizedString(forRegionCode: countryCode) ?? ""
+    return AppLocalization.locale.localizedString(forRegionCode: countryCode) ?? ""
 }

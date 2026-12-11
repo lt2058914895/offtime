@@ -72,6 +72,9 @@
 "detail.contactable.noNext" = "No contactable time";
 "detail.contactable.everyDay" = "Every day";
 "detail.contactable.dayRange" = "%@–%@";
+"detail.contactable.duration.hours" = "%d hr";
+"detail.contactable.duration.hoursMinutes" = "%d hr %d min";
+"detail.contactable.duration.minutes" = "%d min";
 "detail.contactable.noCommonWorkday" = "No shared days";
 "detail.contactable.noCommonWorkday.title" = "You have no contactable days in common";
 "detail.contactable.noCommonWorkday.detail" = "Your contactable days and theirs don't overlap.";

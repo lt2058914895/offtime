@@ -216,6 +216,24 @@ final class TimezoneServiceTests: XCTestCase {
             ),
             "2026/09/16 Wed"
         )
+        XCTAssertEqual(
+            DateDisplayFormat.dateWithWeekday(
+                instant,
+                timezone: timezone,
+                locale: Locale(identifier: "fr_FR")
+            ),
+            "2026/09/16 mer."
+        )
+        XCTAssertEqual(
+            DateDisplayFormat.dateWithWeekday(
+                instant,
+                timezone: timezone,
+                locale: Locale(identifier: "ja_JP")
+            ),
+            "2026/09/16 水"
+        )
+        XCTAssertEqual(AppLocalization.locale(for: "fr").identifier, "fr_FR")
+        XCTAssertEqual(AppLocalization.locale(for: "ja").identifier, "ja_JP")
     }
 
     func testCrossDayTimeRangeKeepsStartDateAndMarksNextDay() throws {

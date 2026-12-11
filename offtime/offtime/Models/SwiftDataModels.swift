@@ -374,10 +374,7 @@ nonisolated enum CurrentLocation: Equatable, Sendable {
         guard let timezone = TimeZone(identifier: timezoneId) else {
             return timezoneId
         }
-        let language = Bundle.main.preferredLocalizations.first ?? "en"
-        let locale = Locale(
-            identifier: language.hasPrefix("zh") ? "zh_CN" : language
-        )
+        let locale = AppLocalization.locale
         return timezone.localizedName(for: .generic, locale: locale)
             ?? timezone.localizedName(for: .shortGeneric, locale: locale)
             ?? timezone.localizedName(for: .standard, locale: locale)
