@@ -416,8 +416,10 @@ struct MeetingView: View {
 
                             Text(dateAvailabilityLabel(availability.status))
                                 .font(.caption2.weight(.semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.65)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2, reservesSpace: true)
+                                .minimumScaleFactor(0.5)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .foregroundStyle(statusColor)
                         }
                         .foregroundStyle(Color.primary)
