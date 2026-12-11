@@ -11,7 +11,7 @@ extension TimezoneService {
     func getWorkingHoursOverlap(
         timezoneId: String,
         date: Date = Date(),
-        localTimezoneId: String = TimeZone.current.identifier,
+        localTimezoneId: String = TimeZone.autoupdatingCurrent.identifier,
         localWorkStart: Int = 9,
         localWorkEnd: Int = 18,
         targetWorkStart: Int = 9,
@@ -33,7 +33,7 @@ extension TimezoneService {
     func getWorkingHoursOverlap(
         timezoneId: String,
         date: Date = Date(),
-        localTimezoneId: String = TimeZone.current.identifier,
+        localTimezoneId: String = TimeZone.autoupdatingCurrent.identifier,
         localWorkStartMinutes: Int = MinuteTime.defaultWorkStartMinutes,
         localWorkEndMinutes: Int = MinuteTime.defaultWorkEndMinutes,
         targetWorkStartMinutes: Int = MinuteTime.defaultWorkStartMinutes,

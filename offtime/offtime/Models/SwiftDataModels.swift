@@ -371,10 +371,17 @@ nonisolated enum CurrentLocation: Equatable, Sendable {
     }
 
     static func systemTimezoneName(for timezoneId: String) -> String {
-        TimeZone(identifier: timezoneId)?.localizedName(
-            for: .generic,
-            locale: .current
-        ) ?? timezoneId
+        guard let timezone = TimeZone(identifier: timezoneId) else {
+            return timezoneId
+        }
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        let locale = Locale(
+            identifier: language.hasPrefix("zh") ? "zh_CN" : language
+        )
+        return timezone.localizedName(for: .generic, locale: locale)
+            ?? timezone.localizedName(for: .shortGeneric, locale: locale)
+            ?? timezone.localizedName(for: .standard, locale: locale)
+            ?? timezoneId
     }
 
     static func utcOffsetText(for timezoneId: String) -> String {
@@ -382,13 +389,20 @@ nonisolated enum CurrentLocation: Equatable, Sendable {
             return timezoneId
         }
         let seconds = timezone.secondsFromGMT()
-        let hours = seconds / 3600
-        let minutes = abs(seconds % 3600) / 60
+        let sign = seconds < 0 ? "-" : "+"
+        let absoluteSeconds = abs(seconds)
+        let hours = absoluteSeconds / 3600
+        let minutes = (absoluteSeconds % 3600) / 60
         if minutes == 0 {
-            return String(format: "UTC%+d", hours)
+            return "UTC\(sign)\(hours)"
         }
-        return String(format: "UTC%+d:%02d", hours, minutes)
+        return String(format: "UTC%@%d:%02d", sign, hours, minutes)
     }
+}
+
+nonisolated enum StoredCurrentLocation: Codable, Equatable, Sendable {
+    case systemTimezone
+    case city(name: String, en: String, timezoneId: String)
 }
 
 struct AppSettings: Equatable, Codable {
@@ -424,7 +438,7 @@ extension AppSettings {
     )
 
     var currentLocation: CurrentLocation {
-        let timezoneId = currentCityTimezoneId ?? TimeZone.current.identifier
+        let timezoneId = currentCityTimezoneId ?? TimeZone.autoupdatingCurrent.identifier
         guard let name = currentCityName?.trimmingCharacters(in: .whitespacesAndNewlines),
               !name.isEmpty else {
             return .systemTimezone(timezoneId)
@@ -436,6 +450,34 @@ extension AppSettings {
             en: resolvedEn,
             timezoneId: timezoneId
         )
+    }
+
+    var storedCurrentLocation: StoredCurrentLocation {
+        guard let timezoneId = currentCityTimezoneId,
+              let name = currentCityName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty,
+              TimeZone(identifier: timezoneId) != nil else {
+            return .systemTimezone
+        }
+        let en = currentCityEn?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .city(
+            name: name,
+            en: en.flatMap { $0.isEmpty ? nil : $0 } ?? name,
+            timezoneId: timezoneId
+        )
+    }
+
+    mutating func applyCurrentLocation(_ location: StoredCurrentLocation) {
+        switch location {
+        case .systemTimezone:
+            currentCityTimezoneId = nil
+            currentCityName = nil
+            currentCityEn = nil
+        case .city(let name, let en, let timezoneId):
+            currentCityTimezoneId = timezoneId
+            currentCityName = name
+            currentCityEn = en
+        }
     }
 
     var localWorkHours: WorkHours {

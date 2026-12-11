@@ -108,6 +108,28 @@ struct ClockListView: View {
                 if cityDataCoordinator.viewState == .loading {
                     LoadingView()
                 }
+
+                if case .failure = cityDataCoordinator.viewState {
+                    ContentUnavailableView {
+                        Label(
+                            String(localized: "clock.load.failed.title"),
+                            systemImage: "exclamationmark.triangle"
+                        )
+                    } description: {
+                        Text(
+                            cityDataCoordinator.errorMessage
+                                ?? String(localized: "db.read.failed.restart")
+                        )
+                    } actions: {
+                        Button(String(localized: "common.retry")) {
+                            Task {
+                                await cityDataCoordinator.refresh()
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .background(Color(.systemBackground))
+                }
             }
             .navigationTitle(String(localized: "clock.title"))
             .navigationBarTitleDisplayMode(.inline)

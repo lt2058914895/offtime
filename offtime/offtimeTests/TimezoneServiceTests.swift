@@ -79,6 +79,13 @@ final class TimezoneServiceTests: XCTestCase {
         XCTAssertEqual(difference.offset, "+13h45m")
     }
 
+    func testUTCOffsetPreservesNegativeHalfHourSign() throws {
+        XCTAssertEqual(
+            service.getUTCText(timezoneId: "Pacific/Marquesas"),
+            "UTC-9:30"
+        )
+    }
+
     func testWorkingHoursOverlapCountsSharedHours() throws {
         let date = try self.date(
             year: 2026,

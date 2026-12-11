@@ -37,7 +37,7 @@ enum MeetingCurrentContactStatus: Equatable {
 final class MeetingViewModel: ObservableObject {
     @Published var participants: [MeetingParticipant] = []
     @Published var selectedIDs: Set<String> = []
-    @Published var localTimezoneId: String = TimeZone.current.identifier
+    @Published var localTimezoneId: String = TimeZone.autoupdatingCurrent.identifier
     @Published var currentDate: Date = Date()
     /// 会议日期（本地自然日）
     @Published var meetingDate: Date

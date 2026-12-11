@@ -7,7 +7,7 @@ final class CurrentLocationTests: XCTestCase {
 
         XCTAssertEqual(
             location,
-            .systemTimezone(TimeZone.current.identifier)
+            .systemTimezone(TimeZone.autoupdatingCurrent.identifier)
         )
         XCTAssertNil(AppSettings.defaults.currentCityTimezoneId)
         XCTAssertNil(location.cityNames)
@@ -45,10 +45,37 @@ final class CurrentLocationTests: XCTestCase {
         )
     }
 
+    func testApplyingValidatedLocationKeepsPersistedAndInMemoryFieldsTogether() {
+        var settings = AppSettings.defaults
+
+        settings.applyCurrentLocation(.city(
+            name: "纽约",
+            en: "New York",
+            timezoneId: "America/New_York"
+        ))
+        XCTAssertEqual(
+            settings.currentLocation,
+            .city(name: "纽约", en: "New York", timezoneId: "America/New_York")
+        )
+
+        settings.applyCurrentLocation(.systemTimezone)
+        XCTAssertNil(settings.currentCityTimezoneId)
+        XCTAssertNil(settings.currentCityName)
+        XCTAssertNil(settings.currentCityEn)
+        XCTAssertNil(settings.currentLocation.cityNames)
+    }
+
     func testSystemTimezoneHasReadableNameAndOffset() {
         let timezoneId = "Asia/Shanghai"
 
         XCTAssertFalse(CurrentLocation.systemTimezoneName(for: timezoneId).isEmpty)
         XCTAssertEqual(CurrentLocation.utcOffsetText(for: timezoneId), "UTC+8")
+        XCTAssertEqual(CurrentLocation.utcOffsetText(for: "Asia/Kolkata"), "UTC+5:30")
+        XCTAssertTrue(
+            CurrentLocation.utcOffsetText(for: "America/St_Johns")
+                .hasPrefix("UTC-3:30")
+                || CurrentLocation.utcOffsetText(for: "America/St_Johns")
+                    .hasPrefix("UTC-2:30")
+        )
     }
 }

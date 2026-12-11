@@ -44,6 +44,35 @@ final class CityRepositoryTests: XCTestCase {
         XCTAssertEqual(loaded.revision, second.revision)
     }
 
+    func testLegacyFieldsAreMigratedEvenAfterPreviousLaunchStateExists() async throws {
+        let context = container.mainContext
+        let city = CityModel(
+            cityName: "纽约",
+            cityEn: "New York",
+            timezoneId: "America/New_York",
+            country: "US",
+            sortIndex: 0
+        )
+        city.workStartMinutes = nil
+        city.workEndMinutes = nil
+        city.localWorkStartMinutes = nil
+        city.localWorkEndMinutes = nil
+        city.workdayMaskRaw = nil
+        context.insert(city)
+        try context.save()
+
+        _ = try await repository.loadSnapshot()
+
+        let migrated = try XCTUnwrap(
+            try context.fetch(FetchDescriptor<CityModel>()).first
+        )
+        XCTAssertEqual(migrated.workStartMinutes, migrated.workStartHour * 60)
+        XCTAssertEqual(migrated.workEndMinutes, migrated.workEndHour * 60)
+        XCTAssertEqual(migrated.localWorkStartMinutes, migrated.localWorkStart * 60)
+        XCTAssertEqual(migrated.localWorkEndMinutes, migrated.localWorkEnd * 60)
+        XCTAssertEqual(migrated.workdayMaskRaw, Workweek.everyDay.rawValue)
+    }
+
     func testDuplicateAddDoesNotCreateAnotherRecord() async throws {
         try await repository.addCity(
             cityName: "上海",

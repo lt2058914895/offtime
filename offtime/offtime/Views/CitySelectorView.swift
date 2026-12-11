@@ -7,15 +7,18 @@ struct CitySelectorView: View {
     
     let onCitySelected: (CitySuggestion) -> Void
     let showsSystemTimezoneOption: Bool
+    let isUsingSystemTimezone: Bool
     let onUseSystemTimezone: (() -> Void)?
 
     init(
         onCitySelected: @escaping (CitySuggestion) -> Void,
         showsSystemTimezoneOption: Bool = false,
+        isUsingSystemTimezone: Bool = false,
         onUseSystemTimezone: (() -> Void)? = nil
     ) {
         self.onCitySelected = onCitySelected
         self.showsSystemTimezoneOption = showsSystemTimezoneOption
+        self.isUsingSystemTimezone = isUsingSystemTimezone
         self.onUseSystemTimezone = onUseSystemTimezone
     }
     
@@ -40,9 +43,15 @@ struct CitySelectorView: View {
                                 .foregroundStyle(Color.secondary)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.secondary)
+                        Image(
+                            systemName: isUsingSystemTimezone
+                                ? "checkmark.circle.fill"
+                                : "chevron.right"
+                        )
+                        .font(isUsingSystemTimezone ? .title3 : .caption.weight(.semibold))
+                        .foregroundStyle(
+                            isUsingSystemTimezone ? Color.accentColor : Color.secondary
+                        )
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
@@ -85,7 +94,7 @@ struct CitySelectorView: View {
     }
 
     private var systemTimezoneDetail: String {
-        let timezoneId = TimeZone.current.identifier
+        let timezoneId = TimeZone.autoupdatingCurrent.identifier
         let name = CurrentLocation.systemTimezoneName(for: timezoneId)
         let offset = CurrentLocation.utcOffsetText(for: timezoneId)
         return "\(name) · \(offset)"

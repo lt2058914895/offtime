@@ -92,7 +92,7 @@ final class TimezoneService {
             return String(format: "%02d:%02d", hour, minute)
         }
         return makeFormatter(
-            timezone: TimeZone.current,
+            timezone: TimeZone.autoupdatingCurrent,
             dateFormat: "h:mm a"
         ).string(from: date)
     }
@@ -123,12 +123,14 @@ final class TimezoneService {
     func getUTCText(timezoneId: String) -> String? {
         guard let timezone = timezone(for: timezoneId) else { return nil }
         let seconds = timezone.secondsFromGMT()
-        let hours = seconds / 3600
-        let minutes = abs(seconds % 3600) / 60
+        let sign = seconds < 0 ? "-" : "+"
+        let absoluteSeconds = abs(seconds)
+        let hours = absoluteSeconds / 3600
+        let minutes = (absoluteSeconds % 3600) / 60
         if minutes == 0 {
-            return String(format: "UTC%+d", hours)
+            return "UTC\(sign)\(hours)"
         }
-        return String(format: "UTC%+d:%02d", hours, minutes)
+        return String(format: "UTC%@%d:%02d", sign, hours, minutes)
     }
     
     // MARK: - Daytime Detection
@@ -149,7 +151,7 @@ final class TimezoneService {
             return ("", nil)
         }
 
-        let localTimezone = TimeZone.current
+        let localTimezone = TimeZone.autoupdatingCurrent
         let targetOffset = targetTimezone.secondsFromGMT(for: date)
         let localOffset = localTimezone.secondsFromGMT(for: date)
         // 以分钟为单位保留半小时等非整数时区精度

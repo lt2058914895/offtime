@@ -94,9 +94,22 @@ struct offtimeApp: App {
                     await appEnvironment.synchronizeReminders(isProUnlocked: isUnlocked)
                 }
             }
+            .onReceive(
+                NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
+            ) { _ in
+                appEnvironment.handleSystemClockChange()
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: UIApplication.significantTimeChangeNotification
+                )
+            ) { _ in
+                appEnvironment.handleSystemClockChange()
+            }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active:
+                    appEnvironment.reconcileSystemClockOnActivation()
                     guard appEnvironment.onboardingCompleted else { break }
                     Task {
                         await proAccessService.refreshEntitlements()

@@ -44,6 +44,7 @@ struct OnboardingView: View {
                         appEnvironment.switchCurrentCity(city)
                     },
                     showsSystemTimezoneOption: true,
+                    isUsingSystemTimezone: isUsingSystemTimezone,
                     onUseSystemTimezone: {
                         appEnvironment.useDeviceTimezoneForCurrentLocation()
                     }

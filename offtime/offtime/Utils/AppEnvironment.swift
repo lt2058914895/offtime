@@ -30,6 +30,8 @@ final class AppEnvironment: ObservableObject {
     private var minuteTimer: Timer?
     private let backupService = PersistentStoreBackupService()
     private let localWorkdayRescheduleCoordinator = ReminderRescheduleCoordinator()
+    private let currentLocationStore = CurrentLocationStore()
+    private var lastObservedSystemTimezoneId = TimeZone.autoupdatingCurrent.identifier
     /// 城市快照的内存提供者。Widget 必须复用已提交快照，不能再次查询数据库。
     var citySnapshotProvider: (() -> [CityRecordSnapshot])?
 
@@ -55,18 +57,29 @@ final class AppEnvironment: ObservableObject {
         } catch {
             logger.error("SwiftData 迁移失败，准备恢复备份: \(error.localizedDescription)")
 
-            do {
-                guard let backup = backupService.latestBackup(for: storeURL) else {
-                    throw CocoaError(.fileNoSuchFile)
+            var restoredContainer: ModelContainer?
+            for backup in backupService.backupCandidates(for: storeURL) {
+                do {
+                    try backupService.validateBackupForRestore(backup, for: storeURL)
+                    try backupService.restore(backup, to: storeURL)
+                    let config = ModelConfiguration(schema: schema, url: storeURL)
+                    restoredContainer = try ModelContainer(
+                        for: schema,
+                        migrationPlan: AppStoreMigrationPlan.self,
+                        configurations: [config]
+                    )
+                    logger.info("已恢复数据库备份: \(backup.lastPathComponent, privacy: .public)")
+                    break
+                } catch {
+                    logger.error(
+                        "备份 \(backup.lastPathComponent, privacy: .public) 不可用: \(error.localizedDescription)"
+                    )
                 }
-                try backupService.restore(backup, to: storeURL)
-                let config = ModelConfiguration(schema: schema, url: storeURL)
-                resolvedContainer = try ModelContainer(
-                    for: schema,
-                    migrationPlan: AppStoreMigrationPlan.self,
-                    configurations: [config]
-                )
-            } catch {
+            }
+
+            if let restoredContainer {
+                resolvedContainer = restoredContainer
+            } else {
                 logger.error("SwiftData 恢复备份后仍失败，隔离坏库: \(error.localizedDescription)")
                 _ = try? backupService.quarantineCurrentStore(at: storeURL)
 
@@ -116,6 +129,24 @@ final class AppEnvironment: ObservableObject {
         loadOnboardingState()
         guard !isUsingEphemeralStore, modelContainer != nil else { return }
         loadSettings()
+    }
+
+    /// 系统时区或系统时间发生显著变化时，主动触发视图与 Widget 重新解析“系统时区”。
+    func handleSystemClockChange() {
+        lastObservedSystemTimezoneId = TimeZone.autoupdatingCurrent.identifier
+        currentDate = Date()
+        loadSettings()
+        if onboardingCompleted {
+            publishWidgetSnapshot()
+        }
+    }
+
+    /// 进程挂起期间系统时区变化时，通知不保证补发；回到前台时主动比较。
+    func reconcileSystemClockOnActivation() {
+        guard lastObservedSystemTimezoneId != TimeZone.autoupdatingCurrent.identifier else {
+            return
+        }
+        handleSystemClockChange()
     }
 
     // MARK: - 分钟时钟
@@ -238,25 +269,19 @@ final class AppEnvironment: ObservableObject {
                 forKey: "settings_custom_widget_background_photo"
             )
         )
-        let storedCurrentCityTimezoneId = UserDefaults.standard.string(
-            forKey: "settings_currentCityTimezoneId"
-        )
-        let storedCurrentCityName = UserDefaults.standard.string(forKey: "settings_currentCityName")
-        let storedCurrentCityEn = UserDefaults.standard.string(forKey: "settings_currentCityEn")
-        let currentCityName = storedCurrentCityName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let currentCityTimezoneId: String
+        let currentLocation = currentLocationStore.load()
+        let currentCityTimezoneId: String?
+        let currentCityName: String?
         let currentCityEn: String?
-        if let currentCityName, !currentCityName.isEmpty {
-            currentCityTimezoneId = storedCurrentCityTimezoneId ?? TimeZone.current.identifier
-            let matched = CityService.matchCity(
-                cityName: currentCityName,
-                timezoneId: currentCityTimezoneId
-            )
-            currentCityEn = storedCurrentCityEn ?? matched.en
-        } else {
-            // 设备时区模式必须跟随系统变化，而不是冻结在首次选择时。
-            currentCityTimezoneId = TimeZone.current.identifier
+        switch currentLocation {
+        case .systemTimezone:
+            currentCityTimezoneId = nil
+            currentCityName = nil
             currentCityEn = nil
+        case .city(let name, let en, let timezoneId):
+            currentCityTimezoneId = timezoneId
+            currentCityName = name
+            currentCityEn = en
         }
         let localWorkdayMask = UserDefaults.standard.object(
             forKey: AppSettings.localWorkdayDefaultsKey
@@ -267,7 +292,7 @@ final class AppEnvironment: ObservableObject {
             themeMode: themeMode,
             widgetCustomTheme: widgetCustomTheme,
             currentCityTimezoneId: currentCityTimezoneId,
-            currentCityName: currentCityName?.isEmpty == false ? currentCityName : nil,
+            currentCityName: currentCityName,
             currentCityEn: currentCityEn,
             localWorkStartMinutes: localWorkHours.startMinutes,
             localWorkEndMinutes: localWorkHours.endMinutes,
@@ -280,44 +305,35 @@ final class AppEnvironment: ObservableObject {
         guard Workweek.isValidStoredRawValue(newSettings.localWorkdayMask) else {
             return
         }
+        guard let storedLocation = currentLocationStore.save(newSettings.storedCurrentLocation) else {
+            return
+        }
+        var sanitizedSettings = newSettings
+        sanitizedSettings.applyCurrentLocation(storedLocation)
+
         let localWorkdaysChanged = settings.localWorkdays != newSettings.localWorkdays
-        UserDefaults.standard.set(newSettings.use24Hour, forKey: "settings_use24Hour")
-        UserDefaults.standard.set(newSettings.themeMode.rawValue, forKey: "settings_themeMode")
-        Self.saveAccentColor(newSettings.widgetCustomTheme.accentColor, forKey: "settings_custom_widget_accent")
-        Self.saveColor(newSettings.widgetCustomTheme.customAccentColor, forKey: "settings_custom_widget_custom_accent")
-        Self.saveColor(newSettings.widgetCustomTheme.backgroundColor, forKey: "settings_custom_widget_background")
+        UserDefaults.standard.set(sanitizedSettings.use24Hour, forKey: "settings_use24Hour")
+        UserDefaults.standard.set(sanitizedSettings.themeMode.rawValue, forKey: "settings_themeMode")
+        Self.saveAccentColor(sanitizedSettings.widgetCustomTheme.accentColor, forKey: "settings_custom_widget_accent")
+        Self.saveColor(sanitizedSettings.widgetCustomTheme.customAccentColor, forKey: "settings_custom_widget_custom_accent")
+        Self.saveColor(sanitizedSettings.widgetCustomTheme.backgroundColor, forKey: "settings_custom_widget_background")
         Self.saveBackgroundPhoto(
-            newSettings.widgetCustomTheme.backgroundPhoto,
+            sanitizedSettings.widgetCustomTheme.backgroundPhoto,
             forKey: "settings_custom_widget_background_photo"
         )
-        if let timezoneId = newSettings.currentCityTimezoneId {
-            UserDefaults.standard.set(timezoneId, forKey: "settings_currentCityTimezoneId")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "settings_currentCityTimezoneId")
-        }
-        if let name = newSettings.currentCityName {
-            UserDefaults.standard.set(name, forKey: "settings_currentCityName")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "settings_currentCityName")
-        }
-        if let en = newSettings.currentCityEn {
-            UserDefaults.standard.set(en, forKey: "settings_currentCityEn")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "settings_currentCityEn")
-        }
         UserDefaults.standard.set(
-            newSettings.localWorkdays.rawValue,
+            sanitizedSettings.localWorkdays.rawValue,
             forKey: AppSettings.localWorkdayDefaultsKey
         )
         UserDefaults.standard.set(
-            newSettings.localWorkHours.startMinutes,
+            sanitizedSettings.localWorkHours.startMinutes,
             forKey: AppSettings.localWorkStartDefaultsKey
         )
         UserDefaults.standard.set(
-            newSettings.localWorkHours.endMinutes,
+            sanitizedSettings.localWorkHours.endMinutes,
             forKey: AppSettings.localWorkEndDefaultsKey
         )
-        settings = newSettings
+        settings = sanitizedSettings
         if onboardingCompleted {
             publishWidgetSnapshot()
         }
@@ -354,9 +370,8 @@ final class AppEnvironment: ObservableObject {
             return
         }
 
-        let timezoneId = defaults.string(forKey: "settings_currentCityTimezoneId")
-            ?? TimeZone.current.identifier
-        let cityName = defaults.string(forKey: "settings_currentCityName")
+        let timezoneId = settings.currentLocation.timezoneId
+        let cityName = settings.currentLocation.cityNames?.name
         let currentCity = snapshots.first { city in
             guard city.timezoneId == timezoneId else { return false }
             guard let cityName, !cityName.isEmpty else { return true }

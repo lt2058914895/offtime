@@ -15,6 +15,7 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         cityNames: [String],
         use24Hour: Bool = true,
         localTimezoneId: String = "Asia/Shanghai",
+        usesSystemTimezone: Bool = false,
         themeMode: WidgetThemeMode? = nil,
         widgetTheme: ThemeStyleConfiguration? = nil,
         updatedAt: Date = Date()
@@ -34,6 +35,7 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         return WidgetSnapshot(
             cities: cities,
             localTimezoneId: localTimezoneId,
+            usesSystemTimezone: usesSystemTimezone,
             use24Hour: use24Hour,
             themeMode: themeMode,
             widgetTheme: widgetTheme,
@@ -70,6 +72,10 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         XCTAssertFalse(baseline.hasSameContent(as: makeSnapshot(cityNames: ["上海", "东京"], use24Hour: false)))
         // 切换当前城市会改变 isLocal，组件上的「本地」标记要跟着变
         XCTAssertFalse(baseline.hasSameContent(as: makeSnapshot(cityNames: ["上海", "东京"], localTimezoneId: "Asia/Tokyo")))
+        XCTAssertFalse(baseline.hasSameContent(as: makeSnapshot(
+            cityNames: ["上海", "东京"],
+            usesSystemTimezone: true
+        )))
         XCTAssertFalse(baseline.hasSameContent(as: makeSnapshot(cityNames: ["上海", "东京"], themeMode: .dark)))
         XCTAssertFalse(baseline.hasSameContent(as: makeSnapshot(
             cityNames: ["上海", "东京"],
@@ -92,6 +98,43 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         )
 
         XCTAssertNil(snapshot.themeMode)
+        XCTAssertFalse(snapshot.usesSystemTimezone)
+        XCTAssertEqual(
+            snapshot.effectiveLocalTimezoneId(
+                systemTimeZone: try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+            ),
+            "Asia/Shanghai"
+        )
+    }
+
+    func testSystemTimezoneSnapshotResolvesCurrentDeviceTimezoneAtRenderTime() throws {
+        let snapshot = makeSnapshot(
+            cityNames: ["东京"],
+            localTimezoneId: "Asia/Shanghai",
+            usesSystemTimezone: true
+        )
+        let currentSystemTimezone = try XCTUnwrap(
+            TimeZone(identifier: "America/Los_Angeles")
+        )
+
+        XCTAssertEqual(
+            snapshot.effectiveLocalTimezoneId(systemTimeZone: currentSystemTimezone),
+            "America/Los_Angeles"
+        )
+        XCTAssertEqual(snapshot.localTimezoneId, "Asia/Shanghai")
+    }
+
+    func testSystemTimezoneFlagRoundTripsThroughJSON() throws {
+        let snapshot = makeSnapshot(
+            cityNames: ["东京"],
+            usesSystemTimezone: true
+        )
+
+        let data = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
+
+        XCTAssertTrue(decoded.usesSystemTimezone)
+        XCTAssertTrue(decoded.hasSameContent(as: snapshot))
     }
 
     func testDecodeSupportsLegacyCityHourFields() throws {

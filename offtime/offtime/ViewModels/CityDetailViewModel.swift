@@ -50,7 +50,7 @@ final class CityDetailViewModel: ObservableObject {
     @Published var localWorkdays: Workweek = .default
     @Published var targetWorkdays: Workweek = .default
     @Published var use24Hour: Bool = true
-    @Published var localTimezoneId: String = TimeZone.current.identifier
+    @Published var localTimezoneId: String = TimeZone.autoupdatingCurrent.identifier
     /// 设置页当前城市名覆盖（优先于时区反推）
     @Published var localCityNameOverride: String?
     /// 设置页当前城市英文名覆盖（优先于时区反推）

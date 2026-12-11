@@ -16,7 +16,7 @@ actor CityRepository {
         let context = modelExecutor.modelContext
         do {
             let cities = try fetchCities(in: context)
-            if migrateLegacyFieldsIfNeeded(in: cities, context: context) {
+            if migrateLegacyFieldsIfNeeded(in: cities) {
                 try commit(context)
             }
             return makeBatch(from: cities)
@@ -53,19 +53,18 @@ actor CityRepository {
             }
 
             let nextSortIndex = (cities.map(\.sortIndex).max() ?? -1) + 1
-            context.insert(
-                CityModel(
-                    cityName: cityName,
-                    cityEn: cityEn,
-                    timezoneId: timezoneId,
-                    country: country,
-                    sortIndex: nextSortIndex,
-                    workdayMaskRaw: resolvedWorkdays.rawValue
-                )
+            let city = CityModel(
+                cityName: cityName,
+                cityEn: cityEn,
+                timezoneId: timezoneId,
+                country: country,
+                sortIndex: nextSortIndex,
+                workdayMaskRaw: resolvedWorkdays.rawValue
             )
+            context.insert(city)
             try commit(context)
             revision &+= 1
-            return makeBatch(from: try fetchCities(in: context))
+            return makeBatch(from: cities + [city])
         } catch {
             context.rollback()
             throw Self.map(error)
@@ -92,13 +91,14 @@ actor CityRepository {
                 throw CityError.notFound
             }
 
+            let remainingCities = cities.filter { !uniqueIDs.contains($0.id) }
             for id in uniqueIDs {
                 guard let city = byID[id] else { throw CityError.notFound }
                 context.delete(city)
             }
             try commit(context)
             revision &+= 1
-            return makeBatch(from: try fetchCities(in: context))
+            return makeBatch(from: remainingCities)
         } catch {
             context.rollback()
             throw Self.map(error)
@@ -120,13 +120,16 @@ actor CityRepository {
             }
 
             let byID = Dictionary(uniqueKeysWithValues: cities.map { ($0.id, $0) })
+            var orderedCities: [CityModel] = []
+            orderedCities.reserveCapacity(orderedIDs.count)
             for (index, id) in orderedIDs.enumerated() {
                 guard let city = byID[id] else { throw CityError.notFound }
                 city.sortIndex = index
+                orderedCities.append(city)
             }
             try commit(context)
             revision &+= 1
-            return makeBatch(from: try fetchCities(in: context))
+            return makeBatch(from: orderedCities)
         } catch {
             context.rollback()
             throw Self.map(error)
@@ -144,12 +147,8 @@ actor CityRepository {
             guard Workweek.isValidStoredRawValue(workdays.rawValue) else {
                 throw CityError.invalidWorkweek
             }
-            let idToFind = id
-            var descriptor = FetchDescriptor<CityModel>(
-                predicate: #Predicate { $0.id == idToFind }
-            )
-            descriptor.fetchLimit = 1
-            guard let city = try context.fetch(descriptor).first else {
+            let cities = try fetchCities(in: context)
+            guard let city = cities.first(where: { $0.id == id }) else {
                 throw CityError.notFound
             }
 
@@ -157,7 +156,7 @@ actor CityRepository {
             let workdaysChanged = city.workdays != workdays
             guard workdaysChanged || city.workHours != sanitizedHours else {
                 return (
-                    makeBatch(from: try fetchCities(in: context)),
+                    makeBatch(from: cities),
                     false
                 )
             }
@@ -166,7 +165,7 @@ actor CityRepository {
             try commit(context)
             revision &+= 1
             return (
-                makeBatch(from: try fetchCities(in: context)),
+                makeBatch(from: cities),
                 workdaysChanged
             )
         } catch {
@@ -184,7 +183,14 @@ actor CityRepository {
 
     private func makeBatch(from cities: [CityModel]) -> CitySnapshotBatch {
         CitySnapshotBatch(
-            cities: cities.map(CityRecordSnapshot.init(city:)),
+            cities: cities
+                .sorted {
+                    if $0.sortIndex == $1.sortIndex {
+                        return $0.id.uuidString < $1.id.uuidString
+                    }
+                    return $0.sortIndex < $1.sortIndex
+                }
+                .map(CityRecordSnapshot.init(city:)),
             revision: revision
         )
     }
@@ -195,8 +201,7 @@ actor CityRepository {
 
     /// 兼容旧版本字段的读取回退仍然保留；写回只在这里发生，且不占用主线程。
     private func migrateLegacyFieldsIfNeeded(
-        in cities: [CityModel],
-        context: ModelContext
+        in cities: [CityModel]
     ) -> Bool {
         var didChange = false
         for city in cities {

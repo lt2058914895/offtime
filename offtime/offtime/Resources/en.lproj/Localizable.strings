@@ -15,6 +15,7 @@
 "common.back" = "Back";
 "common.ok" = "OK";
 "common.close" = "Close";
+"common.retry" = "Retry";
 
 // MARK: - Database Error
 "db.read.failed" = "Failed to read database";
@@ -50,6 +51,7 @@
 "clock.city.exists" = "City already exists";
 "clock.add.failed" = "Failed to add city";
 "clock.delete.failed" = "Failed to delete city";
+"clock.load.failed.title" = "Failed to Load Clocks";
 
 // MARK: - Contactable Hours
 "clock.working.now" = "Reachable";
@@ -326,7 +328,7 @@
 "settings.identity.section" = "My City & Contactable Hours";
 "settings.reminders.section" = "Reminders & Appearance";
 "settings.support.section" = "Support";
-"settings.current.city" = "Current City";
+"settings.current.city" = "Local Time";
 "settings.current.city.system" = "System Time Zone";
 "settings.work.hours" = "My Contactable Hours";
 "settings.work.hours.row" = "Contactable Hours";

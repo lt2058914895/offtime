@@ -120,10 +120,69 @@ extension WidgetCitySnapshot: Codable {
 nonisolated struct WidgetSnapshot: Codable, Hashable {
     let cities: [WidgetCitySnapshot]
     let localTimezoneId: String
+    /// true 表示 localTimezoneId 只是发布时快照，渲染时必须跟随设备当前时区。
+    let usesSystemTimezone: Bool
     let use24Hour: Bool
     var themeMode: WidgetThemeMode?
     var widgetTheme: ThemeStyleConfiguration?
     let updatedAt: Date
+
+    init(
+        cities: [WidgetCitySnapshot],
+        localTimezoneId: String,
+        usesSystemTimezone: Bool = false,
+        use24Hour: Bool,
+        themeMode: WidgetThemeMode?,
+        widgetTheme: ThemeStyleConfiguration?,
+        updatedAt: Date
+    ) {
+        self.cities = cities
+        self.localTimezoneId = localTimezoneId
+        self.usesSystemTimezone = usesSystemTimezone
+        self.use24Hour = use24Hour
+        self.themeMode = themeMode
+        self.widgetTheme = widgetTheme
+        self.updatedAt = updatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case cities
+        case localTimezoneId
+        case usesSystemTimezone
+        case use24Hour
+        case themeMode
+        case widgetTheme
+        case updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cities = try container.decode([WidgetCitySnapshot].self, forKey: .cities)
+        localTimezoneId = try container.decode(String.self, forKey: .localTimezoneId)
+        // 旧版本没有该字段：固定到已保存的时区，行为与升级前保持一致。
+        usesSystemTimezone = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .usesSystemTimezone
+        ) ?? false
+        use24Hour = try container.decode(Bool.self, forKey: .use24Hour)
+        themeMode = try container.decodeIfPresent(WidgetThemeMode.self, forKey: .themeMode)
+        widgetTheme = try container.decodeIfPresent(
+            ThemeStyleConfiguration.self,
+            forKey: .widgetTheme
+        )
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(cities, forKey: .cities)
+        try container.encode(localTimezoneId, forKey: .localTimezoneId)
+        try container.encode(usesSystemTimezone, forKey: .usesSystemTimezone)
+        try container.encode(use24Hour, forKey: .use24Hour)
+        try container.encodeIfPresent(themeMode, forKey: .themeMode)
+        try container.encodeIfPresent(widgetTheme, forKey: .widgetTheme)
+        try container.encode(updatedAt, forKey: .updatedAt)
+    }
 }
 
 extension WidgetSnapshot {
@@ -133,13 +192,20 @@ extension WidgetSnapshot {
     nonisolated func hasSameContent(as other: WidgetSnapshot) -> Bool {
         cities == other.cities
             && localTimezoneId == other.localTimezoneId
+            && usesSystemTimezone == other.usesSystemTimezone
             && use24Hour == other.use24Hour
             && themeMode == other.themeMode
             && widgetTheme == other.widgetTheme
     }
 
+    nonisolated func effectiveLocalTimezoneId(
+        systemTimeZone: TimeZone = .autoupdatingCurrent
+    ) -> String {
+        usesSystemTimezone ? systemTimeZone.identifier : localTimezoneId
+    }
+
     static func fallback(date: Date = Date()) -> WidgetSnapshot {
-        let timezone = TimeZone.current
+        let timezone = TimeZone.autoupdatingCurrent
         let rawName = timezone.identifier.split(separator: "/").last.map(String.init) ?? timezone.identifier
         let cityName = rawName.replacingOccurrences(of: "_", with: " ")
         let city = WidgetCitySnapshot(
@@ -156,6 +222,7 @@ extension WidgetSnapshot {
         return WidgetSnapshot(
             cities: [city],
             localTimezoneId: timezone.identifier,
+            usesSystemTimezone: true,
             use24Hour: true,
             themeMode: nil,
             widgetTheme: nil,
@@ -168,12 +235,13 @@ extension WidgetSnapshot {
     /// 而不是伪装成一个真实城市，掩盖数据链路的问题。
     static func empty(
         use24Hour: Bool = true,
-        localTimezoneId: String = TimeZone.current.identifier,
+        localTimezoneId: String = TimeZone.autoupdatingCurrent.identifier,
         date: Date = Date()
     ) -> WidgetSnapshot {
         WidgetSnapshot(
             cities: [],
             localTimezoneId: localTimezoneId,
+            usesSystemTimezone: true,
             use24Hour: use24Hour,
             themeMode: nil,
             widgetTheme: nil,
@@ -222,6 +290,7 @@ extension WidgetSnapshot {
         return WidgetSnapshot(
             cities: cities,
             localTimezoneId: localTimezoneId,
+            usesSystemTimezone: false,
             use24Hour: true,
             themeMode: nil,
             widgetTheme: nil,

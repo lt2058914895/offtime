@@ -1,3 +1,5 @@
+import SQLite3
+import SwiftData
 import XCTest
 @testable import offtime
 
@@ -22,9 +24,8 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testCreateBackupCopiesStoreSidecarsAndManifest() throws {
-        try "database".write(to: storeURL, atomically: true, encoding: .utf8)
-        try "wal".write(to: walURL, atomically: true, encoding: .utf8)
+    func testCreateBackupCreatesConsistentDatabaseAndManifest() throws {
+        try writeStore(value: "database")
 
         let backup = try service.createBackup(
             for: storeURL,
@@ -34,15 +35,10 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
 
         let backupURL = try XCTUnwrap(backup)
         XCTAssertEqual(backupURL.lastPathComponent, "backup-20260905-000000-000")
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: backupURL.appendingPathComponent("default.store").path
-        ))
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: backupURL.appendingPathComponent("default.store-wal").path
-        ))
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: backupURL.appendingPathComponent("manifest.json").path
-        ))
+        let backupStoreURL = backupURL.appendingPathComponent("default.store")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backupStoreURL.path))
+        XCTAssertEqual(try readStoreValue(at: backupStoreURL), "database")
+
         let manifestData = try Data(
             contentsOf: backupURL.appendingPathComponent("manifest.json")
         )
@@ -50,10 +46,16 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         decoder.dateDecodingStrategy = .iso8601
         let manifest = try decoder.decode(StoreBackupManifest.self, from: manifestData)
         XCTAssertEqual(manifest.schemaVersion, AppStoreSchemaV2.versionIdentifier.description)
+        XCTAssertFalse(
+            try FileManager.default.contentsOfDirectory(
+                atPath: service.backupDirectory(for: storeURL).path
+            )
+                .contains(where: { $0.hasPrefix(".staging-") })
+        )
     }
 
     func testCreateBackupIfNeededCreatesFirstBackup() throws {
-        try "database".write(to: storeURL, atomically: true, encoding: .utf8)
+        try writeStore(value: "database")
 
         let backup = try service.createBackupIfNeeded(
             for: storeURL,
@@ -65,7 +67,7 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
     }
 
     func testCreateBackupIfNeededSkipsBackupWithinMinimumInterval() throws {
-        try "database".write(to: storeURL, atomically: true, encoding: .utf8)
+        try writeStore(value: "database")
         _ = try service.createBackupIfNeeded(
             for: storeURL,
             date: date(year: 2026, month: 9, day: 5),
@@ -83,7 +85,7 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
     }
 
     func testCreateBackupIfNeededCreatesBackupAfterMinimumInterval() throws {
-        try "database".write(to: storeURL, atomically: true, encoding: .utf8)
+        try writeStore(value: "database")
         _ = try service.createBackupIfNeeded(
             for: storeURL,
             date: date(year: 2026, month: 9, day: 5),
@@ -100,8 +102,8 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         XCTAssertEqual(service.backupURLs(for: storeURL).count, 2)
     }
 
-    func testLatestBackupReturnsNewestBackup() throws {
-        try "database".write(to: storeURL, atomically: true, encoding: .utf8)
+    func testLatestBackupReturnsNewestCompleteBackup() throws {
+        try writeStore(value: "database")
 
         let older = try service.createBackup(
             for: storeURL,
@@ -118,10 +120,27 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         XCTAssertNotEqual(service.latestBackup(for: storeURL), older)
     }
 
+    func testIncompleteNewestBackupIsSkippedForRestore() throws {
+        try writeStore(value: "database")
+        let older = try XCTUnwrap(try service.createBackup(
+            for: storeURL,
+            date: date(year: 2026, month: 9, day: 4),
+            keepCount: 5
+        ))
+        let incomplete = service.backupDirectory(for: storeURL)
+            .appendingPathComponent("backup-20260905-000000-000", isDirectory: true)
+        try FileManager.default.createDirectory(at: incomplete, withIntermediateDirectories: true)
+        try Data("partial".utf8).write(
+            to: incomplete.appendingPathComponent("default.store")
+        )
+
+        XCTAssertEqual(service.latestBackup(for: storeURL), older)
+        XCTAssertEqual(service.backupCandidates(for: storeURL), [older])
+    }
+
     func testCleanupOldBackupsKeepsRequestedCount() throws {
-        try "database".write(to: storeURL, atomically: true, encoding: .utf8)
-        let days = [1, 2, 3]
-        for day in days {
+        try writeStore(value: "database")
+        for day in [1, 2, 3] {
             _ = try service.createBackup(
                 for: storeURL,
                 date: date(year: 2026, month: 9, day: day),
@@ -138,24 +157,19 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         )
     }
 
-    func testRestoreReplacesStoreAndQuarantinesReplacedFiles() throws {
-        try "database".write(to: storeURL, atomically: true, encoding: .utf8)
-        try "wal".write(to: walURL, atomically: true, encoding: .utf8)
+    func testRestoreReplacesStoreAndQuarantinesReplacedDatabase() throws {
+        try writeStore(value: "database")
         let backup = try XCTUnwrap(try service.createBackup(
             for: storeURL,
             date: date(year: 2026, month: 9, day: 5),
             keepCount: 3
         ))
 
-        try "broken-database".write(to: storeURL, atomically: true, encoding: .utf8)
-        try "new-wal".write(to: walURL, atomically: true, encoding: .utf8)
-
+        try writeStore(value: "broken-database")
+        try service.validateBackupForRestore(backup, for: storeURL)
         try service.restore(backup, to: storeURL)
 
-        let restored = try String(contentsOf: storeURL, encoding: .utf8)
-        let restoredWAL = try String(contentsOf: walURL, encoding: .utf8)
-        XCTAssertEqual(restored, "database")
-        XCTAssertEqual(restoredWAL, "wal")
+        XCTAssertEqual(try readStoreValue(at: storeURL), "database")
 
         let replacedDirectory = try XCTUnwrap(try FileManager.default.contentsOfDirectory(
             at: backup,
@@ -163,11 +177,67 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         )
         .filter { $0.lastPathComponent.hasPrefix("replaced-") }
         .first)
-        let replacedDatabase = try String(
-            contentsOf: replacedDirectory.appendingPathComponent("default.store"),
-            encoding: .utf8
+        XCTAssertEqual(
+            try readStoreValue(at: replacedDirectory.appendingPathComponent("default.store")),
+            "broken-database"
         )
-        XCTAssertEqual(replacedDatabase, "broken-database")
+    }
+
+    func testValidateBackupRejectsCorruptSQLiteFile() throws {
+        try writeStore(value: "database")
+        let backup = try XCTUnwrap(try service.createBackup(
+            for: storeURL,
+            date: date(year: 2026, month: 9, day: 5),
+            keepCount: 3
+        ))
+        try Data("not-a-sqlite-database".utf8).write(
+            to: backup.appendingPathComponent("default.store")
+        )
+
+        XCTAssertThrowsError(
+            try service.validateBackupForRestore(backup, for: storeURL)
+        )
+    }
+
+    @MainActor
+    func testBackupFromLiveSwiftDataStoreCanBeOpened() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
+        do {
+            let container = try ModelContainer(
+                for: schema,
+                migrationPlan: AppStoreMigrationPlan.self,
+                configurations: [ModelConfiguration(schema: schema, url: storeURL)]
+            )
+            container.mainContext.insert(CityModel(
+                cityName: "东京",
+                cityEn: "Tokyo",
+                timezoneId: "Asia/Tokyo",
+                country: "JP"
+            ))
+            try container.mainContext.save()
+        }
+
+        let backup = try XCTUnwrap(try service.createBackup(
+            for: storeURL,
+            date: date(year: 2026, month: 9, day: 5),
+            keepCount: 3
+        ))
+        try service.validateBackupForRestore(backup, for: storeURL)
+
+        let restoredContainer = try ModelContainer(
+            for: schema,
+            migrationPlan: AppStoreMigrationPlan.self,
+            configurations: [
+                ModelConfiguration(
+                    schema: schema,
+                    url: backup.appendingPathComponent("default.store")
+                )
+            ]
+        )
+        let cities = try restoredContainer.mainContext.fetch(
+            FetchDescriptor<CityModel>()
+        )
+        XCTAssertEqual(cities.map(\.cityEn), ["Tokyo"])
     }
 
     func testMigrationPlanRegistersV1AndCurrentSchema() {
@@ -180,8 +250,93 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         XCTAssertEqual(AppStoreSchemaV2.models.count, 3)
     }
 
-    private func backupURLs() throws -> [URL] {
-        service.backupURLs(for: storeURL)
+    private func writeStore(value: String) throws {
+        try removeStoreFiles()
+
+        var database: OpaquePointer?
+        guard sqlite3_open_v2(
+            storeURL.path,
+            &database,
+            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
+            nil
+        ) == SQLITE_OK else {
+            throw sqliteError(database)
+        }
+        defer { sqlite3_close_v2(database) }
+
+        try execute("PRAGMA journal_mode=WAL", database: database)
+        try execute(
+            "CREATE TABLE entries (value TEXT NOT NULL)",
+            database: database
+        )
+        try execute(
+            "INSERT INTO entries (value) VALUES ('\(value)')",
+            database: database
+        )
+    }
+
+    private func readStoreValue(at url: URL) throws -> String {
+        var database: OpaquePointer?
+        guard sqlite3_open_v2(
+            url.path,
+            &database,
+            SQLITE_OPEN_READONLY,
+            nil
+        ) == SQLITE_OK else {
+            throw sqliteError(database)
+        }
+        defer { sqlite3_close_v2(database) }
+
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(
+            database,
+            "SELECT value FROM entries LIMIT 1",
+            -1,
+            &statement,
+            nil
+        ) == SQLITE_OK else {
+            throw sqliteError(database)
+        }
+        defer { sqlite3_finalize(statement) }
+
+        guard sqlite3_step(statement) == SQLITE_ROW,
+              let value = sqlite3_column_text(statement, 0) else {
+            throw sqliteError(database)
+        }
+        return String(cString: value)
+    }
+
+    private func execute(_ sql: String, database: OpaquePointer?) throws {
+        var errorMessage: UnsafeMutablePointer<CChar>?
+        guard sqlite3_exec(database, sql, nil, nil, &errorMessage) == SQLITE_OK else {
+            let message = errorMessage.map { String(cString: $0) }
+                ?? "Unknown SQLite error"
+            sqlite3_free(errorMessage)
+            throw NSError(
+                domain: "PersistentStoreBackupServiceTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )
+        }
+    }
+
+    private func sqliteError(_ database: OpaquePointer?) -> NSError {
+        let message = database.map { String(cString: sqlite3_errmsg($0)) }
+            ?? "Unknown SQLite error"
+        return NSError(
+            domain: "PersistentStoreBackupServiceTests",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+    }
+
+    private func removeStoreFiles() throws {
+        for suffix in ["", "-wal", "-shm"] {
+            let url = URL(fileURLWithPath: storeURL.path + suffix)
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+        }
     }
 
     private func date(year: Int, month: Int, day: Int, hour: Int = 0) -> Date {
@@ -193,9 +348,5 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
         return calendar.date(from: components) ?? Date()
-    }
-
-    private var walURL: URL {
-        URL(fileURLWithPath: storeURL.path + "-wal")
     }
 }

@@ -15,6 +15,7 @@
 "common.back" = "返回";
 "common.ok" = "好";
 "common.close" = "关闭";
+"common.retry" = "重试";
 
 // MARK: - Database Error
 "db.read.failed" = "数据库读取失败";
@@ -50,6 +51,7 @@
 "clock.city.exists" = "该城市已存在";
 "clock.add.failed" = "添加城市失败";
 "clock.delete.failed" = "删除城市失败";
+"clock.load.failed.title" = "时钟数据加载失败";
 
 // MARK: - Contactable Hours
 "clock.working.now" = "可联系";
@@ -326,7 +328,7 @@
 "settings.identity.section" = "我的城市与可联系时间";
 "settings.reminders.section" = "提醒与显示";
 "settings.support.section" = "支持";
-"settings.current.city" = "当前城市";
+"settings.current.city" = "本地时间";
 "settings.current.city.system" = "系统时区";
 "settings.work.hours" = "我的可联系时间";
 "settings.work.hours.row" = "可联系时间";

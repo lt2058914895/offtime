@@ -71,6 +71,7 @@ struct OffTimeProvider: AppIntentTimelineProvider {
         return WidgetSnapshot(
             cities: cities,
             localTimezoneId: base.localTimezoneId,
+            usesSystemTimezone: base.usesSystemTimezone,
             use24Hour: base.use24Hour,
             themeMode: base.themeMode,
             widgetTheme: base.widgetTheme,
@@ -587,7 +588,7 @@ struct OffTimeWidgetView: View {
     /// 与本地城市的时差和跨天提示；同一时区返回 0h。
     private func timeDifference(for city: WidgetCitySnapshot) -> (offset: String, crossDay: String?)? {
         let difference = TimezoneService.shared.getTimeDifferenceBetween(
-            sourceTimezoneId: snapshot.localTimezoneId,
+            sourceTimezoneId: snapshot.effectiveLocalTimezoneId(),
             targetTimezoneId: city.timezoneId,
             date: entry.date
         )

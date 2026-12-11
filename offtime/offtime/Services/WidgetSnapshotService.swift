@@ -8,6 +8,7 @@ nonisolated enum WidgetSnapshotService {
     @MainActor
     static func publish(snapshots: [CityRecordSnapshot], settings: AppSettings) {
         let localTimezoneId = settings.currentLocation.timezoneId
+        let usesSystemTimezone = settings.currentLocation.cityNames == nil
         let use24Hour = settings.use24Hour
         let themeMode = WidgetThemeMode(rawValue: settings.themeMode.rawValue)
         let widgetTheme = settings.widgetCustomTheme
@@ -18,6 +19,7 @@ nonisolated enum WidgetSnapshotService {
             await WidgetSnapshotPublisher.shared.publish(
                 snapshots: snapshots,
                 localTimezoneId: localTimezoneId,
+                usesSystemTimezone: usesSystemTimezone,
                 currentCityName: currentCityName,
                 currentCityEn: currentCityEn,
                 use24Hour: use24Hour,
@@ -30,6 +32,7 @@ nonisolated enum WidgetSnapshotService {
     nonisolated fileprivate static func publishSnapshot(
         snapshots: [CityRecordSnapshot],
         localTimezoneId: String,
+        usesSystemTimezone: Bool,
         currentCityName: String?,
         currentCityEn: String?,
         use24Hour: Bool,
@@ -63,6 +66,7 @@ nonisolated enum WidgetSnapshotService {
         let snapshot = WidgetSnapshot(
             cities: widgetCities,
             localTimezoneId: localTimezoneId,
+            usesSystemTimezone: usesSystemTimezone,
             use24Hour: use24Hour,
             themeMode: themeMode,
             widgetTheme: widgetTheme,
@@ -88,6 +92,7 @@ private actor WidgetSnapshotPublisher {
     func publish(
         snapshots: [CityRecordSnapshot],
         localTimezoneId: String,
+        usesSystemTimezone: Bool,
         currentCityName: String?,
         currentCityEn: String?,
         use24Hour: Bool,
@@ -97,6 +102,7 @@ private actor WidgetSnapshotPublisher {
         WidgetSnapshotService.publishSnapshot(
             snapshots: snapshots,
             localTimezoneId: localTimezoneId,
+            usesSystemTimezone: usesSystemTimezone,
             currentCityName: currentCityName,
             currentCityEn: currentCityEn,
             use24Hour: use24Hour,

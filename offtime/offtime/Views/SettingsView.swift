@@ -423,6 +423,7 @@ struct SettingsView: View {
                     appEnvironment.switchCurrentCity(city)
                 },
                 showsSystemTimezoneOption: true,
+                isUsingSystemTimezone: appEnvironment.settings.currentLocation.cityNames == nil,
                 onUseSystemTimezone: {
                     appEnvironment.useDeviceTimezoneForCurrentLocation()
                 }
