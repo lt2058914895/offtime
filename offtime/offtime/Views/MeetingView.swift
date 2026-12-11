@@ -1141,13 +1141,13 @@ private struct MeetingWindowDetailSheet: View {
         identifier: String,
         onSelect: @escaping (Date) -> Void
     ) -> some View {
-        Menu {
-            ForEach(options, id: \.self) { option in
-                Button(startTimeText(option)) {
-                    onSelect(option)
-                }
-            }
-        } label: {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(.systemGray6))
+
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.12), lineWidth: 1)
+
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 4) {
                     Text(title)
@@ -1170,16 +1170,25 @@ private struct MeetingWindowDetailSheet: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(Color(.systemGray6))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.12), lineWidth: 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+            Menu {
+                ForEach(options, id: \.self) { option in
+                    Button(startTimeText(option)) {
+                        onSelect(option)
+                    }
+                }
+            } label: {
+                Color.clear
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(identifier)
+            .accessibilityLabel("\(title), \(startTimeText(selection))")
+            .frame(maxWidth: .infinity, minHeight: 64)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier)
     }
 
     private var windowRangeText: String {
