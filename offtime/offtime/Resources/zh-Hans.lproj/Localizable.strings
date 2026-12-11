@@ -166,7 +166,7 @@
 
 // MARK: - Meeting
 "meeting.participants.title" = "城市";
-"meeting.participants.subtitle" = "选择需要协调时间的城市";
+"meeting.participants.subtitle" = "选择需要联系的城市";
 "meeting.participants.hint" = "在时钟页添加更多城市，即可一起查找";
 "meeting.local.badge" = "本地";
 "meeting.settings.duration.format" = "%d 分钟";
@@ -199,6 +199,7 @@
 "meeting.detail.title" = "共同可联系窗口详情";
 "meeting.detail.subtitle" = "各城市对应时间";
 "meeting.detail.time" = "联系时间";
+"meeting.detail.time.adjustable" = "(可调整)";
 "meeting.detail.start" = "开始";
 "meeting.detail.end" = "结束";
 "meeting.detail.share" = "分享日程";

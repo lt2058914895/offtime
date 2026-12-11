@@ -736,7 +736,6 @@ private struct MeetingWindowDetailSheet: View {
                 VStack(spacing: 12) {
                     overviewCard
                     timeSelectionCard
-                    selectedTimeCard
                     cityTimeCard
                 }
                 .padding(.horizontal, 16)
@@ -834,8 +833,14 @@ private struct MeetingWindowDetailSheet: View {
 
     private var timeSelectionCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "meeting.detail.time"))
-                .font(.subheadline.weight(.semibold))
+            HStack(alignment: .bottom, spacing: 5) {
+                Text(String(localized: "meeting.detail.time"))
+                    .font(.subheadline.weight(.semibold))
+
+                Text(String(localized: "meeting.detail.time.adjustable"))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(.secondary)
+            }
 
             timeMenu(
                 title: String(localized: "meeting.detail.start"),
@@ -853,7 +858,7 @@ private struct MeetingWindowDetailSheet: View {
 
             Text(meetingDurationText(selectedDurationMinutes))
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(Color.primary.opacity(0.78))
+                .foregroundColor(.secondary)
                 .monospacedDigit()
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .accessibilityIdentifier("meeting.detail.duration")
@@ -863,27 +868,28 @@ private struct MeetingWindowDetailSheet: View {
         .cornerRadius(16)
     }
 
-    private var selectedTimeCard: some View {
-        Text("\(meetingDateString) \(meetingTimeText(selectedStartDate))")
-            .font(.title3.weight(.semibold))
-            .foregroundColor(.primary)
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(16)
-            .background(Color(.secondarySystemGroupedBackground))
-            .cornerRadius(16)
-    }
-
     private var cityTimeCard: some View {
         let detail = makeDetail(selectedStartDate, selectedDurationMinutes)
         return VStack(spacing: 0) {
+            Text("\(meetingDateString) \(meetingTimeText(selectedStartDate))")
+                .font(.title3.weight(.semibold))
+                .foregroundColor(.primary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .accessibilityIdentifier("meeting.detail.selectedTime")
+
+            Divider()
+
             Text(String(localized: "meeting.detail.subtitle"))
-                .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
 
             ForEach(detail.rows) { row in
                 cityRow(row)
@@ -902,7 +908,8 @@ private struct MeetingWindowDetailSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(CityDisplay.primaryName(cityName: row.cityName, cityEn: row.cityEn))
-                        .font(.body.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                     if row.isLocal {
                         Text(String(localized: "meeting.local.badge"))
@@ -925,7 +932,8 @@ private struct MeetingWindowDetailSheet: View {
 
             VStack(alignment: .trailing, spacing: 5) {
                 Text(row.timeText)
-                    .font(.body.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                     .monospacedDigit()
                     .multilineTextAlignment(.trailing)
                     .lineLimit(2)

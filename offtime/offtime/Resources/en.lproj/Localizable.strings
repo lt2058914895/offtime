@@ -166,7 +166,7 @@
 
 // MARK: - Meeting
 "meeting.participants.title" = "Cities";
-"meeting.participants.subtitle" = "Select cities whose schedules you want to coordinate";
+"meeting.participants.subtitle" = "Select the cities you need to contact";
 "meeting.participants.hint" = "Add cities in the Clock tab to compare more schedules.";
 "meeting.local.badge" = "Local";
 "meeting.settings.duration.format" = "%d min";
@@ -199,6 +199,7 @@
 "meeting.detail.title" = "Shared Contactable Window Details";
 "meeting.detail.subtitle" = "Local time in each city";
 "meeting.detail.time" = "Contact Time";
+"meeting.detail.time.adjustable" = "(Adjustable)";
 "meeting.detail.start" = "Start";
 "meeting.detail.end" = "End";
 "meeting.detail.share" = "Share Time";
