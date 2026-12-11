@@ -89,8 +89,10 @@ final class OffTimeUITests: XCTestCase {
         XCTAssertTrue(tabBar.waitForExistence(timeout: 5))
         let meetingTab = tabBar.buttons.element(boundBy: 2)
         XCTAssertTrue(meetingTab.waitForExistence(timeout: 5))
+        XCTAssertEqual(meetingTab.label, "多城联系")
         meetingTab.tap()
 
+        XCTAssertTrue(app.navigationBars["多城可联系时间"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["meeting.settings.date"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["meeting.windows.title"].exists)
 
@@ -102,8 +104,8 @@ final class OffTimeUITests: XCTestCase {
         let firstWindow = app.buttons.matching(identifier: "meeting.window.option").firstMatch
         XCTAssertTrue(firstWindow.waitForExistence(timeout: 3))
         firstWindow.tap()
-        XCTAssertTrue(app.navigationBars["共同可联系时段详情"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["联系时间"].exists)
+        XCTAssertTrue(app.staticTexts["选择联系时间"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["可调整"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["meeting.detail.startTime"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["meeting.detail.endTime"].exists)
 

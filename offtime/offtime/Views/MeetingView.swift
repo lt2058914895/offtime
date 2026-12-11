@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 跨时区共同时段查询：勾选城市 + 设置时长与日期 → 生成共同可联系时间 → 可选分享或安排会议。
+/// 跨时区多城联系：勾选城市 + 设置时长与日期 → 生成共同可联系时间 → 可选分享或安排会议。
 struct MeetingView: View {
     @StateObject private var viewModel = MeetingViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
@@ -680,7 +680,7 @@ private func meetingDurationText(_ minutes: Int) -> String {
     )
 }
 
-// MARK: - 共同可联系时段详情弹层
+// MARK: - 时段详情弹层
 
 private struct MeetingWindowDetailSheet: View {
     let window: MeetingAvailabilityWindow
@@ -747,7 +747,6 @@ private struct MeetingWindowDetailSheet: View {
             .safeAreaInset(edge: .bottom) {
                 bottomActionBar
             }
-            .navigationTitle(String(localized: "meeting.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 AppToolbarItem(placement: .topBarTrailing) {
@@ -833,29 +832,41 @@ private struct MeetingWindowDetailSheet: View {
     }
 
     private var timeSelectionCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom, spacing: 5) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
                 Text(String(localized: "meeting.detail.time"))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.headline)
+
+                Spacer(minLength: 8)
 
                 Text(String(localized: "meeting.detail.time.adjustable"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(.secondary)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.12), in: Capsule())
             }
 
-            timeMenu(
-                title: String(localized: "meeting.detail.start"),
-                selection: selectedStartDate,
-                options: startOptions,
-                identifier: "meeting.detail.startTime"
-            ) { selectedStartDate = $0 }
+            HStack(spacing: 8) {
+                timeMenu(
+                    title: String(localized: "meeting.detail.start"),
+                    selection: selectedStartDate,
+                    options: startOptions,
+                    identifier: "meeting.detail.startTime"
+                ) { selectedStartDate = $0 }
 
-            timeMenu(
-                title: String(localized: "meeting.detail.end"),
-                selection: selectedEndDate,
-                options: endOptions,
-                identifier: "meeting.detail.endTime"
-            ) { selectedEndDate = $0 }
+                Image(systemName: "arrow.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+
+                timeMenu(
+                    title: String(localized: "meeting.detail.end"),
+                    selection: selectedEndDate,
+                    options: endOptions,
+                    identifier: "meeting.detail.endTime"
+                ) { selectedEndDate = $0 }
+            }
 
             Text(meetingDurationText(selectedDurationMinutes))
                 .font(.subheadline.weight(.semibold))
@@ -866,7 +877,11 @@ private struct MeetingWindowDetailSheet: View {
         }
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
-        .cornerRadius(16)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 1)
+        }
     }
 
     private var cityTimeCard: some View {
@@ -1125,24 +1140,35 @@ private struct MeetingWindowDetailSheet: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
-                Text(title)
-                    .font(.body)
-                    .foregroundColor(.secondary)
-                Spacer(minLength: 8)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 4) {
+                    Text(title)
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(Color.accentColor)
+                }
+
                 Text(startTimeText(selection))
-                    .font(.body.weight(.semibold))
+                    .font(.title3.weight(.bold))
                     .monospacedDigit()
                     .foregroundColor(.primary)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             .padding(.horizontal, 12)
-            .frame(minHeight: 44)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .background(Color(.systemGray6))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.12), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(identifier)

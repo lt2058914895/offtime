@@ -2,7 +2,7 @@
 
 // MARK: - Tab Bar
 "tab.clock" = "Clock";
-"tab.meeting" = "Find Time";
+"tab.meeting" = "Multi-City";
 "tab.converter" = "Time Converter";
 "tab.settings" = "Settings";
 
@@ -160,8 +160,8 @@
 
 // MARK: - Meeting
 "meeting.participants.title" = "Cities";
-"meeting.participants.subtitle" = "Select the cities you need to contact";
-"meeting.participants.hint" = "Add more cities in the Clock tab to compare shared contactable times.";
+"meeting.participants.subtitle" = "Select the cities to contact together";
+"meeting.participants.hint" = "Add more cities in the Clock tab to find a time that works across them.";
 "meeting.local.badge" = "Local";
 "meeting.settings.duration.format" = "%d min";
 "meeting.settings.range" = "Date";
@@ -190,12 +190,11 @@
 "meeting.current.available" = "Available now";
 "meeting.current.next" = "Next available: %@";
 "meeting.current.none" = "No shared contactable time in the next 14 days";
-"meeting.detail.title" = "Shared Contactable Period Details";
 "meeting.detail.subtitle" = "Local time in each city";
-"meeting.detail.time" = "Contact Time";
-"meeting.detail.time.adjustable" = "(Adjustable)";
-"meeting.detail.start" = "Start";
-"meeting.detail.end" = "End";
+"meeting.detail.time" = "Choose Contact Time";
+"meeting.detail.time.adjustable" = "Adjustable";
+"meeting.detail.start" = "Start time";
+"meeting.detail.end" = "End time";
 "meeting.detail.share" = "Share Time";
 "meeting.detail.add" = "Create Schedule";
 "meeting.actions.title" = "Share Schedule";
@@ -323,7 +322,7 @@
 "settings.custom.theme" = "Widget Theme";
 "settings.custom.theme.subtitle" = "Give your widget a fresh new look";
 "settings.version" = "Version %@";
-"settings.meeting.recommendation.title" = "Shared Contactable Time";
+"settings.meeting.recommendation.title" = "Multi-City Availability";
 "meeting.recommendation.records" = "Schedules";
 "reminder.list.title" = "Reminders";
 "reminder.list.empty.title" = "No Reminders";

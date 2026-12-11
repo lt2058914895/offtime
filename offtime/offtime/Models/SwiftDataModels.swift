@@ -171,7 +171,7 @@ enum MeetingScheduleSource: String, Codable {
     }
 }
 
-/// SwiftData 持久化模型：用户从共同时段创建的日程索引。
+/// SwiftData 持久化模型：用户从多城联系创建的日程索引。
 @Model
 final class MeetingModel {
     var id: UUID
