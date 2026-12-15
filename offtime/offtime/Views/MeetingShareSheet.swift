@@ -70,7 +70,6 @@ struct MeetingShareSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var stage: ShareStage = .actions
-    @State private var selectedDetent: PresentationDetent
     @State private var previewImage: UIImage?
     @State private var isPreparingImage = false
     @State private var isSavingImage = false
@@ -91,17 +90,6 @@ struct MeetingShareSheet: View {
         self.payload = payload
         self.showsCalendarFileAction = showsCalendarFileAction
         self.onEdit = onEdit
-        let actionCount = (showsCalendarFileAction ? 1 : 0) + 1 + (onEdit == nil ? 0 : 1)
-        let height: CGFloat
-        switch actionCount {
-        case 1:
-            height = 300
-        case 2:
-            height = 450
-        default:
-            height = 520
-        }
-        _selectedDetent = State(initialValue: .height(height))
     }
 
     var body: some View {
@@ -161,10 +149,7 @@ struct MeetingShareSheet: View {
             }
             .toast(message: $toastMessage)
         }
-        .presentationDetents(
-            [.height(300), .height(450), .height(520), .large],
-            selection: $selectedDetent
-        )
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 
@@ -178,46 +163,47 @@ struct MeetingShareSheet: View {
     }
 
     private var optionsContent: some View {
-        VStack(spacing: 10) {
-            if showsCalendarFileAction {
+        ScrollView {
+            VStack(spacing: 10) {
+                if showsCalendarFileAction {
+                    BottomSheetActionCard(
+                        title: String(localized: "meeting.share.ics.action"),
+                        detail: String(localized: "meeting.share.ics.hint"),
+                        systemImage: "calendar.badge.plus"
+                    ) {
+                        shareCalendarFile()
+                    }
+                }
+
                 BottomSheetActionCard(
-                    title: String(localized: "meeting.share.ics.action"),
-                    detail: String(localized: "meeting.share.ics.hint"),
-                    systemImage: "calendar.badge.plus"
+                    title: String(localized: "meeting.share.image.action"),
+                    detail: String(localized: "meeting.share.image.hint"),
+                    systemImage: "photo.on.rectangle",
+                    isLoading: isPreparingImage
                 ) {
-                    shareCalendarFile()
+                    showImagePreview()
+                }
+
+                if let onEdit {
+                    BottomSheetActionCard(
+                        title: String(localized: "meeting.list.action.edit"),
+                        detail: String(localized: "meeting.list.action.edit.hint"),
+                        systemImage: "square.and.pencil"
+                    ) {
+                        onEdit()
+                        dismiss()
+                    }
                 }
             }
-
-            BottomSheetActionCard(
-                title: String(localized: "meeting.share.image.action"),
-                detail: String(localized: "meeting.share.image.hint"),
-                systemImage: "photo.on.rectangle",
-                isLoading: isPreparingImage
-            ) {
-                showImagePreview()
-            }
-
-            if let onEdit {
-                BottomSheetActionCard(
-                    title: String(localized: "meeting.list.action.edit"),
-                    detail: String(localized: "meeting.list.action.edit.hint"),
-                    systemImage: "square.and.pencil"
-                ) {
-                    onEdit()
-                    dismiss()
-                }
-            }
-
-            Spacer(minLength: 0)
+            .padding(16)
+            .appCentered(maxWidth: 760)
         }
-        .padding(16)
-        .appCentered(maxWidth: 600)
+        .background(Color(uiColor: .systemGroupedBackground))
     }
 
     private var imagePreviewContent: some View {
         ScrollView {
-            VStack(spacing: 50) {
+            VStack(spacing: 24) {
                 if let previewImage {
                     Image(uiImage: previewImage)
                         .resizable()
@@ -230,12 +216,15 @@ struct MeetingShareSheet: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 380)
                 }
-
-                imageShareBar
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
             .padding(.bottom, 24)
-            .appCentered(maxWidth: 700)
+            .appCentered(maxWidth: 760)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .safeAreaInset(edge: .bottom) {
+            imageShareBar
         }
     }
 
@@ -289,6 +278,12 @@ struct MeetingShareSheet: View {
             }
             .buttonStyle(.plain)
         }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .background(.bar)
     }
 
     private func showImagePreview() {
@@ -297,7 +292,6 @@ struct MeetingShareSheet: View {
         if previewImage != nil {
             withAnimation(.easeInOut(duration: 0.2)) {
                 stage = .imagePreview
-                selectedDetent = .large
             }
             return
         }
@@ -320,20 +314,13 @@ struct MeetingShareSheet: View {
             previewImage = image
             withAnimation(.easeInOut(duration: 0.2)) {
                 stage = .imagePreview
-                selectedDetent = .large
             }
         }
     }
 
     private func backToOptions() {
         withAnimation(.easeInOut(duration: 0.2)) {
-            if stage == .imagePreview {
-                stage = .actions
-                selectedDetent = .height(450)
-            } else {
-                stage = .actions
-                selectedDetent = .height(450)
-            }
+            stage = .actions
         }
     }
 
@@ -391,7 +378,6 @@ struct MeetingShareSheet: View {
             }
         } catch {
             stage = .actions
-            selectedDetent = .height(450)
             shareAlert = MeetingShareAlert(
                 title: String(localized: "meeting.share.failed.title"),
                 message: String(localized: "meeting.share.failed.message")
