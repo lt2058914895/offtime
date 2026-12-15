@@ -15,6 +15,7 @@ struct ProPaywallView: View {
                     purchaseSection
                 }
                 .padding(20)
+                .appCentered(maxWidth: 600)
             }
             .background(Color(.systemGroupedBackground))
             .toolbar {

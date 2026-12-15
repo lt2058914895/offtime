@@ -190,6 +190,9 @@ struct MeetingListView: View {
                         .background(Color(uiColor: .systemGroupedBackground))
                     }
                 }
+                .frame(maxWidth: 820)
+                .frame(maxWidth: .infinity)
+                .background(Color(uiColor: .systemGroupedBackground))
             }
         }
         .navigationTitle(String(localized: "meeting.list.title"))

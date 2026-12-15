@@ -6,7 +6,6 @@ struct ClockListView: View {
     @StateObject private var viewModel = ClockListViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     /// 当前选中的 Tab（由 MainTabView 传入），用于「仅时钟 Tab 才运行 Timer」
     @Binding var activeTab: AppTab
@@ -22,8 +21,6 @@ struct ClockListView: View {
     @State private var dropTargetCityID: UUID?
     /// 长按城市「分享时间」要分享的文案（非空时弹出 ShareSheet）
     @State private var shareItem: ShareTextItem?
-
-    private var isIPad: Bool { horizontalSizeClass == .regular }
 
     /// 本地时间时区：作为所有城市比较的时间基准。
     private var localTimezoneId: String {
@@ -94,10 +91,12 @@ struct ClockListView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ZStack {
-                if isIPad {
-                    ipadLayout
-                } else {
-                    iphoneLayout
+                AppAdaptiveWidth { widthClass in
+                    if widthClass.isRegularOrWide {
+                        ipadLayout
+                    } else {
+                        iphoneLayout
+                    }
                 }
                 
                 if visibleCities.isEmpty && cityDataCoordinator.viewState == .idle {
@@ -413,18 +412,19 @@ struct ClockListView: View {
         .listRowBackground(Color(.secondarySystemGroupedBackground))
     }
 
-    // MARK: - iPad 布局（多列网格）
+    // MARK: - 常规宽度布局（自适应多列网格）
     private var ipadLayout: some View {
         VStack(spacing: 0) {
             if isEditing {
                 editActionBar
+                    .appCentered(maxWidth: 1040)
                 Divider()
                 ipadReorderHintBar
+                    .appCentered(maxWidth: 1040)
             }
             ScrollView {
                 LazyVGrid(columns: [
-                    GridItem(.flexible(), spacing: 16),
-                    GridItem(.flexible(), spacing: 16)
+                    GridItem(.adaptive(minimum: 340, maximum: 500), spacing: 16)
                 ], spacing: 16) {
                     ForEach(visibleCities) { city in
                        ClockGridCell(
@@ -481,6 +481,7 @@ struct ClockListView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+                .appCentered(maxWidth: 1040)
             }
             .background(Color(.systemGroupedBackground))
         }

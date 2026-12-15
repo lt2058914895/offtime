@@ -55,8 +55,10 @@ struct AppActionSheetOverlay: View {
                 actionGroup
                 cancelButton
             }
+            .frame(maxWidth: 440)
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
             .transition(.move(edge: .bottom))
         }
         .accessibilityElement(children: .contain)

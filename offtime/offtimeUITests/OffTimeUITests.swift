@@ -285,4 +285,45 @@ final class OffTimeUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+
+    func testAdaptiveNavigationAndWideConverterLayout() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        addTeardownBlock {
+            XCUIDevice.shared.orientation = .portrait
+        }
+
+        let app = XCUIApplication()
+        app.launchArguments += ["-onboarding_completed", "YES"]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        let usesSplitLayout = !tabBar.waitForExistence(timeout: 2)
+
+        if usesSplitLayout {
+            let converterSidebarButton = app.buttons["时区转换"].firstMatch
+            XCTAssertTrue(converterSidebarButton.waitForExistence(timeout: 5))
+            converterSidebarButton.tap()
+        } else {
+            tabBar.buttons.element(boundBy: 1).tap()
+        }
+
+        XCTAssertTrue(app.navigationBars["时区转换"].waitForExistence(timeout: 5))
+
+        let sourceTitle = app.staticTexts["起点城市"].firstMatch
+        let targetTitle = app.staticTexts["目标城市"].firstMatch
+        XCTAssertTrue(sourceTitle.waitForExistence(timeout: 3))
+        XCTAssertTrue(targetTitle.waitForExistence(timeout: 3))
+
+        if usesSplitLayout {
+            XCTAssertLessThan(sourceTitle.frame.maxX, targetTitle.frame.minX)
+            XCTAssertLessThanOrEqual(targetTitle.frame.maxX, app.frame.maxX)
+        }
+
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = usesSplitLayout
+            ? "iPad converter wide layout"
+            : "iPhone converter compact layout"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
 }

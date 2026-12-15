@@ -89,6 +89,7 @@ struct MeetingView: View {
                 windowsCard
             }
             .padding(16)
+            .appCentered(maxWidth: 792)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "settings.meeting.recommendation.title"))
@@ -752,6 +753,7 @@ private struct MeetingWindowDetailSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
+                .appCentered(maxWidth: 760)
             }
             .background(Color(.systemGroupedBackground))
             .safeAreaInset(edge: .bottom) {
@@ -1014,6 +1016,8 @@ private struct MeetingWindowDetailSheet: View {
             }
         }
         .padding(.horizontal, 16)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
         .padding(.top, 10)
         .padding(.bottom, 12)
         .background(.bar)

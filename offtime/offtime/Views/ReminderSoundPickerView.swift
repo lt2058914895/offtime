@@ -83,6 +83,8 @@ struct ReminderSoundPickerView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
         .background(Color(.systemGroupedBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)

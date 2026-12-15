@@ -70,6 +70,9 @@ struct CitySelectorView: View {
                 }
             )
         }
+        .frame(maxWidth: 820)
+        .frame(maxWidth: .infinity)
+        .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "city.selector.title"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)

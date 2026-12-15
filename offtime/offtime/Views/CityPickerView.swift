@@ -24,6 +24,9 @@ struct CityPickerView: View {
     
     var body: some View {
         ZStack {
+            Color(.systemGroupedBackground)
+                .ignoresSafeArea()
+
             CitySearchListView(
                 viewModel: viewModel,
                 searchText: $viewModel.searchText,
@@ -32,6 +35,8 @@ struct CityPickerView: View {
                     selectCity(city)
                 }
             )
+            .frame(maxWidth: 820)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle(String(localized: "city.picker.title"))
         .navigationBarTitleDisplayMode(.inline)

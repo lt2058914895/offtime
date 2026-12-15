@@ -173,6 +173,8 @@ struct ReminderListView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .frame(maxWidth: 820)
+                .frame(maxWidth: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground))
             }
         }

@@ -17,6 +17,7 @@ struct AddWidgetGuideView: View {
                 tipsCard
             }
             .padding(16)
+            .appCentered(maxWidth: 760)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "settings.add.widget"))

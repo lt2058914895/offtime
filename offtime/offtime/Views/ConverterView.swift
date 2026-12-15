@@ -5,8 +5,6 @@ struct ConverterView: View {
     @StateObject private var viewModel = ConverterViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var path = NavigationPath()
     @State private var showDatePicker = false
     @State private var showTimePicker = false
@@ -24,10 +22,6 @@ struct ConverterView: View {
         self.embedsNavigationStack = embedsNavigationStack
         self.prefill = prefill
     }
-
-    private var isIPad: Bool { horizontalSizeClass == .regular }
-    private var isLandscape: Bool { verticalSizeClass == .compact }
-    private var usesHorizontalLayout: Bool { isIPad || isLandscape }
 
     private var currentCityModel: CityModel? {
         let location = appEnvironment.settings.currentLocation
@@ -58,22 +52,43 @@ struct ConverterView: View {
     var body: some View {
         if embedsNavigationStack {
             NavigationStack(path: $path) {
-                converterContent
+                converterRoot
             }
         } else {
-            converterContent
+            converterRoot
         }
     }
 
-    private var converterContent: some View {
+    private var converterRoot: some View {
+        AppAdaptiveWidth { widthClass in
+            converterContent(widthClass: widthClass)
+        }
+    }
+
+    private func converterContent(widthClass: AppWidthClass) -> some View {
         ScrollView {
-            VStack(spacing: 16) {
-                sourceCard
-                flowIndicator
-                targetCard
+            Group {
+                if widthClass.isWide {
+                    HStack(alignment: .top, spacing: 16) {
+                        sourceCard
+                            .frame(maxWidth: .infinity, alignment: .top)
+                        flowIndicator(horizontal: true)
+                            .padding(.top, 56)
+                        targetCard
+                            .frame(maxWidth: .infinity, alignment: .top)
+                    }
+                } else {
+                    VStack(spacing: 16) {
+                        sourceCard
+                        flowIndicator(horizontal: false)
+                        targetCard
+                    }
+                }
             }
-            .padding(.horizontal, usesHorizontalLayout && isIPad ? 24 : 16)
-            .padding(.vertical, usesHorizontalLayout ? 16 : 20)
+            .frame(maxWidth: widthClass.isWide ? 1040 : 720)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, widthClass.isRegularOrWide ? 24 : 16)
+            .padding(.vertical, 20)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "tab.converter"))
@@ -140,6 +155,8 @@ struct ConverterView: View {
                     Spacer()
                 }
                 .padding()
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationTitle(String(localized: "converter.select.date"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -179,15 +196,17 @@ struct ConverterView: View {
                     }
                     showCitySelector = false
                 })
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
             }
         }
     }
 
-    private var flowIndicator: some View {
+    private func flowIndicator(horizontal: Bool) -> some View {
         Button {
             viewModel.swapSourceWithFirstTarget()
         } label: {
-            Image(systemName: "arrow.up.arrow.down")
+            Image(systemName: horizontal ? "arrow.left.arrow.right" : "arrow.up.arrow.down")
                 .font(.body.weight(.semibold))
                 .foregroundColor(Color(.systemGray2))
                 .frame(width: flowIndicatorSize, height: flowIndicatorSize)
@@ -595,6 +614,7 @@ private struct ConverterTimePickerSheet: View {
                 }
             }
             .padding()
+            .appCentered(maxWidth: 640)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "converter.select.time"))

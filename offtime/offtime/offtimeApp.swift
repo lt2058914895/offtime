@@ -172,11 +172,18 @@ private struct StorageUnavailableView: View {
 
 struct MainTabView: View {
     @EnvironmentObject private var appEnvironment: AppEnvironment
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var tabRouter = AppTabRouter()
     @StateObject private var actionSheetPresenter = AppActionSheetPresenter()
     @ObservedObject private var notificationNavigation = NotificationNavigationCenter.shared
 
-    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    /// iPhone 无论横竖屏都保留 TabView；iPad/Mac 只有在具备常规宽度时才使用分栏，
+    /// 这样 Slide Over、窄分屏不会把侧边栏和详情同时挤进小窗口。
+    private var usesSplitLayout: Bool {
+        let idiom = UIDevice.current.userInterfaceIdiom
+        let supportsSplitLayout = idiom == .pad || idiom == .mac
+        return supportsSplitLayout && horizontalSizeClass == .regular
+    }
 
     private var selectedTab: Binding<AppTab> {
         Binding(
@@ -187,8 +194,8 @@ struct MainTabView: View {
 
     var body: some View {
         Group {
-            if isPad {
-                iPadLayout
+            if usesSplitLayout {
+                splitLayout
             } else {
                 iPhoneLayout
             }
@@ -247,7 +254,7 @@ struct MainTabView: View {
         .tint(Color.accentColor)
     }
 
-    private var iPadLayout: some View {
+    private var splitLayout: some View {
         NavigationSplitView {
             List {
                 sidebarButton(
@@ -272,6 +279,7 @@ struct MainTabView: View {
                 )
             }
             .navigationTitle(AppDisplay.name)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
             .tint(Color.accentColor)
         } detail: {
             switch tabRouter.selection {
@@ -285,6 +293,7 @@ struct MainTabView: View {
                 SettingsView()
             }
         }
+        .navigationSplitViewStyle(.balanced)
     }
 
     private func sidebarButton(tab: AppTab, title: String, systemImage: String) -> some View {

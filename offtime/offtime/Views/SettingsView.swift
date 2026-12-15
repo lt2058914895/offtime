@@ -69,6 +69,9 @@ struct SettingsView: View {
             versionFooterSection
         }
         .listStyle(.insetGrouped)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle(String(localized: "settings.title"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: AppRoute.self, destination: handleAppRoute)
@@ -641,6 +644,7 @@ struct ContactView: View {
             .padding(.horizontal, 20)
             .padding(.top, 28)
             .padding(.bottom, 40)
+            .appCentered(maxWidth: 680)
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(String(localized: "settings.contact"))

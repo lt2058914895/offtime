@@ -146,6 +146,8 @@ struct MeetingScheduleSheet: View {
             }
         }
         .padding(.horizontal, 16)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
         .background(.bar)
     }
@@ -767,6 +769,8 @@ private struct MeetingScheduleForm: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
         .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground))
         .environment(\.timeZone, displayTimezone)

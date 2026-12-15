@@ -25,6 +25,7 @@ struct CityDetailView: View {
                 reminderCard
             }
             .padding()
+            .appCentered(maxWidth: 760)
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(CityDisplay.primaryName(cityName: viewModel.city.cityName, cityEn: viewModel.city.cityEn))

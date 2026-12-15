@@ -212,6 +212,7 @@ struct MeetingShareSheet: View {
             Spacer(minLength: 0)
         }
         .padding(16)
+        .appCentered(maxWidth: 600)
     }
 
     private var imagePreviewContent: some View {
@@ -234,6 +235,7 @@ struct MeetingShareSheet: View {
             }
             .padding(16)
             .padding(.bottom, 24)
+            .appCentered(maxWidth: 700)
         }
     }
 

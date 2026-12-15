@@ -50,6 +50,7 @@ struct CustomThemeSettingsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            .appCentered(maxWidth: 680)
             .onAppear {
                 draftTheme = settings.widgetCustomTheme
                 if isCustomBackgroundSelected {
