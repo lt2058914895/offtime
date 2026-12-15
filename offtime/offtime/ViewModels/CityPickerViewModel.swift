@@ -3,12 +3,26 @@ import Combine
 
 private nonisolated struct CitySearchRecord: Sendable {
     let city: CitySuggestion
+    let displayName: String
     let countryDisplayName: String
+    let regionDisplayName: String?
     let cityNameKey: String
     let cityEnglishKey: String
+    let cityPinyinKey: String
+    let aliasKeys: [String]
+    let regionNameKey: String
+    let regionEnglishKey: String
     let countryCodeKey: String
     let countryDisplayKey: String
     let countryEnglishKey: String
+
+    var citySearchKeys: [String] {
+        [cityNameKey, cityEnglishKey, cityPinyinKey] + aliasKeys
+    }
+
+    var regionSearchKeys: [String] {
+        [regionNameKey, regionEnglishKey].filter { !$0.isEmpty }
+    }
 }
 
 private nonisolated struct CountrySearchRecord: Sendable {
@@ -28,45 +42,53 @@ private nonisolated struct CitySearchIndex: Sendable {
     let records: [CitySearchRecord]
     let countries: [CountrySearchRecord]
 
+    static let maximumCityResults = 100
     static let empty = CitySearchIndex(records: [], countries: [])
 
+    static func normalizedSearchKey(_ value: String) -> String {
+        value
+            .folding(
+                options: [.diacriticInsensitive, .caseInsensitive],
+                locale: Locale(identifier: "en_US_POSIX")
+            )
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber }
+    }
+
     func search(query: String) -> CitySearchOutput {
-        let lowerQuery = query.lowercased()
+        let queryKey = Self.normalizedSearchKey(query)
+        guard !queryKey.isEmpty else {
+            return CitySearchOutput(results: [], countries: [])
+        }
 
         let matchedCountries = countries.compactMap { record -> CityPickerViewModel.CountryMatch? in
-            let hit = record.codeKey.contains(lowerQuery)
-                || record.displayNameKey.contains(lowerQuery)
-                || record.englishNameKey.contains(lowerQuery)
-                || (!record.pinyinKey.isEmpty && record.pinyinKey.contains(lowerQuery))
+            let hit = record.codeKey.contains(queryKey)
+                || record.displayNameKey.contains(queryKey)
+                || record.englishNameKey.contains(queryKey)
+                || (!record.pinyinKey.isEmpty && record.pinyinKey.contains(queryKey))
             return hit ? record.match : nil
         }
 
-        var matchedRecords = records.filter { record in
-            record.cityNameKey.contains(lowerQuery)
-                || record.cityEnglishKey.contains(lowerQuery)
-                || record.countryCodeKey.contains(lowerQuery)
-                || record.countryDisplayKey.contains(lowerQuery)
-                || record.countryEnglishKey.contains(lowerQuery)
-        }
-
-        if matchedRecords.isEmpty {
-            let threshold = max(1, lowerQuery.count / 2)
-            matchedRecords = records.filter { record in
-                let nameDistance = lowerQuery.levenshteinDistance(to: record.cityNameKey)
-                let englishDistance = lowerQuery.levenshteinDistance(to: record.cityEnglishKey)
-                return min(nameDistance, englishDistance) <= threshold
+        var ranked = records.compactMap { record -> (CitySearchRecord, Int)? in
+            guard let score = directMatchScore(for: record, query: queryKey) else {
+                return nil
             }
+            return (record, score)
         }
 
-        let results = matchedRecords
-            .map {
+        if ranked.isEmpty, queryKey.count >= 3 {
+            ranked = fuzzyMatches(query: queryKey)
+        }
+
+        let results = ranked
+            .sorted(by: sortRankedRecords)
+            .prefix(Self.maximumCityResults)
+            .map { record, _ in
                 CityPickerViewModel.SearchResultCity(
-                    city: $0.city,
-                    countryName: $0.countryDisplayName
+                    city: record.city,
+                    countryName: record.countryDisplayName,
+                    regionName: record.regionDisplayName
                 )
-            }
-            .sorted {
-                $0.city.cityName.localizedStandardCompare($1.city.cityName) == .orderedAscending
             }
         let englishNameByCode = Dictionary(
             uniqueKeysWithValues: countries.map { ($0.match.code, $0.englishNameKey) }
@@ -76,6 +98,79 @@ private nonisolated struct CitySearchIndex: Sendable {
                 < (englishNameByCode[$1.code] ?? "")
         }
         return CitySearchOutput(results: results, countries: sortedCountries)
+    }
+
+    private func directMatchScore(
+        for record: CitySearchRecord,
+        query: String
+    ) -> Int? {
+        let cityKeys = record.citySearchKeys
+        if cityKeys.contains(query) {
+            return 0
+        }
+        if cityKeys.contains(where: { $0.hasPrefix(query) }) {
+            return 10
+        }
+
+        let regionKeys = record.regionSearchKeys
+        if regionKeys.contains(query) {
+            return 20
+        }
+        if regionKeys.contains(where: { $0.hasPrefix(query) }) {
+            return 30
+        }
+        if cityKeys.contains(where: { $0.contains(query) }) {
+            return 40
+        }
+        if record.countryCodeKey == query
+            || record.countryDisplayKey == query
+            || record.countryEnglishKey == query {
+            return 50
+        }
+        if regionKeys.contains(where: { $0.contains(query) }) {
+            return 60
+        }
+        if record.countryCodeKey.contains(query)
+            || record.countryDisplayKey.contains(query)
+            || record.countryEnglishKey.contains(query) {
+            return 70
+        }
+        return nil
+    }
+
+    private func fuzzyMatches(query: String) -> [(CitySearchRecord, Int)] {
+        let threshold = max(1, query.count / 3)
+        var result: [(CitySearchRecord, Int)] = []
+        result.reserveCapacity(min(records.count, Self.maximumCityResults * 2))
+
+        for record in records {
+            var bestDistance = Int.max
+            for key in record.citySearchKeys {
+                guard abs(key.count - query.count) <= threshold else { continue }
+                bestDistance = min(bestDistance, query.levenshteinDistance(to: key))
+                if bestDistance == 0 {
+                    break
+                }
+            }
+            if bestDistance <= threshold {
+                result.append((record, bestDistance))
+            }
+        }
+        return result
+    }
+
+    private func sortRankedRecords(
+        _ lhs: (CitySearchRecord, Int),
+        _ rhs: (CitySearchRecord, Int)
+    ) -> Bool {
+        if lhs.1 != rhs.1 {
+            return lhs.1 < rhs.1
+        }
+        let comparison = lhs.0.displayName.localizedStandardCompare(rhs.0.displayName)
+        if comparison != .orderedSame {
+            return comparison == .orderedAscending
+        }
+        return lhs.0.city.timezoneId < rhs.0.city.timezoneId
     }
 }
 
@@ -178,22 +273,57 @@ private nonisolated enum CityPickerCatalogBuilder {
                     name: countryNames[code] ?? code,
                     cities: items
                 ),
-                codeKey: code.lowercased(),
-                displayNameKey: (countryNames[code] ?? code).lowercased(),
-                englishNameKey: (countryEnglishNames[code] ?? code).lowercased(),
-                pinyinKey: countryPinyin[code] ?? ""
+                codeKey: CitySearchIndex.normalizedSearchKey(code),
+                displayNameKey: CitySearchIndex.normalizedSearchKey(
+                    countryNames[code] ?? code
+                ),
+                englishNameKey: CitySearchIndex.normalizedSearchKey(
+                    countryEnglishNames[code] ?? code
+                ),
+                pinyinKey: CitySearchIndex.normalizedSearchKey(
+                    countryPinyin[code] ?? ""
+                )
             )
         }
 
         let searchRecords = cities.map { city in
-            CitySearchRecord(
+            let cityNameKey = CitySearchIndex.normalizedSearchKey(city.cityName)
+            let cityEnglishKey = CitySearchIndex.normalizedSearchKey(city.cityEn)
+            let cityPinyinKey = CitySearchIndex.normalizedSearchKey(
+                city.pinyin ?? pinyin(of: city.cityName)
+            )
+            var aliasKeys: [String] = []
+            var seenKeys: Set<String> = [cityNameKey, cityEnglishKey, cityPinyinKey]
+            for alias in city.aliases ?? [] {
+                let key = CitySearchIndex.normalizedSearchKey(alias)
+                guard !key.isEmpty, seenKeys.insert(key).inserted else { continue }
+                aliasKeys.append(key)
+            }
+
+            let regionName = nonEmpty(city.regionName)
+            let regionEn = nonEmpty(city.regionEn)
+            let regionDisplayName = usesChinese
+                ? (regionName ?? regionEn)
+                : (regionEn ?? regionName)
+
+            return CitySearchRecord(
                 city: city,
+                displayName: usesChinese ? city.cityName : city.cityEn,
                 countryDisplayName: countryNames[city.country] ?? city.country,
-                cityNameKey: city.cityName.lowercased(),
-                cityEnglishKey: city.cityEn.lowercased(),
-                countryCodeKey: city.country.lowercased(),
-                countryDisplayKey: (countryNames[city.country] ?? city.country).lowercased(),
-                countryEnglishKey: (countryEnglishNames[city.country] ?? city.country).lowercased()
+                regionDisplayName: regionDisplayName,
+                cityNameKey: cityNameKey,
+                cityEnglishKey: cityEnglishKey,
+                cityPinyinKey: cityPinyinKey,
+                aliasKeys: aliasKeys,
+                regionNameKey: CitySearchIndex.normalizedSearchKey(regionName ?? ""),
+                regionEnglishKey: CitySearchIndex.normalizedSearchKey(regionEn ?? ""),
+                countryCodeKey: CitySearchIndex.normalizedSearchKey(city.country),
+                countryDisplayKey: CitySearchIndex.normalizedSearchKey(
+                    countryNames[city.country] ?? city.country
+                ),
+                countryEnglishKey: CitySearchIndex.normalizedSearchKey(
+                    countryEnglishNames[city.country] ?? city.country
+                )
             )
         }
 
@@ -211,6 +341,14 @@ private nonisolated enum CityPickerCatalogBuilder {
         guard let first = countryName.lowercased().first else { return "#" }
         let letter = String(first).uppercased()
         return letter.range(of: "[A-Z]", options: .regularExpression) != nil ? letter : "#"
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
     }
 
     private static func pinyin(of text: String) -> String {
@@ -245,10 +383,11 @@ final class CityPickerViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var isSearchPending = false
 
-    /// 搜索结果条目：城市 + 所属国家名（用于副标题消歧）
+    /// 搜索结果条目：城市 + 所属地区/国家名（用于副标题消歧）
     nonisolated struct SearchResultCity: Identifiable, Sendable {
         let city: CitySuggestion
         let countryName: String
+        let regionName: String?
         var id: String { city.id }
     }
 
@@ -377,7 +516,11 @@ final class CityPickerViewModel: ObservableObject {
             if let selected = self.selectedCountry, trimmed == selected.name {
                 self.matchedCountries = []
                 self.searchResults = self.selectedCountryCities.map {
-                    SearchResultCity(city: $0, countryName: selected.name)
+                    SearchResultCity(
+                        city: $0,
+                        countryName: selected.name,
+                        regionName: nil
+                    )
                 }
                 self.cityGroups = []
                 self.isSearchPending = false

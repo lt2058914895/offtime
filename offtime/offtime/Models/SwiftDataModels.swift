@@ -558,6 +558,13 @@ nonisolated struct CitySuggestion: Equatable, Identifiable, Codable, Sendable {
     let timezoneId: String
     let country: String
     let continent: String
+    /// 离线预生成的无音调拼音检索键，缺失时由客户端回退计算。
+    let pinyin: String?
+    /// 可选的一级行政区信息，用于同名城市消歧与地区搜索。
+    let regionName: String?
+    let regionEn: String?
+    /// 可选搜索别名，不直接作为主显示名。
+    let aliases: [String]?
     /// 可选目录默认工作日，ISO 编号：1 = 周一，7 = 周日。
     let workdays: [Int]?
 
@@ -568,6 +575,10 @@ nonisolated struct CitySuggestion: Equatable, Identifiable, Codable, Sendable {
         timezoneId: String,
         country: String,
         continent: String,
+        pinyin: String? = nil,
+        regionName: String? = nil,
+        regionEn: String? = nil,
+        aliases: [String]? = nil,
         workdays: [Int]? = nil
     ) {
         self.id = id
@@ -576,11 +587,16 @@ nonisolated struct CitySuggestion: Equatable, Identifiable, Codable, Sendable {
         self.timezoneId = timezoneId
         self.country = country
         self.continent = continent
+        self.pinyin = pinyin
+        self.regionName = regionName
+        self.regionEn = regionEn
+        self.aliases = aliases
         self.workdays = workdays
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, cityName, cityEn, timezoneId, country, continent, workdays
+        case id, cityName, cityEn, timezoneId, country, continent
+        case pinyin, regionName, regionEn, aliases, workdays
     }
 
     /// 兼容旧数据：country 是后新增字段，旧数据中缺失时回退为空字符串，
@@ -593,6 +609,10 @@ nonisolated struct CitySuggestion: Equatable, Identifiable, Codable, Sendable {
         timezoneId = try container.decode(String.self, forKey: .timezoneId)
         country = try container.decodeIfPresent(String.self, forKey: .country) ?? ""
         continent = try container.decode(String.self, forKey: .continent)
+        pinyin = try container.decodeIfPresent(String.self, forKey: .pinyin)
+        regionName = try container.decodeIfPresent(String.self, forKey: .regionName)
+        regionEn = try container.decodeIfPresent(String.self, forKey: .regionEn)
+        aliases = try container.decodeIfPresent([String].self, forKey: .aliases)
         workdays = try container.decodeIfPresent([Int].self, forKey: .workdays)
     }
 
@@ -604,6 +624,10 @@ nonisolated struct CitySuggestion: Equatable, Identifiable, Codable, Sendable {
         try container.encode(timezoneId, forKey: .timezoneId)
         try container.encode(country, forKey: .country)
         try container.encode(continent, forKey: .continent)
+        try container.encodeIfPresent(pinyin, forKey: .pinyin)
+        try container.encodeIfPresent(regionName, forKey: .regionName)
+        try container.encodeIfPresent(regionEn, forKey: .regionEn)
+        try container.encodeIfPresent(aliases, forKey: .aliases)
         try container.encodeIfPresent(workdays, forKey: .workdays)
     }
 }

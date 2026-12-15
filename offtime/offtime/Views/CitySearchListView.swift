@@ -135,7 +135,11 @@ struct CitySearchListView: View {
                         .listRowSeparator(.hidden)
                 }
                 ForEach(viewModel.searchResults) { result in
-                    cityRow(result.city, countryName: result.countryName)
+                    cityRow(
+                        result.city,
+                        countryName: result.countryName,
+                        regionName: result.regionName
+                    )
                 }
             }
         }
@@ -256,7 +260,11 @@ struct CitySearchListView: View {
 
     // MARK: - 城市行
 
-    private func cityRow(_ city: CitySuggestion, countryName: String?) -> some View {
+    private func cityRow(
+        _ city: CitySuggestion,
+        countryName: String?,
+        regionName: String? = nil
+    ) -> some View {
         let isCurrent = showAddButton && viewModel.isCurrentCity(city)
         let isAdded = showAddButton
             && viewModel.addedCityKeys.contains(
@@ -280,7 +288,11 @@ struct CitySearchListView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         dstBadge(dstStatus(for: city.timezoneId))
                     }
-                    if let sub = subtitle(for: city, countryName: countryName), !sub.isEmpty {
+                    if let sub = subtitle(
+                        for: city,
+                        countryName: countryName,
+                        regionName: regionName
+                    ), !sub.isEmpty {
                         Text(sub)
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -328,13 +340,26 @@ struct CitySearchListView: View {
             : String(localized: showAddButton ? "city.hint.add" : "city.hint.select"))
     }
 
-    /// 副标题：搜索时附加国家名，避免同名城市混淆；城市名与英文名相同时不重复显示
-    private func subtitle(for city: CitySuggestion, countryName: String?) -> String? {
-        let secondary = CityDisplay.secondaryName(cityName: city.cityName, cityEn: city.cityEn)
-        if let countryName, !countryName.isEmpty {
-            return secondary.map { "\($0) · \(countryName)" } ?? countryName
+    /// 副标题：搜索时附加地区名和国家名，避免同名城市混淆。
+    private func subtitle(
+        for city: CitySuggestion,
+        countryName: String?,
+        regionName: String?
+    ) -> String? {
+        var parts: [String] = []
+        if let secondary = CityDisplay.secondaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn
+        ), !secondary.isEmpty {
+            parts.append(secondary)
         }
-        return secondary
+        if let regionName, !regionName.isEmpty, !parts.contains(regionName) {
+            parts.append(regionName)
+        }
+        if let countryName, !countryName.isEmpty, !parts.contains(countryName) {
+            parts.append(countryName)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     // MARK: - 搜索栏

@@ -12,8 +12,52 @@ final class CityCatalogTests: XCTestCase {
         cities = try JSONDecoder().decode([CitySuggestion].self, from: data)
     }
 
-    func testCatalogNotEmpty() {
-        XCTAssertFalse(cities.isEmpty)
+    func testCatalogHasAtLeastThreeThousandCities() {
+        XCTAssertGreaterThanOrEqual(cities.count, 3030)
+    }
+
+    func testManualSupplementContainsExpectedCities() {
+        let expected: Set<String> = [
+            "Faisalabad",
+            "Gazipur",
+            "South Tangerang",
+            "Faridabad",
+            "Guarulhos",
+            "Saitama",
+            "Bannu",
+            "Nizhny Novgorod",
+            "Kalyan",
+            "Shubra El Kheima",
+            "Matola",
+            "Dhanbad",
+            "Krasnoyarsk",
+            "Ciudad Nezahualcóyotl",
+            "Goyang",
+            "Voronezh",
+            "Howrah",
+            "Khartoum North",
+            "Solapur",
+            "Salé",
+            "Hubballi",
+            "Taiz",
+            "Seongnam",
+            "Bahawalpur",
+            "Natal",
+            "Bhubaneswar",
+            "Sulaymaniyah",
+            "Pasig City",
+            "Cheongju",
+            "Bucheon",
+        ]
+        let actual = Set(cities.map(\.cityEn))
+        let missing = expected.subtracting(actual)
+        XCTAssertTrue(missing.isEmpty, "人工补录城市缺失: \(missing)")
+    }
+
+    func testChinaRegionCatalogIsNotExpanded() {
+        let chinaRegionCodes: Set<String> = ["CN", "HK", "MO", "TW"]
+        let count = cities.filter { chinaRegionCodes.contains($0.country) }.count
+        XCTAssertEqual(count, 345, "新增城市不得包含中国及中国特别行政区/地区")
     }
 
     func testUniqueIDs() {
@@ -49,6 +93,36 @@ final class CityCatalogTests: XCTestCase {
     func testNonEmptyNames() {
         let bad = cities.filter { $0.cityName.isEmpty || $0.cityEn.isEmpty }.map(\.id)
         XCTAssertTrue(bad.isEmpty, "存在空名称: \(bad)")
+    }
+
+    func testOptionalSearchMetadataIsWellFormed() {
+        let missingPinyin = cities.filter { ($0.pinyin ?? "").isEmpty }.map(\.id)
+        XCTAssertTrue(missingPinyin.isEmpty, "缺少预生成拼音: \(missingPinyin.prefix(10))")
+
+        for city in cities {
+            if let regionName = city.regionName {
+                XCTAssertFalse(regionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let regionEn = city.regionEn {
+                XCTAssertFalse(regionEn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let aliases = city.aliases {
+                XCTAssertFalse(aliases.isEmpty, "别名数组不应为空: \(city.cityEn)")
+                XCTAssertTrue(
+                    aliases.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
+                    "别名不能为空字符串: \(city.cityEn)"
+                )
+            }
+        }
+
+        XCTAssertGreaterThanOrEqual(
+            cities.filter { $0.regionName != nil }.count,
+            600
+        )
+        XCTAssertGreaterThanOrEqual(
+            cities.filter { $0.aliases != nil }.count,
+            700
+        )
     }
 
     @MainActor
