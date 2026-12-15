@@ -142,7 +142,7 @@
 "city.picker.title" = "Ajouter une ville";
 "city.selector.title" = "Choisir une ville";
 "city.selector.use.system.timezone" = "Utiliser le fuseau de l’appareil";
-"city.search.placeholder" = "Rechercher une ville ou un pays";
+"city.search.placeholder" = "Rechercher une ville, un pays ou une région";
 "city.search.country" = "Pays";
 "city.search.index" = "Index des pays";
 "city.back.to.top" = "Revenir en haut";

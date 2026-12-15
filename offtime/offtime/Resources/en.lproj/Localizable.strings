@@ -142,7 +142,7 @@
 "city.picker.title" = "Add City";
 "city.selector.title" = "Select City";
 "city.selector.use.system.timezone" = "Use Device Time Zone";
-"city.search.placeholder" = "Search city or country";
+"city.search.placeholder" = "Search city, country, or region";
 "city.search.country" = "Countries";
 "city.search.index" = "Country index";
 "city.back.to.top" = "Back to top";

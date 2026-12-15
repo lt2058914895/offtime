@@ -142,7 +142,7 @@
 "city.picker.title" = "都市を追加";
 "city.selector.title" = "都市を選択";
 "city.selector.use.system.timezone" = "デバイスのタイムゾーンを使用";
-"city.search.placeholder" = "都市または国を検索";
+"city.search.placeholder" = "都市、国、地域を検索";
 "city.search.country" = "国";
 "city.search.index" = "国の索引";
 "city.back.to.top" = "先頭に戻る";
