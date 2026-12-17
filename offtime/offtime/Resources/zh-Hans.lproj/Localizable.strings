@@ -156,6 +156,10 @@
 "city.current.hint" = "本地城市无需加入目标城市列表";
 "city.try.different" = "请更换关键词";
 "city.data.not.found" = "城市数据文件未找到";
+"city.usage.favorites" = "常用城市";
+"city.usage.recent" = "最近使用";
+"city.usage.favorite.add" = "加入常用城市";
+"city.usage.favorite.remove" = "移出常用城市";
 
 // MARK: - Continent Names
 "continent.hot" = "热门";
@@ -249,8 +253,17 @@
 "meeting.calendar.field.title" = "标题";
 "meeting.calendar.field.start" = "开始";
 "meeting.calendar.field.end" = "结束";
+"meeting.calendar.field.recurrence" = "重复";
+"meeting.calendar.field.recurrenceEndToggle" = "设置结束日期";
+"meeting.calendar.field.recurrenceEnd" = "结束日期";
 "meeting.calendar.field.alert" = "提醒";
 "meeting.calendar.field.notes" = "备注";
+"meeting.recurrence.none" = "不重复";
+"meeting.recurrence.weekly" = "每周";
+"meeting.recurrence.biweekly" = "每两周";
+"meeting.recurrence.weekly.short" = "每周";
+"meeting.recurrence.biweekly.short" = "每两周";
+"meeting.calendar.recurrence.anchor" = "按 %@ 当地时间重复；夏令时变化后仍保持同一时刻。";
 "meeting.calendar.alert.none" = "无";
 "meeting.calendar.alert.onTime" = "日程开始时";
 "meeting.calendar.alert.5" = "5 分钟前";
@@ -284,6 +297,7 @@
 "meeting.list.empty" = "创建日程后，会显示在这里。";
 "meeting.list.delete.confirm.title" = "删除日程？";
 "meeting.list.delete" = "删除";
+"meeting.list.delete.recurrence.note" = "将删除该重复日程的全部场次。";
 "meeting.list.delete.systemCalendar.note" = "将同时从系统日历和日程列表中删除。";
 "meeting.list.filter.title" = "日程状态";
 "meeting.list.filter.upcoming" = "未开始";
@@ -294,6 +308,16 @@
 "meeting.list.action.edit" = "修改日程";
 "meeting.list.action.edit.hint" = "修改标题、备注与提醒";
 "meeting.list.hint" = "左滑删除，点击选择操作";
+"meeting.liveActivity.action.start" = "在锁屏显示倒计时";
+"meeting.liveActivity.action.stop" = "停止锁屏倒计时";
+"meeting.liveActivity.detail.start" = "显示当前场次倒计时及各城市时间";
+"meeting.liveActivity.detail.stop" = "从锁屏和灵动岛移除当前倒计时";
+"meeting.liveActivity.started" = "已添加到锁屏倒计时";
+"meeting.liveActivity.stopped" = "已停止锁屏倒计时";
+"meeting.liveActivity.failed.title" = "无法更新锁屏倒计时";
+"meeting.liveActivity.error.disabled" = "请在系统设置中允许实时活动。";
+"meeting.liveActivity.error.noUpcoming" = "没有可倒计时的未结束场次。";
+"meeting.liveActivity.error.failed" = "锁屏倒计时更新失败，请稍后重试。";
 
 // MARK: - Converter
 "converter.source.city" = "起点城市";

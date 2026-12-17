@@ -7,5 +7,6 @@ struct OffTimeWidgetsBundle: WidgetBundle {
         OffTimeWidget()
         OffTimeMediumThreeCitiesWidget()
         OffTimeLargeWidget()
+        MeetingLiveActivityWidget()
     }
 }

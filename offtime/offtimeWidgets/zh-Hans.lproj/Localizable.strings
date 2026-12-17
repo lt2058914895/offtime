@@ -20,3 +20,11 @@
 "clock.tomorrow" = "明日";
 "clock.yesterday" = "昨日";
 "clock.dst.summer" = "夏令时";
+
+// MARK: - 实时活动
+"meeting.liveActivity.countdown" = "距开始";
+"meeting.liveActivity.remaining" = "距结束";
+"meeting.liveActivity.countdown.days" = "%d天";
+"meeting.liveActivity.countdown.hours" = "%d小时";
+"meeting.liveActivity.countdown.minutes" = "%d分钟";
+"meeting.liveActivity.countdown.separator" = "";

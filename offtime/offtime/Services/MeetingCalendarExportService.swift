@@ -55,6 +55,25 @@ struct MeetingCalendarEvent {
     let durationMinutes: Int
     let localTimezoneId: String
     let participants: [MeetingCalendarParticipant]
+    let recurrence: MeetingRecurrence?
+
+    init(
+        uid: String,
+        startDate: Date,
+        durationMinutes: Int,
+        localTimezoneId: String,
+        participants: [MeetingCalendarParticipant],
+        recurrence: MeetingRecurrence? = nil
+    ) {
+        self.uid = uid
+        self.startDate = startDate
+        self.durationMinutes = durationMinutes
+        self.localTimezoneId = localTimezoneId
+        self.participants = participants
+        self.recurrence = recurrence?.frequency == MeetingRecurrenceFrequency.none
+            ? nil
+            : recurrence
+    }
 }
 
 extension MeetingModel {
@@ -75,7 +94,8 @@ extension MeetingModel {
                         ? timezoneIds[index]
                         : nil
                 )
-            }
+            },
+            recurrence: recurrence
         )
     }
 }
@@ -87,6 +107,33 @@ enum MeetingCalendarExportService {
         locale: Locale = .current
     ) -> String {
         let endDate = event.startDate.addingTimeInterval(Double(event.durationMinutes) * 60)
+        let timeLines: [String]
+        if let recurrence = event.recurrence,
+           let interval = recurrence.frequency.weekInterval {
+            let timeZone = resolvedRecurrenceTimeZone(
+                event: event,
+                recurrence: recurrence
+            )
+            let timeZoneId = timeZone.identifier
+            var ruleComponents = [
+                "FREQ=WEEKLY",
+                "INTERVAL=\(interval)"
+            ]
+            if let recurrenceEndDate = recurrence.endDate {
+                ruleComponents.append("UNTIL=\(utcTimestamp(recurrenceEndDate))")
+            }
+            timeLines = [
+                "DTSTART;TZID=\(timeZoneId):\(localTimestamp(event.startDate, timezone: timeZone))",
+                "DTEND;TZID=\(timeZoneId):\(localTimestamp(endDate, timezone: timeZone))",
+                "RRULE:\(ruleComponents.joined(separator: ";"))"
+            ]
+        } else {
+            timeLines = [
+                "DTSTART:\(utcTimestamp(event.startDate))",
+                "DTEND:\(utcTimestamp(endDate))"
+            ]
+        }
+
         let lines = [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
@@ -96,8 +143,7 @@ enum MeetingCalendarExportService {
             "BEGIN:VEVENT",
             "UID:\(event.uid)@offtime.lt",
             "DTSTAMP:\(utcTimestamp(now))",
-            "DTSTART:\(utcTimestamp(event.startDate))",
-            "DTEND:\(utcTimestamp(endDate))",
+        ] + timeLines + [
             "SUMMARY:\(escaped(summary(for: event)))",
             "DESCRIPTION:\(escaped(description(for: event, locale: locale)))",
             "STATUS:CONFIRMED",
@@ -279,6 +325,24 @@ enum MeetingCalendarExportService {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
         return formatter.string(from: date)
+    }
+
+    private static func localTimestamp(_ date: Date, timezone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timezone
+        formatter.dateFormat = "yyyyMMdd'T'HHmmss"
+        return formatter.string(from: date)
+    }
+
+    private static func resolvedRecurrenceTimeZone(
+        event: MeetingCalendarEvent,
+        recurrence: MeetingRecurrence
+    ) -> TimeZone {
+        TimeZone(identifier: recurrence.anchorTimezoneId)
+            ?? TimeZone(identifier: event.localTimezoneId)
+            ?? TimeZone(secondsFromGMT: 0)!
     }
 
     private static func escaped(_ text: String) -> String {

@@ -58,6 +58,7 @@ final class MeetingCalendarService {
 
     func save(
         event: MeetingCalendarEvent,
+        replacingIntegrationKey: String? = nil,
         integrationKeyOverride: String? = nil,
         title: String? = nil,
         location: String? = nil,
@@ -78,9 +79,11 @@ final class MeetingCalendarService {
         }
 
         let integrationKey = integrationKeyOverride ?? Self.integrationKey(for: event)
+        let lookupIntegrationKey = replacingIntegrationKey ?? integrationKey
         var identifiers = storedEventIdentifiers()
-        let existing = sessionEvents[integrationKey]
-            ?? identifiers[integrationKey].flatMap(store.event(withIdentifier:))
+        let existing = sessionEvents[lookupIntegrationKey]
+            ?? identifiers[lookupIntegrationKey].flatMap(store.event(withIdentifier:))
+        let existingHadRecurrence = existing?.recurrenceRules?.isEmpty == false
 
         let calendarEvent = existing ?? EKEvent(eventStore: store)
         if existing == nil || calendarEvent.calendar == nil {
@@ -93,13 +96,19 @@ final class MeetingCalendarService {
         calendarEvent.endDate = event.startDate.addingTimeInterval(
             Double(event.durationMinutes) * 60
         )
-        calendarEvent.timeZone = TimeZone(identifier: event.localTimezoneId) ?? .current
+        let recurrenceTimeZone = TimeZone(
+            identifier: event.recurrence?.anchorTimezoneId ?? event.localTimezoneId
+        ) ?? .current
+        calendarEvent.timeZone = recurrenceTimeZone
         calendarEvent.location = location?.trimmingCharacters(in: .whitespacesAndNewlines)
         calendarEvent.url = url
         calendarEvent.notes = notes ?? MeetingCalendarExportService.description(
             for: event,
             locale: .current
         )
+        calendarEvent.recurrenceRules = event.recurrence.flatMap {
+            Self.recurrenceRule(for: $0, startDate: event.startDate)
+        }.map { [$0] }
 
         calendarEvent.alarms?.forEach(calendarEvent.removeAlarm)
         if let leadTimeMinutes {
@@ -109,12 +118,21 @@ final class MeetingCalendarService {
         }
 
         do {
-            try store.save(calendarEvent, span: .thisEvent, commit: true)
+            let usesRecurringSpan = existingHadRecurrence || event.recurrence != nil
+            try store.save(
+                calendarEvent,
+                span: usesRecurringSpan ? .futureEvents : .thisEvent,
+                commit: true
+            )
         } catch {
             throw MeetingCalendarServiceError.saveFailed
         }
 
         let result: MeetingCalendarWriteResult = existing == nil ? .created : .updated
+        if lookupIntegrationKey != integrationKey {
+            identifiers.removeValue(forKey: lookupIntegrationKey)
+            sessionEvents.removeValue(forKey: lookupIntegrationKey)
+        }
         identifiers[integrationKey] = calendarEvent.eventIdentifier
         UserDefaults.standard.set(identifiers, forKey: eventIdentifiersKey)
         sessionEvents[integrationKey] = calendarEvent
@@ -158,7 +176,8 @@ final class MeetingCalendarService {
         }
 
         do {
-            try store.remove(calendarEvent, span: .thisEvent, commit: true)
+            let span: EKSpan = event.recurrence != nil ? .futureEvents : .thisEvent
+            try store.remove(calendarEvent, span: span, commit: true)
         } catch {
             throw MeetingCalendarServiceError.deleteFailed
         }
@@ -176,12 +195,52 @@ final class MeetingCalendarService {
         let participants = event.participants.map {
             "\(CityIdentity.normalizedEnglishName($0.cityEn))|\($0.timezoneId ?? "")"
         }.sorted()
-        return [
+        var components = [
             String(format: "%.0f", event.startDate.timeIntervalSince1970),
             String(event.durationMinutes),
             event.localTimezoneId,
             participants.joined(separator: ",")
-        ].joined(separator: "#")
+        ]
+        if let recurrence = event.recurrence {
+            let endTimestamp = recurrence.endDate
+                .map { String(format: "%.0f", $0.timeIntervalSince1970) }
+                ?? "none"
+            components.append(
+                "\(recurrence.frequency.rawValue)|\(recurrence.anchorTimezoneId)|\(endTimestamp)"
+            )
+        }
+        return components.joined(separator: "#")
+    }
+
+    static func recurrenceRule(
+        for recurrence: MeetingRecurrence,
+        startDate: Date
+    ) -> EKRecurrenceRule? {
+        guard let interval = recurrence.frequency.weekInterval else {
+            return nil
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: recurrence.anchorTimezoneId)
+            ?? TimeZone(identifier: "UTC")!
+        let weekdayValue = calendar.component(.weekday, from: startDate)
+        let weekday = EKWeekday(rawValue: weekdayValue) ?? .sunday
+        let dayOfWeek = EKRecurrenceDayOfWeek(weekday, weekNumber: 0)
+        let recurrenceEnd = recurrence.endDate.map {
+            EKRecurrenceEnd(end: $0)
+        }
+
+        return EKRecurrenceRule(
+            recurrenceWith: .weekly,
+            interval: interval,
+            daysOfTheWeek: [dayOfWeek],
+            daysOfTheMonth: nil,
+            monthsOfTheYear: nil,
+            weeksOfTheYear: nil,
+            daysOfTheYear: nil,
+            setPositions: nil,
+            end: recurrenceEnd
+        )
     }
 
     /// Calendar 的 `calshow` 链接使用 Apple 参考日期（2001-01-01 UTC），不是 Unix 时间戳。

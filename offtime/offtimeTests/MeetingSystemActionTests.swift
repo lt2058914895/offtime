@@ -57,4 +57,84 @@ final class MeetingSystemActionTests: XCTestCase {
             "calshow:\(Int(date.timeIntervalSince1970.rounded()))"
         )
     }
+
+    @MainActor
+    func testCalendarIntegrationKeyChangesWhenRecurrenceChanges() throws {
+        let start = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-11-20T08:00:00Z")
+        )
+        let participants = [
+            MeetingCalendarParticipant(
+                cityName: "上海",
+                cityEn: "Shanghai",
+                timezoneId: "Asia/Shanghai"
+            )
+        ]
+        let single = MeetingCalendarEvent(
+            uid: "single",
+            startDate: start,
+            durationMinutes: 60,
+            localTimezoneId: "Asia/Shanghai",
+            participants: participants
+        )
+        let weekly = MeetingCalendarEvent(
+            uid: "weekly",
+            startDate: start,
+            durationMinutes: 60,
+            localTimezoneId: "Asia/Shanghai",
+            participants: participants,
+            recurrence: MeetingRecurrence(
+                frequency: .weekly,
+                anchorTimezoneId: "Asia/Shanghai"
+            )
+        )
+        let biweekly = MeetingCalendarEvent(
+            uid: "biweekly",
+            startDate: start,
+            durationMinutes: 60,
+            localTimezoneId: "Asia/Shanghai",
+            participants: participants,
+            recurrence: MeetingRecurrence(
+                frequency: .biweekly,
+                anchorTimezoneId: "Asia/Shanghai"
+            )
+        )
+
+        XCTAssertNotEqual(
+            MeetingCalendarService.integrationKey(for: single),
+            MeetingCalendarService.integrationKey(for: weekly)
+        )
+        XCTAssertNotEqual(
+            MeetingCalendarService.integrationKey(for: weekly),
+            MeetingCalendarService.integrationKey(for: biweekly)
+        )
+    }
+
+    @MainActor
+    func testEventKitRuleUsesAnchorWeekdayIntervalAndEndDate() throws {
+        let start = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-03-22T09:00:00Z")
+        )
+        let end = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-04-12T22:59:59Z")
+        )
+        let recurrence = MeetingRecurrence(
+            frequency: .biweekly,
+            anchorTimezoneId: "Europe/London",
+            endDate: end
+        )
+
+        let rule = try XCTUnwrap(
+            MeetingCalendarService.recurrenceRule(
+                for: recurrence,
+                startDate: start
+            )
+        )
+
+        XCTAssertEqual(rule.frequency, .weekly)
+        XCTAssertEqual(rule.interval, 2)
+        XCTAssertEqual(rule.daysOfTheWeek?.first?.dayOfTheWeek, .sunday)
+        XCTAssertEqual(rule.daysOfTheWeek?.first?.weekNumber, 0)
+        XCTAssertEqual(rule.recurrenceEnd?.endDate, end)
+    }
 }

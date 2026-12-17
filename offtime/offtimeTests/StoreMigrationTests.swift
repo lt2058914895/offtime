@@ -24,10 +24,16 @@ final class StoreMigrationTests: XCTestCase {
         storeURL = nil
     }
 
-    func testLegacyV1StoreMigratesToV2AndPreservesUserData() throws {
+    func testLegacyV1StoreMigratesToV3AndPreservesUserData() throws {
         try createLegacyStore()
         try migrateAndVerifyStore()
         try reopenMigratedStoreAndVerifyPersistence()
+    }
+
+    func testV2StoreMigratesToV3AndSupportsRecurringMeetings() throws {
+        try createV2Store()
+        try migrateV2StoreAndPersistRecurrence()
+        try reopenV3StoreAndVerifyRecurrence()
     }
 
     private func createLegacyStore() throws {
@@ -83,7 +89,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func migrateAndVerifyStore() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -116,6 +122,7 @@ final class StoreMigrationTests: XCTestCase {
         XCTAssertEqual(meeting.participantEnNames, ["Shanghai", "New York"])
         XCTAssertEqual(meeting.title, "旧版本会议")
         XCTAssertEqual(meeting.notes, "应完整保留")
+        XCTAssertNil(meeting.recurrence)
 
         let reminders = try context.fetch(FetchDescriptor<ReminderModel>())
         let reminder = try XCTUnwrap(reminders.first)
@@ -128,7 +135,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func reopenMigratedStoreAndVerifyPersistence() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -145,6 +152,73 @@ final class StoreMigrationTests: XCTestCase {
 
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<MeetingModel>()), 1)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<ReminderModel>()), 1)
+    }
+
+    private func createV2Store() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(for: schema, configurations: [configuration])
+        let context = container.mainContext
+        let meeting = AppStoreSchemaV2.MeetingModel(
+            id: meetingID,
+            startDate: legacyDate,
+            durationMinutes: 45,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["上海", "伦敦"],
+            participantEnNames: ["Shanghai", "London"],
+            participantTimezoneIds: ["Asia/Shanghai", "Europe/London"],
+            title: "2.0 会议",
+            reminderLeadTimeMinutes: 10,
+            scheduleSourceRaw: MeetingScheduleSource.inAppReminder.rawValue
+        )
+        context.insert(meeting)
+        try context.save()
+    }
+
+    private func migrateV2StoreAndPersistRecurrence() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(
+            for: schema,
+            migrationPlan: AppStoreMigrationPlan.self,
+            configurations: [configuration]
+        )
+        let context = container.mainContext
+        let meeting = try XCTUnwrap(
+            try context.fetch(FetchDescriptor<MeetingModel>()).first
+        )
+
+        XCTAssertEqual(meeting.id, meetingID)
+        XCTAssertEqual(meeting.title, "2.0 会议")
+        XCTAssertNil(meeting.recurrence)
+
+        meeting.recurrence = MeetingRecurrence(
+            frequency: .biweekly,
+            anchorTimezoneId: "Europe/London",
+            endDate: legacyDate.addingTimeInterval(30 * 24 * 60 * 60)
+        )
+        try context.save()
+    }
+
+    private func reopenV3StoreAndVerifyRecurrence() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(
+            for: schema,
+            migrationPlan: AppStoreMigrationPlan.self,
+            configurations: [configuration]
+        )
+        let context = container.mainContext
+        let meeting = try XCTUnwrap(
+            try context.fetch(FetchDescriptor<MeetingModel>()).first
+        )
+
+        XCTAssertEqual(meeting.recurrence?.frequency, .biweekly)
+        XCTAssertEqual(meeting.recurrence?.anchorTimezoneId, "Europe/London")
+        XCTAssertEqual(
+            meeting.recurrence?.endDate,
+            legacyDate.addingTimeInterval(30 * 24 * 60 * 60)
+        )
     }
 
     private var legacyDate: Date {

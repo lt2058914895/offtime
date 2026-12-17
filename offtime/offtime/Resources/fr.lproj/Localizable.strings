@@ -156,6 +156,10 @@
 "city.current.hint" = "Votre ville actuelle n’a pas besoin d’être ajoutée comme ville cible";
 "city.try.different" = "Essayez d’autres termes";
 "city.data.not.found" = "Fichier des villes introuvable";
+"city.usage.favorites" = "Favorites";
+"city.usage.recent" = "Utilisées récemment";
+"city.usage.favorite.add" = "Ajouter aux favoris";
+"city.usage.favorite.remove" = "Retirer des favoris";
 
 // MARK: - Continent Names
 "continent.hot" = "Populaires";
@@ -249,8 +253,17 @@
 "meeting.calendar.field.title" = "Titre";
 "meeting.calendar.field.start" = "Début";
 "meeting.calendar.field.end" = "Fin";
+"meeting.calendar.field.recurrence" = "Répéter";
+"meeting.calendar.field.recurrenceEndToggle" = "Définir une date de fin";
+"meeting.calendar.field.recurrenceEnd" = "Date de fin";
 "meeting.calendar.field.alert" = "Alerte";
 "meeting.calendar.field.notes" = "Notes";
+"meeting.recurrence.none" = "Ne pas répéter";
+"meeting.recurrence.weekly" = "Chaque semaine";
+"meeting.recurrence.biweekly" = "Toutes les 2 semaines";
+"meeting.recurrence.weekly.short" = "Hebdo";
+"meeting.recurrence.biweekly.short" = "Bihebdo";
+"meeting.calendar.recurrence.anchor" = "Se répète à la même heure locale à %@, même lors des changements d’heure d’été.";
 "meeting.calendar.alert.none" = "Aucune";
 "meeting.calendar.alert.onTime" = "Au début";
 "meeting.calendar.alert.5" = "5 minutes avant";
@@ -284,6 +297,7 @@
 "meeting.list.empty" = "Les événements que vous créez apparaîtront ici.";
 "meeting.list.delete.confirm.title" = "Supprimer l’événement ?";
 "meeting.list.delete" = "Supprimer";
+"meeting.list.delete.recurrence.note" = "Toutes les occurrences de cet événement récurrent seront supprimées.";
 "meeting.list.delete.systemCalendar.note" = "L’événement sera supprimé de Calendrier et de la liste Événements.";
 "meeting.list.filter.title" = "État de l’événement";
 "meeting.list.filter.upcoming" = "À venir";
@@ -294,6 +308,16 @@
 "meeting.list.action.edit" = "Modifier l’événement";
 "meeting.list.action.edit.hint" = "Modifier le titre, les notes et le rappel";
 "meeting.list.hint" = "Balayez vers la gauche pour supprimer. Touchez pour choisir une action.";
+"meeting.liveActivity.action.start" = "Afficher le compte à rebours sur l’écran verrouillé";
+"meeting.liveActivity.action.stop" = "Arrêter le compte à rebours sur l’écran verrouillé";
+"meeting.liveActivity.detail.start" = "Affiche un compte à rebours et l’heure locale de chaque ville";
+"meeting.liveActivity.detail.stop" = "Retirer le compte à rebours de l’écran verrouillé et de la Dynamic Island";
+"meeting.liveActivity.started" = "Compte à rebours ajouté à l’écran verrouillé";
+"meeting.liveActivity.stopped" = "Compte à rebours arrêté";
+"meeting.liveActivity.failed.title" = "Impossible de mettre à jour le compte à rebours";
+"meeting.liveActivity.error.disabled" = "Autorisez les activités en direct dans Réglages.";
+"meeting.liveActivity.error.noUpcoming" = "Aucune occurrence à venir à afficher.";
+"meeting.liveActivity.error.failed" = "Impossible de mettre à jour le compte à rebours. Réessayez.";
 
 // MARK: - Converter
 "converter.source.city" = "Ville d’origine";

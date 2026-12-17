@@ -6,5 +6,7 @@
 	<string>Used to add meeting schedules and keep their status in sync with your calendar</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Used to save meeting schedule images to your photo library</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 </dict>
 </plist>

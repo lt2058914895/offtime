@@ -18,3 +18,11 @@
 "clock.tomorrow" = "Demain";
 "clock.yesterday" = "Hier";
 "clock.dst.summer" = "Heure d’été";
+
+// MARK: - Activité en direct
+"meeting.liveActivity.countdown" = "Commence dans";
+"meeting.liveActivity.remaining" = "Se termine dans";
+"meeting.liveActivity.countdown.days" = "%dj";
+"meeting.liveActivity.countdown.hours" = "%dh";
+"meeting.liveActivity.countdown.minutes" = "%dmin";
+"meeting.liveActivity.countdown.separator" = " ";

@@ -260,4 +260,92 @@ final class MeetingReminderServiceTests: XCTestCase {
         XCTAssertEqual(soundProvider.requestedSounds, [.alarm])
     }
 
+    func testRecurringMeetingSchedulesMultipleOccurrencesAndCancelsAll() async throws {
+        let center = MeetingNotificationCenterMock()
+        let service = MeetingReminderService(
+            center: center,
+            resolvedSound: { .system }
+        )
+        let meeting = MeetingModel(
+            startDate: Date().addingTimeInterval(3_600),
+            durationMinutes: 30,
+            localTimezoneId: "Europe/London",
+            participantNames: ["伦敦"],
+            participantEnNames: ["London"],
+            participantTimezoneIds: ["Europe/London"],
+            reminderLeadTimeMinutes: 10,
+            recurrence: MeetingRecurrence(
+                frequency: .weekly,
+                anchorTimezoneId: "Europe/London"
+            )
+        )
+
+        let firstIdentifier = try await service.schedule(for: meeting)
+
+        XCTAssertEqual(
+            center.requests.count,
+            MeetingReminderService.recurringNotificationCount
+        )
+        XCTAssertEqual(
+            Set(center.requests.map(\.identifier)).count,
+            MeetingReminderService.recurringNotificationCount
+        )
+        XCTAssertEqual(firstIdentifier, center.requests.first?.identifier)
+        XCTAssertTrue(
+            center.requests.allSatisfy {
+                MeetingReminderService.isNotificationIdentifier(
+                    $0.identifier,
+                    ownedBy: meeting.id
+                )
+            }
+        )
+        XCTAssertNotEqual(
+            firstIdentifier,
+            MeetingReminderService.notificationIdentifier(for: meeting.id)
+        )
+
+        let firstTrigger = try XCTUnwrap(
+            center.requests.first?.trigger as? UNTimeIntervalNotificationTrigger
+        )
+        XCTAssertEqual(firstTrigger.timeInterval, 3_000, accuracy: 3)
+
+        await service.cancel(for: meeting.id)
+        XCTAssertTrue(center.requests.isEmpty)
+    }
+
+    func testRescheduleAllReplenishesRecurringMeetingWhoseBaseDateHasPassed() async throws {
+        let container = try ModelContainer(
+            for: MeetingModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let center = MeetingNotificationCenterMock()
+        let service = MeetingReminderService(
+            center: center,
+            resolvedSound: { .system }
+        )
+        let meeting = MeetingModel(
+            startDate: Date().addingTimeInterval(-10 * 24 * 60 * 60),
+            durationMinutes: 30,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["上海"],
+            reminderLeadTimeMinutes: 10,
+            recurrence: MeetingRecurrence(
+                frequency: .weekly,
+                anchorTimezoneId: "Asia/Shanghai"
+            )
+        )
+        context.insert(meeting)
+        try context.save()
+
+        let report = await service.rescheduleAll(in: container)
+
+        XCTAssertEqual(report.scheduledCount, 1)
+        XCTAssertEqual(
+            center.requests.count,
+            MeetingReminderService.recurringNotificationCount
+        )
+        XCTAssertNotNil(meeting.notificationIdentifier)
+    }
+
 }

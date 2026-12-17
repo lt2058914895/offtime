@@ -65,6 +65,7 @@ struct CitySelectorView: View {
                 searchText: $viewModel.searchText,
                 showAddButton: false,
                 onCitySelected: { city in
+                    viewModel.recordUsage(city)
                     onCitySelected(city)
                     dismiss()
                 }

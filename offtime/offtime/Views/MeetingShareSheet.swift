@@ -67,12 +67,15 @@ struct MeetingShareSheet: View {
     let payload: MeetingSharePayload
     let showsCalendarFileAction: Bool
     let onEdit: (() -> Void)?
+    let liveActivityMeeting: MeetingModel?
 
     @Environment(\.dismiss) private var dismiss
     @State private var stage: ShareStage = .actions
     @State private var previewImage: UIImage?
     @State private var isPreparingImage = false
     @State private var isSavingImage = false
+    @State private var isLiveActivityActive = false
+    @State private var isUpdatingLiveActivity = false
     @State private var pendingShare: PendingMeetingShare?
     @State private var shareAlert: MeetingShareAlert?
     @State private var toastMessage: String?
@@ -85,11 +88,13 @@ struct MeetingShareSheet: View {
     init(
         payload: MeetingSharePayload,
         showsCalendarFileAction: Bool = true,
-        onEdit: (() -> Void)? = nil
+        onEdit: (() -> Void)? = nil,
+        liveActivityMeeting: MeetingModel? = nil
     ) {
         self.payload = payload
         self.showsCalendarFileAction = showsCalendarFileAction
         self.onEdit = onEdit
+        self.liveActivityMeeting = liveActivityMeeting
     }
 
     var body: some View {
@@ -148,6 +153,15 @@ struct MeetingShareSheet: View {
                 Text(alert.message)
             }
             .toast(message: $toastMessage)
+            .task(id: liveActivityMeeting?.id) {
+                guard let liveActivityMeeting else {
+                    isLiveActivityActive = false
+                    return
+                }
+                isLiveActivityActive = MeetingLiveActivityService.shared.isActive(
+                    for: liveActivityMeeting.id
+                )
+            }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -182,6 +196,27 @@ struct MeetingShareSheet: View {
                     isLoading: isPreparingImage
                 ) {
                     showImagePreview()
+                }
+
+                if let liveActivityMeeting {
+                    BottomSheetActionCard(
+                        title: String(
+                            localized: isLiveActivityActive
+                                ? "meeting.liveActivity.action.stop"
+                                : "meeting.liveActivity.action.start"
+                        ),
+                        detail: String(
+                            localized: isLiveActivityActive
+                                ? "meeting.liveActivity.detail.stop"
+                                : "meeting.liveActivity.detail.start"
+                        ),
+                        systemImage: isLiveActivityActive
+                            ? "timer.circle.fill"
+                            : "timer",
+                        isLoading: isUpdatingLiveActivity
+                    ) {
+                        toggleLiveActivity(for: liveActivityMeeting)
+                    }
                 }
 
                 if let onEdit {
@@ -385,6 +420,38 @@ struct MeetingShareSheet: View {
         }
     }
 
+    private func toggleLiveActivity(for meeting: MeetingModel) {
+        guard !isUpdatingLiveActivity else { return }
+        isUpdatingLiveActivity = true
+        Task { @MainActor in
+            defer { isUpdatingLiveActivity = false }
+
+            if isLiveActivityActive {
+                await MeetingLiveActivityService.shared.end(for: meeting.id)
+                isLiveActivityActive = false
+                toastMessage = String(localized: "meeting.liveActivity.stopped")
+                return
+            }
+
+            do {
+                try await MeetingLiveActivityService.shared.start(for: meeting)
+                isLiveActivityActive = true
+                toastMessage = String(localized: "meeting.liveActivity.started")
+            } catch let error as MeetingLiveActivityError {
+                shareAlert = MeetingShareAlert(
+                    title: String(localized: "meeting.liveActivity.failed.title"),
+                    message: error.localizedDescription,
+                    showsSettingsAction: error.requiresSettingsAction
+                )
+            } catch {
+                shareAlert = MeetingShareAlert(
+                    title: String(localized: "meeting.liveActivity.failed.title"),
+                    message: String(localized: "meeting.liveActivity.error.failed")
+                )
+            }
+        }
+    }
+
     private func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
@@ -531,6 +598,19 @@ private struct MeetingShareCardView: View {
                     .layoutPriority(1)
 
                 Spacer(minLength: 0)
+            }
+
+            if let recurrence = event.recurrence {
+                HStack(spacing: 5) {
+                    Image(systemName: "repeat")
+                        .font(.caption.weight(.semibold))
+                    Text(recurrence.frequency.localizedTitle)
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(Color.blue)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.blue.opacity(0.10), in: Capsule())
             }
 
             if !cityRows.isEmpty {

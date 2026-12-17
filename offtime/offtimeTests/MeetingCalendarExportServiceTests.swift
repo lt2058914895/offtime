@@ -23,14 +23,16 @@ final class MeetingCalendarExportServiceTests: XCTestCase {
                 cityEn: "London",
                 timezoneId: "Europe/London"
             )
-        ]
+        ],
+        recurrence: MeetingRecurrence? = nil
     ) -> MeetingCalendarEvent {
         MeetingCalendarEvent(
             uid: uid,
             startDate: startDate,
             durationMinutes: durationMinutes,
             localTimezoneId: localTimezoneId,
-            participants: participants
+            participants: participants,
+            recurrence: recurrence
         )
     }
 
@@ -289,6 +291,75 @@ final class MeetingCalendarExportServiceTests: XCTestCase {
 
         XCTAssertTrue(ics.contains("DTSTART:20260308T063000Z"))
         XCTAssertTrue(ics.contains("DTEND:20260308T073000Z"))
+    }
+
+    func testWeeklyRecurrenceExportsLocalTimeZoneRuleAndUntil() {
+        let recurrence = MeetingRecurrence(
+            frequency: .weekly,
+            anchorTimezoneId: "Europe/London",
+            endDate: date("2026-04-12T22:59:59Z")
+        )
+        let ics = unfolded(
+            MeetingCalendarExportService.makeICS(
+                event: event(
+                    startDate: date("2026-03-22T09:00:00Z"),
+                    localTimezoneId: "Europe/London",
+                    participants: [
+                        MeetingCalendarParticipant(
+                            cityName: "London",
+                            cityEn: "London",
+                            timezoneId: "Europe/London"
+                        )
+                    ],
+                    recurrence: recurrence
+                )
+            )
+        )
+
+        XCTAssertTrue(
+            ics.contains("\r\nDTSTART;TZID=Europe/London:20260322T090000\r\n")
+        )
+        XCTAssertTrue(
+            ics.contains("\r\nDTEND;TZID=Europe/London:20260322T100000\r\n")
+        )
+        XCTAssertTrue(
+            ics.contains(
+                "\r\nRRULE:FREQ=WEEKLY;INTERVAL=1;UNTIL=20260412T225959Z\r\n"
+            )
+        )
+        XCTAssertFalse(ics.contains("\r\nDTSTART:20260322T090000Z\r\n"))
+    }
+
+    func testBiweeklyRecurrenceExportsIntervalTwo() {
+        let recurrence = MeetingRecurrence(
+            frequency: .biweekly,
+            anchorTimezoneId: "America/New_York"
+        )
+        let ics = unfolded(
+            MeetingCalendarExportService.makeICS(
+                event: event(
+                    startDate: date("2026-10-25T13:00:00Z"),
+                    localTimezoneId: "America/New_York",
+                    participants: [
+                        MeetingCalendarParticipant(
+                            cityName: "New York",
+                            cityEn: "New York",
+                            timezoneId: "America/New_York"
+                        )
+                    ],
+                    recurrence: recurrence
+                )
+            )
+        )
+
+        XCTAssertTrue(
+            ics.contains("\r\nRRULE:FREQ=WEEKLY;INTERVAL=2\r\n")
+        )
+        XCTAssertTrue(
+            ics.contains(
+                "\r\nDTSTART;TZID=America/New_York:20261025T090000\r\n"
+            )
+        )
     }
 
     func testTemporaryFileCanBeCreatedAndRemoved() throws {

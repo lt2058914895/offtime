@@ -18,3 +18,11 @@
 "clock.tomorrow" = "明日";
 "clock.yesterday" = "昨日";
 "clock.dst.summer" = "夏時間";
+
+// MARK: - ライブアクティビティ
+"meeting.liveActivity.countdown" = "開始まで";
+"meeting.liveActivity.remaining" = "終了まで";
+"meeting.liveActivity.countdown.days" = "%d日";
+"meeting.liveActivity.countdown.hours" = "%d時間";
+"meeting.liveActivity.countdown.minutes" = "%d分";
+"meeting.liveActivity.countdown.separator" = "";

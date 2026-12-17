@@ -38,8 +38,14 @@ struct MeetingListView: View {
     private struct MeetingDaySection: Identifiable {
         let id: Int
         let title: String
-        let meetings: [MeetingModel]
+        let items: [MeetingDisplayItem]
         let isToday: Bool
+    }
+
+    private struct MeetingDisplayItem: Identifiable {
+        let meeting: MeetingModel
+        let occurrenceStart: Date
+        var id: UUID { meeting.id }
     }
 
     private struct MeetingActionSelection: Identifiable {
@@ -84,10 +90,7 @@ struct MeetingListView: View {
                   meeting.reminderLeadTimeMinutes != nil else {
                 return false
             }
-            let endDate = meeting.startDate.addingTimeInterval(
-                Double(meeting.durationMinutes) * 60
-            )
-            return endDate > now
+            return meeting.nextOccurrence(after: now) != nil
         }
     }
 
@@ -160,8 +163,12 @@ struct MeetingListView: View {
 
                             ForEach(sections) { section in
                                 Section {
-                                    ForEach(section.meetings) { meeting in
-                                        row(for: meeting)
+                                    ForEach(section.items) { item in
+                                        row(
+                                            for: item.meeting,
+                                            occurrenceStart: item.occurrenceStart,
+                                            isFinished: statusFilter == .finished
+                                        )
                                     }
                                 } header: {
                                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -214,8 +221,9 @@ struct MeetingListView: View {
             refreshNotificationAuthorizationStatus()
             if let highlightMeetingID,
                let meeting = meetings.first(where: { $0.id == highlightMeetingID }) {
-                let end = meeting.startDate.addingTimeInterval(Double(meeting.durationMinutes) * 60)
-                statusFilter = end > appEnvironment.currentDate ? .upcoming : .finished
+                statusFilter = meeting.nextOccurrence(after: appEnvironment.currentDate) != nil
+                    ? .upcoming
+                    : .finished
             }
         }
         .onDisappear {
@@ -263,7 +271,8 @@ struct MeetingListView: View {
                         meeting: selection.meeting,
                         payload: selection.payload
                     )
-                } : nil
+                } : nil,
+                liveActivityMeeting: selection.isFinished ? nil : selection.meeting
             )
         }
         .sheet(item: $editSelection) { selection in
@@ -276,39 +285,66 @@ struct MeetingListView: View {
 
     private var sections: [MeetingDaySection] {
         let isUpcoming = statusFilter == .upcoming
-        var grouped: [Int: [MeetingModel]] = [:]
+        var grouped: [Int: [MeetingDisplayItem]] = [:]
         for meeting in meetings {
-            let end = meeting.startDate.addingTimeInterval(Double(meeting.durationMinutes) * 60)
-            let included = isUpcoming ? end > now : end <= now
-            guard included else { continue }
-            grouped[dayKey(for: meeting), default: []].append(meeting)
+            let occurrenceStart = isUpcoming
+                ? meeting.nextOccurrence(after: now)
+                : meeting.lastFinishedOccurrence(before: now)
+            guard let occurrenceStart else { continue }
+            let item = MeetingDisplayItem(
+                meeting: meeting,
+                occurrenceStart: occurrenceStart
+            )
+            grouped[
+                dayKey(
+                    for: occurrenceStart,
+                    timezoneId: meeting.localTimezoneId
+                ),
+                default: []
+            ].append(item)
         }
         return grouped.keys.sorted(by: isUpcoming ? { $0 < $1 } : { $0 > $1 }).compactMap { key in
             let items = grouped[key] ?? []
-            guard let first = items.min(by: { $0.startDate < $1.startDate }) else { return nil }
+            guard let first = items.min(by: {
+                $0.occurrenceStart < $1.occurrenceStart
+            }) else {
+                return nil
+            }
             return MeetingDaySection(
                 id: key,
-                title: dateText(first.startDate, timezoneId: first.localTimezoneId),
-                meetings: items.sorted(by: isUpcoming ? { $0.startDate < $1.startDate } : { $0.startDate > $1.startDate }),
-                isToday: isMeetingToday(first)
+                title: dateText(
+                    first.occurrenceStart,
+                    timezoneId: first.meeting.localTimezoneId
+                ),
+                items: items.sorted(by: isUpcoming
+                    ? { $0.occurrenceStart < $1.occurrenceStart }
+                    : { $0.occurrenceStart > $1.occurrenceStart }
+                ),
+                isToday: isMeetingToday(
+                    first.occurrenceStart,
+                    timezoneId: first.meeting.localTimezoneId
+                )
             )
         }
     }
 
     /// 会议开始时间在自身本地时区下的日历日序号（年月日，可比较排序）。
-    private func dayKey(for meeting: MeetingModel) -> Int {
+    private func dayKey(for date: Date, timezoneId: String) -> Int {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: meeting.localTimezoneId) ?? .current
-        let components = calendar.dateComponents([.year, .month, .day], from: meeting.startDate)
+        calendar.timeZone = TimeZone(identifier: timezoneId) ?? .current
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
         return (components.year ?? 0) * 10000 + (components.month ?? 0) * 100 + (components.day ?? 0)
     }
 
-    private func row(for meeting: MeetingModel) -> some View {
-        let end = meeting.startDate.addingTimeInterval(Double(meeting.durationMinutes) * 60)
-        let isFinished = end <= now
+    private func row(
+        for meeting: MeetingModel,
+        occurrenceStart: Date,
+        isFinished: Bool
+    ) -> some View {
+        let end = occurrenceStart.addingTimeInterval(Double(meeting.durationMinutes) * 60)
         let isHighlighted = meeting.id == highlightMeetingID
         let meetingDateTime = localDateTimeParts(
-            start: meeting.startDate,
+            start: occurrenceStart,
             end: end,
             timezoneId: meeting.localTimezoneId
         )
@@ -334,6 +370,14 @@ struct MeetingListView: View {
                     .lineLimit(2)
 
                 Spacer(minLength: 8)
+
+                if let recurrence = meeting.recurrence {
+                    cardBadge(
+                        recurrence.frequency.localizedShortTitle,
+                        background: .teal
+                    )
+                    .fixedSize(horizontal: true, vertical: false)
+                }
 
                 if meeting.scheduleSource == .systemCalendar {
                     cardBadge(
@@ -384,7 +428,7 @@ struct MeetingListView: View {
 
                 VStack(spacing: 8) {
                     ForEach(Array(resolvedParticipants.enumerated()), id: \.offset) { item in
-                        cityTimeRow(item.element, start: meeting.startDate, end: end)
+                        cityTimeRow(item.element, start: occurrenceStart, end: end)
                     }
                 }
             }
@@ -452,17 +496,21 @@ struct MeetingListView: View {
     }
 
     private func deleteMessage(for meeting: MeetingModel) -> String {
-        let range = fullRangeText(for: meeting)
-        guard meeting.scheduleSource == .systemCalendar else {
-            return range
+        var lines = [fullRangeText(for: meeting)]
+        if meeting.recurrence != nil {
+            lines.append(String(localized: "meeting.list.delete.recurrence.note"))
         }
-        return "\(range)\n\(String(localized: "meeting.list.delete.systemCalendar.note"))"
+        if meeting.scheduleSource == .systemCalendar {
+            lines.append(String(localized: "meeting.list.delete.systemCalendar.note"))
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func deleteMeeting(_ meeting: MeetingModel) {
         guard meeting.scheduleSource == .systemCalendar else {
             Task { @MainActor in
                 await MeetingReminderService.shared.cancel(for: meeting.id)
+                await MeetingLiveActivityService.shared.end(for: meeting.id)
                 modelContext.delete(meeting)
                 try? modelContext.save()
             }
@@ -476,6 +524,7 @@ struct MeetingListView: View {
                 ) {
                 case .deleted, .alreadyMissing:
                     await MeetingReminderService.shared.cancel(for: meeting.id)
+                    await MeetingLiveActivityService.shared.end(for: meeting.id)
                     modelContext.delete(meeting)
                     try modelContext.save()
                 case .notTracked:
@@ -501,25 +550,30 @@ struct MeetingListView: View {
 
     private func openSchedule(_ meeting: MeetingModel) {
         let resolvedParticipants = participants(for: meeting)
-        let endDate = meeting.startDate.addingTimeInterval(
-            Double(meeting.durationMinutes) * 60
-        )
+        let nextOccurrence = meeting.nextOccurrence(after: now)
+        let finishedOccurrence = nextOccurrence == nil
+            ? meeting.lastFinishedOccurrence(before: now)
+            : nil
+        let displayStart = nextOccurrence
+            ?? finishedOccurrence
+            ?? meeting.startDate
         actionSelection = MeetingActionSelection(
             id: meeting.id,
             meeting: meeting,
             payload: makePayload(
                 for: meeting,
+                startDate: displayStart,
                 participants: resolvedParticipants
             ),
-            canEdit: endDate > now,
-            isFinished: endDate <= now
+            canEdit: nextOccurrence != nil,
+            isFinished: nextOccurrence == nil
         )
     }
 
-    private func isMeetingToday(_ meeting: MeetingModel) -> Bool {
+    private func isMeetingToday(_ date: Date, timezoneId: String) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: meeting.localTimezoneId) ?? .current
-        return calendar.isDate(meeting.startDate, inSameDayAs: now)
+        calendar.timeZone = TimeZone(identifier: timezoneId) ?? .current
+        return calendar.isDate(date, inSameDayAs: now)
     }
 
     private func cardBadge(_ text: String, background: Color) -> some View {
@@ -594,15 +648,17 @@ struct MeetingListView: View {
 
     private func makePayload(
         for meeting: MeetingModel,
+        startDate: Date,
         participants: [MeetingCalendarParticipant]
     ) -> MeetingSharePayload {
         MeetingSharePayload(
             event: MeetingCalendarEvent(
                 uid: meeting.id.uuidString,
-                startDate: meeting.startDate,
+                startDate: startDate,
                 durationMinutes: meeting.durationMinutes,
                 localTimezoneId: meeting.localTimezoneId,
-                participants: participants
+                participants: participants,
+                recurrence: meeting.recurrence
             ),
             use24Hour: use24Hour,
             title: displayTitle(for: meeting),

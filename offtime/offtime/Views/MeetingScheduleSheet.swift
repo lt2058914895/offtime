@@ -28,9 +28,14 @@ struct MeetingScheduleSheet: View {
         self.onComplete = onComplete
         let startDate = editingMeeting?.startDate ?? payload.event.startDate
         let durationMinutes = editingMeeting?.durationMinutes ?? payload.event.durationMinutes
+        let anchorTimezoneId = editingMeeting?.recurrence?.anchorTimezoneId
+            ?? editingMeeting?.localTimezoneId
+            ?? payload.event.localTimezoneId
         let proposedLeadTime = editingMeeting?.reminderLeadTimeMinutes ?? 10
         let initialLeadTime = MeetingReminderTiming.isAvailable(
             startDate: startDate,
+            durationMinutes: durationMinutes,
+            recurrence: editingMeeting?.recurrence,
             leadTimeMinutes: proposedLeadTime
         ) ? proposedLeadTime : nil
         _draft = State(
@@ -41,7 +46,15 @@ struct MeetingScheduleSheet: View {
                     Double(durationMinutes) * 60
                 ),
                 notes: editingMeeting?.notes ?? "",
-                leadTimeMinutes: initialLeadTime
+                leadTimeMinutes: initialLeadTime,
+                recurrenceFrequency: editingMeeting?.recurrence?.frequency ?? .none,
+                recurrenceAnchorTimezoneId: anchorTimezoneId,
+                hasRecurrenceEndDate: editingMeeting?.recurrence?.endDate != nil,
+                recurrenceEndDate: editingMeeting?.recurrence?.endDate
+                    ?? MeetingScheduleDraft.defaultRecurrenceEndDate(
+                        startDate: startDate,
+                        timezoneId: anchorTimezoneId
+                    )
             )
         )
     }
@@ -57,7 +70,9 @@ struct MeetingScheduleSheet: View {
                     draft: draft,
                     displayTimezone: TimeZone(
                         identifier: payload.event.localTimezoneId
-                    ) ?? .current
+                    ) ?? .current,
+                    recurrenceAnchorName: recurrenceAnchorName,
+                    onRecurrenceChanged: refreshConflict
                 )
             }
             .safeAreaInset(edge: .bottom) {
@@ -100,9 +115,7 @@ struct MeetingScheduleSheet: View {
             }
         }
         .onAppear {
-            if editingMeeting == nil {
-                refreshConflict()
-            }
+            refreshConflict()
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -238,12 +251,14 @@ struct MeetingScheduleSheet: View {
             1,
             Int(draft.endDate.timeIntervalSince(draft.startDate) / 60)
         )
+        let recurrence = draft.makeRecurrence()
         let event = MeetingCalendarEvent(
             uid: payload.event.uid,
             startDate: draft.startDate,
             durationMinutes: durationMinutes,
             localTimezoneId: payload.event.localTimezoneId,
-            participants: payload.event.participants
+            participants: payload.event.participants,
+            recurrence: recurrence
         )
 
         guard !hasConflict(for: event) else {
@@ -271,7 +286,8 @@ struct MeetingScheduleSheet: View {
             startDate: editingMeeting.startDate,
             durationMinutes: durationMinutes,
             localTimezoneId: editingMeeting.localTimezoneId,
-            participants: payload.event.participants
+            participants: payload.event.participants,
+            recurrence: draft.makeRecurrence()
         )
         pendingDestination = editingMeeting.scheduleSource == .systemCalendar
             ? .systemCalendar
@@ -326,9 +342,11 @@ struct MeetingScheduleSheet: View {
         editingMeeting.notes = candidate.notes
         editingMeeting.reminderLeadTimeMinutes = candidate.reminderLeadTimeMinutes
         editingMeeting.notificationIdentifier = identifier
+        editingMeeting.recurrence = candidate.recurrence
 
         do {
             try modelContext.save()
+            await MeetingLiveActivityService.shared.updateIfActive(for: editingMeeting)
             finish()
         } catch {
             await MeetingReminderService.shared.cancel(for: editingMeeting.id)
@@ -345,6 +363,11 @@ struct MeetingScheduleSheet: View {
         guard let leadTimeMinutes = draft.leadTimeMinutes,
               !MeetingReminderTiming.isAvailable(
                   startDate: draft.startDate,
+                  durationMinutes: max(
+                      1,
+                      Int(draft.endDate.timeIntervalSince(draft.startDate) / 60)
+                  ),
+                  recurrence: draft.makeRecurrence(),
                   leadTimeMinutes: leadTimeMinutes
               ) else {
             return true
@@ -373,7 +396,10 @@ struct MeetingScheduleSheet: View {
             return
         }
 
-        switch await MeetingCalendarService.shared.eventStatus(for: event) {
+        let previousEvent = editingMeeting.calendarEvent
+        let previousIntegrationKey = editingMeeting.calendarIntegrationKey
+            ?? MeetingCalendarService.integrationKey(for: previousEvent)
+        switch await MeetingCalendarService.shared.eventStatus(for: previousEvent) {
         case .available:
             break
         case .missing, .notTracked:
@@ -404,6 +430,7 @@ struct MeetingScheduleSheet: View {
         do {
             _ = try await MeetingCalendarService.shared.save(
                 event: event,
+                replacingIntegrationKey: previousIntegrationKey,
                 title: candidate.title,
                 location: "",
                 notes: MeetingCalendarExportService.calendarNotes(
@@ -418,7 +445,12 @@ struct MeetingScheduleSheet: View {
             editingMeeting.title = candidate.title
             editingMeeting.notes = candidate.notes
             editingMeeting.reminderLeadTimeMinutes = candidate.reminderLeadTimeMinutes
+            editingMeeting.recurrence = candidate.recurrence
+            editingMeeting.calendarIntegrationKey = MeetingCalendarService.integrationKey(
+                for: event
+            )
             try modelContext.save()
+            await MeetingLiveActivityService.shared.updateIfActive(for: editingMeeting)
             finish()
         } catch let error as MeetingCalendarServiceError {
             modelContext.rollback()
@@ -461,7 +493,8 @@ struct MeetingScheduleSheet: View {
             scheduleSource: source,
             calendarIntegrationKey: source == .systemCalendar
                 ? meeting.calendarIntegrationKey
-                : nil
+                : nil,
+            recurrence: event.recurrence
         )
     }
 
@@ -584,7 +617,8 @@ struct MeetingScheduleSheet: View {
             reminderLeadTimeMinutes: draft.leadTimeMinutes,
             scheduleSource: source,
             notificationIdentifier: notificationIdentifier,
-            calendarIntegrationKey: calendarIntegrationKey
+            calendarIntegrationKey: calendarIntegrationKey,
+            recurrence: event.recurrence
         )
     }
 
@@ -592,39 +626,94 @@ struct MeetingScheduleSheet: View {
         for event: MeetingCalendarEvent,
         excluding excludedID: UUID? = nil
     ) -> Bool {
-        let endDate = event.startDate.addingTimeInterval(
-            Double(event.durationMinutes) * 60
-        )
-        let existing = (try? modelContext.fetch(FetchDescriptor<MeetingModel>())) ?? []
-        return existing.contains { meeting in
-            guard meeting.id != excludedID else { return false }
-            let meetingEnd = meeting.startDate.addingTimeInterval(
-                Double(meeting.durationMinutes) * 60
-            )
-            return event.startDate < meetingEnd && meeting.startDate < endDate
-        }
+        firstConflictingMeeting(for: event, excluding: excludedID) != nil
     }
 
     private func refreshConflict() {
-        let endDate = draft.endDate
-        guard endDate > draft.startDate else {
+        guard draft.endDate > draft.startDate else {
             conflictingSchedule = nil
             return
         }
 
+        let durationMinutes = max(
+            1,
+            Int(draft.endDate.timeIntervalSince(draft.startDate) / 60)
+        )
+        let event = MeetingCalendarEvent(
+            uid: payload.event.uid,
+            startDate: draft.startDate,
+            durationMinutes: durationMinutes,
+            localTimezoneId: payload.event.localTimezoneId,
+            participants: payload.event.participants,
+            recurrence: draft.makeRecurrence()
+        )
+        conflictingSchedule = firstConflictingMeeting(
+            for: event,
+            excluding: editingMeeting?.id
+        )
+    }
+
+    private func firstConflictingMeeting(
+        for event: MeetingCalendarEvent,
+        excluding excludedID: UUID? = nil
+    ) -> MeetingModel? {
+        let now = Date()
+        let horizonEnd = max(now, event.startDate)
+            .addingTimeInterval(366 * 24 * 60 * 60)
+        let candidateStarts = MeetingRecurrenceCalculator.occurrenceStarts(
+            startDate: event.startDate,
+            durationMinutes: event.durationMinutes,
+            recurrence: event.recurrence,
+            after: now,
+            before: horizonEnd,
+            limit: 256
+        )
+        guard !candidateStarts.isEmpty else { return nil }
+
         let existing = (try? modelContext.fetch(FetchDescriptor<MeetingModel>())) ?? []
-        conflictingSchedule = existing.first { meeting in
-            guard meeting.id != editingMeeting?.id else { return false }
-            let meetingEnd = meeting.startDate.addingTimeInterval(
-                Double(meeting.durationMinutes) * 60
+        for meeting in existing {
+            guard meeting.id != excludedID else { continue }
+            let existingStarts = MeetingRecurrenceCalculator.occurrenceStarts(
+                startDate: meeting.startDate,
+                durationMinutes: meeting.durationMinutes,
+                recurrence: meeting.recurrence,
+                after: now,
+                before: horizonEnd,
+                limit: 256
             )
-            return draft.startDate < meetingEnd && meeting.startDate < endDate
+            guard !existingStarts.isEmpty else { continue }
+
+            let candidateDuration = Double(event.durationMinutes) * 60
+            let existingDuration = Double(meeting.durationMinutes) * 60
+            for candidateStart in candidateStarts {
+                let candidateEnd = candidateStart.addingTimeInterval(candidateDuration)
+                for existingStart in existingStarts {
+                    let existingEnd = existingStart.addingTimeInterval(existingDuration)
+                    if candidateStart < existingEnd, existingStart < candidateEnd {
+                        return meeting
+                    }
+                }
+            }
         }
+        return nil
     }
 
     private func finish() {
         onComplete()
         dismiss()
+    }
+
+    private var recurrenceAnchorName: String {
+        let timezoneId = draft.recurrenceAnchorTimezoneId
+        if let participant = payload.event.participants.first(where: {
+            $0.timezoneId == timezoneId
+        }) {
+            return CityDisplay.primaryName(
+                cityName: participant.cityName,
+                cityEn: participant.cityEn
+            )
+        }
+        return CurrentLocation.systemTimezoneName(for: timezoneId)
     }
 
     private func openSettings() {
@@ -655,25 +744,64 @@ private final class MeetingScheduleDraft {
     var endDate: Date
     var notes: String
     var leadTimeMinutes: Int?
+    var recurrenceFrequency: MeetingRecurrenceFrequency
+    var recurrenceAnchorTimezoneId: String
+    var hasRecurrenceEndDate: Bool
+    var recurrenceEndDate: Date
 
     init(
         title: String,
         startDate: Date,
         endDate: Date,
         notes: String,
-        leadTimeMinutes: Int?
+        leadTimeMinutes: Int?,
+        recurrenceFrequency: MeetingRecurrenceFrequency = .none,
+        recurrenceAnchorTimezoneId: String,
+        hasRecurrenceEndDate: Bool = false,
+        recurrenceEndDate: Date
     ) {
         self.title = title
         self.startDate = startDate
         self.endDate = endDate
         self.notes = notes
         self.leadTimeMinutes = leadTimeMinutes
+        self.recurrenceFrequency = recurrenceFrequency
+        self.recurrenceAnchorTimezoneId = recurrenceAnchorTimezoneId
+        self.hasRecurrenceEndDate = hasRecurrenceEndDate
+        self.recurrenceEndDate = recurrenceEndDate
+    }
+
+    func makeRecurrence() -> MeetingRecurrence? {
+        guard recurrenceFrequency != .none else { return nil }
+        let endDate = hasRecurrenceEndDate
+            ? MeetingRecurrenceCalculator.endOfDay(
+                max(recurrenceEndDate, startDate),
+                timezoneId: recurrenceAnchorTimezoneId
+            )
+            : nil
+        return MeetingRecurrence(
+            frequency: recurrenceFrequency,
+            anchorTimezoneId: recurrenceAnchorTimezoneId,
+            endDate: endDate
+        )
+    }
+
+    static func defaultRecurrenceEndDate(
+        startDate: Date,
+        timezoneId: String
+    ) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: timezoneId) ?? .current
+        return calendar.date(byAdding: .weekOfYear, value: 12, to: startDate)
+            ?? startDate
     }
 }
 
 private struct MeetingScheduleForm: View {
     @Bindable var draft: MeetingScheduleDraft
     let displayTimezone: TimeZone
+    let recurrenceAnchorName: String
+    let onRecurrenceChanged: () -> Void
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -746,6 +874,45 @@ private struct MeetingScheduleForm: View {
 
             Section {
                 Picker(
+                    String(localized: "meeting.calendar.field.recurrence"),
+                    selection: $draft.recurrenceFrequency
+                ) {
+                    ForEach(MeetingRecurrenceFrequency.allCases) { frequency in
+                        Text(frequency.localizedTitle).tag(frequency)
+                    }
+                }
+
+                if draft.recurrenceFrequency != .none {
+                    Toggle(
+                        String(localized: "meeting.calendar.field.recurrenceEndToggle"),
+                        isOn: $draft.hasRecurrenceEndDate
+                    )
+
+                    if draft.hasRecurrenceEndDate {
+                        DatePicker(
+                            String(localized: "meeting.calendar.field.recurrenceEnd"),
+                            selection: $draft.recurrenceEndDate,
+                            in: minimumRecurrenceEndDate...,
+                            displayedComponents: .date
+                        )
+                        .onChange(of: draft.recurrenceEndDate) { _, _ in
+                            onRecurrenceChanged()
+                        }
+                    }
+
+                    Text(
+                        String(
+                            format: String(localized: "meeting.calendar.recurrence.anchor"),
+                            recurrenceAnchorName
+                        )
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                Picker(
                     String(localized: "meeting.calendar.field.alert"),
                     selection: $draft.leadTimeMinutes
                 ) {
@@ -774,6 +941,18 @@ private struct MeetingScheduleForm: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground))
         .environment(\.timeZone, displayTimezone)
+        .onChange(of: draft.recurrenceFrequency) { _, frequency in
+            if frequency != .none {
+                normalizeRecurrenceEndDateIfNeeded()
+            }
+            onRecurrenceChanged()
+        }
+        .onChange(of: draft.hasRecurrenceEndDate) { _, isEnabled in
+            if isEnabled {
+                normalizeRecurrenceEndDateIfNeeded()
+            }
+            onRecurrenceChanged()
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -788,7 +967,26 @@ private struct MeetingScheduleForm: View {
         guard let minutes else { return true }
         return MeetingReminderTiming.isAvailable(
             startDate: draft.startDate,
+            durationMinutes: max(
+                1,
+                Int(draft.endDate.timeIntervalSince(draft.startDate) / 60)
+            ),
+            recurrence: draft.makeRecurrence(),
             leadTimeMinutes: minutes
+        )
+    }
+
+    private var minimumRecurrenceEndDate: Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = displayTimezone
+        return calendar.startOfDay(for: draft.startDate)
+    }
+
+    private func normalizeRecurrenceEndDateIfNeeded() {
+        guard draft.recurrenceEndDate < minimumRecurrenceEndDate else { return }
+        draft.recurrenceEndDate = MeetingScheduleDraft.defaultRecurrenceEndDate(
+            startDate: draft.startDate,
+            timezoneId: draft.recurrenceAnchorTimezoneId
         )
     }
 

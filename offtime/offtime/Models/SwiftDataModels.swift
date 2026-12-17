@@ -188,6 +188,12 @@ final class MeetingModel {
     var scheduleSourceRaw: String?
     var notificationIdentifier: String?
     var calendarIntegrationKey: String?
+    /// 周/双周重复频率的原始值；为空表示单次日程。
+    var recurrenceFrequencyRaw: String?
+    /// 重复规则固定采用的 IANA 时区，用于跨夏令时保持同一当地时间。
+    var recurrenceAnchorTimezoneId: String?
+    /// 重复结束日（按开始时区当天的最后一刻保存）；为空表示无限重复。
+    var recurrenceEndDate: Date?
 
     init(
         id: UUID = UUID(),
@@ -203,7 +209,8 @@ final class MeetingModel {
         reminderLeadTimeMinutes: Int? = nil,
         scheduleSource: MeetingScheduleSource = .inAppReminder,
         notificationIdentifier: String? = nil,
-        calendarIntegrationKey: String? = nil
+        calendarIntegrationKey: String? = nil,
+        recurrence: MeetingRecurrence? = nil
     ) {
         self.id = id
         self.startDate = startDate
@@ -219,6 +226,12 @@ final class MeetingModel {
         self.scheduleSourceRaw = scheduleSource.rawValue
         self.notificationIdentifier = notificationIdentifier
         self.calendarIntegrationKey = calendarIntegrationKey
+        let normalizedRecurrence = recurrence?.frequency == MeetingRecurrenceFrequency.none
+            ? nil
+            : recurrence
+        self.recurrenceFrequencyRaw = normalizedRecurrence?.frequency.rawValue
+        self.recurrenceAnchorTimezoneId = normalizedRecurrence?.anchorTimezoneId
+        self.recurrenceEndDate = normalizedRecurrence?.endDate
     }
 
     var scheduleSource: MeetingScheduleSource {
@@ -228,6 +241,47 @@ final class MeetingModel {
         set {
             scheduleSourceRaw = newValue.rawValue
         }
+    }
+
+    var recurrence: MeetingRecurrence? {
+        get {
+            guard let recurrenceFrequencyRaw,
+                  let frequency = MeetingRecurrenceFrequency(rawValue: recurrenceFrequencyRaw),
+                  frequency != .none else {
+                return nil
+            }
+            return MeetingRecurrence(
+                frequency: frequency,
+                anchorTimezoneId: recurrenceAnchorTimezoneId ?? localTimezoneId,
+                endDate: recurrenceEndDate
+            )
+        }
+        set {
+            let normalized = newValue?.frequency == MeetingRecurrenceFrequency.none
+                ? nil
+                : newValue
+            recurrenceFrequencyRaw = normalized?.frequency.rawValue
+            recurrenceAnchorTimezoneId = normalized?.anchorTimezoneId
+            recurrenceEndDate = normalized?.endDate
+        }
+    }
+
+    func nextOccurrence(after date: Date) -> Date? {
+        MeetingRecurrenceCalculator.nextOccurrence(
+            startDate: startDate,
+            durationMinutes: durationMinutes,
+            recurrence: recurrence,
+            after: date
+        )
+    }
+
+    func lastFinishedOccurrence(before date: Date) -> Date? {
+        MeetingRecurrenceCalculator.lastFinishedOccurrence(
+            startDate: startDate,
+            durationMinutes: durationMinutes,
+            recurrence: recurrence,
+            before: date
+        )
     }
 }
 

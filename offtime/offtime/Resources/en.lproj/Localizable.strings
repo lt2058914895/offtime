@@ -156,6 +156,10 @@
 "city.current.hint" = "Your local city doesn't need to be added as a target city";
 "city.try.different" = "Try different search terms";
 "city.data.not.found" = "City data file not found";
+"city.usage.favorites" = "Favorites";
+"city.usage.recent" = "Recently Used";
+"city.usage.favorite.add" = "Add to Favorites";
+"city.usage.favorite.remove" = "Remove from Favorites";
 
 // MARK: - Continent Names
 "continent.hot" = "Popular";
@@ -249,8 +253,17 @@
 "meeting.calendar.field.title" = "Title";
 "meeting.calendar.field.start" = "Starts";
 "meeting.calendar.field.end" = "Ends";
+"meeting.calendar.field.recurrence" = "Repeat";
+"meeting.calendar.field.recurrenceEndToggle" = "Set end date";
+"meeting.calendar.field.recurrenceEnd" = "End date";
 "meeting.calendar.field.alert" = "Alert";
 "meeting.calendar.field.notes" = "Notes";
+"meeting.recurrence.none" = "Does not repeat";
+"meeting.recurrence.weekly" = "Every week";
+"meeting.recurrence.biweekly" = "Every 2 weeks";
+"meeting.recurrence.weekly.short" = "Weekly";
+"meeting.recurrence.biweekly.short" = "Every 2 wks";
+"meeting.calendar.recurrence.anchor" = "Repeats at the same local time in %@ and stays aligned when daylight saving time changes.";
 "meeting.calendar.alert.none" = "None";
 "meeting.calendar.alert.onTime" = "At start time";
 "meeting.calendar.alert.5" = "5 minutes before";
@@ -284,6 +297,7 @@
 "meeting.list.empty" = "Schedules you create will appear here.";
 "meeting.list.delete.confirm.title" = "Delete Schedule?";
 "meeting.list.delete" = "Delete";
+"meeting.list.delete.recurrence.note" = "This deletes all occurrences of the repeating schedule.";
 "meeting.list.delete.systemCalendar.note" = "This will delete the event from both Calendar and Schedules.";
 "meeting.list.filter.title" = "Schedule Status";
 "meeting.list.filter.upcoming" = "Upcoming";
@@ -294,6 +308,16 @@
 "meeting.list.action.edit" = "Edit Schedule";
 "meeting.list.action.edit.hint" = "Edit the title, notes, and reminder";
 "meeting.list.hint" = "Swipe left to delete. Tap to choose an action.";
+"meeting.liveActivity.action.start" = "Show Lock Screen Countdown";
+"meeting.liveActivity.action.stop" = "Stop Lock Screen Countdown";
+"meeting.liveActivity.detail.start" = "Shows a countdown to the next occurrence and each city’s local time";
+"meeting.liveActivity.detail.stop" = "Remove the active countdown from Lock Screen and Dynamic Island";
+"meeting.liveActivity.started" = "Lock Screen countdown added";
+"meeting.liveActivity.stopped" = "Lock Screen countdown stopped";
+"meeting.liveActivity.failed.title" = "Unable to Update Lock Screen Countdown";
+"meeting.liveActivity.error.disabled" = "Allow Live Activities in Settings.";
+"meeting.liveActivity.error.noUpcoming" = "There is no upcoming occurrence to count down to.";
+"meeting.liveActivity.error.failed" = "Couldn’t update the Lock Screen countdown. Please try again.";
 
 // MARK: - Converter
 "converter.source.city" = "Source City";

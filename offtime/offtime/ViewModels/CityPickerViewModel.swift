@@ -382,6 +382,8 @@ final class CityPickerViewModel: ObservableObject {
     @Published var viewState: ViewState = .loading
     @Published var errorMessage: String?
     @Published private(set) var isSearchPending = false
+    @Published private(set) var favoriteCities: [CitySuggestion] = []
+    @Published private(set) var recentCities: [CitySuggestion] = []
 
     /// 搜索结果条目：城市 + 所属地区/国家名（用于副标题消歧）
     nonisolated struct SearchResultCity: Identifiable, Sendable {
@@ -406,6 +408,8 @@ final class CityPickerViewModel: ObservableObject {
     private var browseGroups: [CountryGroup] = []
     private var browseIndexLetters: [String] = []
     private var searchIndex = CitySearchIndex.empty
+    private var citiesByKey: [String: CitySuggestion] = [:]
+    private let usageStore: CityUsageStore
     private var searchTask: Task<Void, Never>?
     private var searchRevision = 0
 
@@ -424,11 +428,13 @@ final class CityPickerViewModel: ObservableObject {
     init(
         currentCityName: String? = nil,
         currentCityEn: String? = nil,
-        currentTimezoneId: String? = nil
+        currentTimezoneId: String? = nil,
+        usageStore: CityUsageStore? = nil
     ) {
         self.currentCityName = currentCityName
         self.currentCityEn = currentCityEn
         self.currentTimezoneId = currentTimezoneId
+        self.usageStore = usageStore ?? CityUsageStore()
     }
 
     func prepare() async {
@@ -452,6 +458,13 @@ final class CityPickerViewModel: ObservableObject {
         }
 
         let localeIdentifier = AppLocalization.languageIdentifier
+        citiesByKey = Dictionary(
+            cities.map {
+                (CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId), $0)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        refreshUsageCities()
         if let cache = Self.catalogCache, cache.localeIdentifier == localeIdentifier {
             applyCatalog(cache.snapshot)
         } else {
@@ -471,6 +484,16 @@ final class CityPickerViewModel: ObservableObject {
         indexLetters = browseIndexLetters
         viewState = .idle
         scheduleSearch(delayMilliseconds: 0)
+    }
+
+    var firstBrowseSectionID: String? {
+        if !favoriteCities.isEmpty {
+            return "city-usage-favorites"
+        }
+        if !recentCities.isEmpty {
+            return "city-usage-recent"
+        }
+        return cityGroups.first?.code
     }
 
     private func applyCatalog(_ snapshot: CityCatalogSnapshot) {
@@ -582,6 +605,30 @@ final class CityPickerViewModel: ObservableObject {
     func checkCityExists(cityEn: String, timezoneId: String) -> Bool {
         let key = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
         return addedCityKeys.contains(key)
+    }
+
+    // MARK: - Recent & Favorite Cities
+
+    func isFavorite(_ city: CitySuggestion) -> Bool {
+        usageStore.isFavorite(city)
+    }
+
+    func toggleFavorite(_ city: CitySuggestion) {
+        usageStore.toggleFavorite(city)
+        refreshUsageCities()
+    }
+
+    func recordUsage(_ city: CitySuggestion) {
+        usageStore.recordUsage(city)
+        refreshUsageCities()
+    }
+
+    private func refreshUsageCities() {
+        let favoriteCityKeys = Set(usageStore.favoriteKeys)
+        favoriteCities = usageStore.favoriteKeys.compactMap { citiesByKey[$0] }
+        recentCities = usageStore.recentKeys
+            .filter { !favoriteCityKeys.contains($0) }
+            .compactMap { citiesByKey[$0] }
     }
     
     func dismissError() {

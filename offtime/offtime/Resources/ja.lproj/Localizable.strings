@@ -156,6 +156,10 @@
 "city.current.hint" = "現在の都市を対象都市として追加する必要はありません";
 "city.try.different" = "別のキーワードをお試しください";
 "city.data.not.found" = "都市データファイルが見つかりません";
+"city.usage.favorites" = "お気に入り";
+"city.usage.recent" = "最近使用した都市";
+"city.usage.favorite.add" = "お気に入りに追加";
+"city.usage.favorite.remove" = "お気に入りから削除";
 
 // MARK: - Continent Names
 "continent.hot" = "人気";
@@ -249,8 +253,17 @@
 "meeting.calendar.field.title" = "タイトル";
 "meeting.calendar.field.start" = "開始";
 "meeting.calendar.field.end" = "終了";
+"meeting.calendar.field.recurrence" = "繰り返し";
+"meeting.calendar.field.recurrenceEndToggle" = "終了日を設定";
+"meeting.calendar.field.recurrenceEnd" = "終了日";
 "meeting.calendar.field.alert" = "通知";
 "meeting.calendar.field.notes" = "メモ";
+"meeting.recurrence.none" = "繰り返さない";
+"meeting.recurrence.weekly" = "毎週";
+"meeting.recurrence.biweekly" = "2週ごと";
+"meeting.recurrence.weekly.short" = "毎週";
+"meeting.recurrence.biweekly.short" = "2週ごと";
+"meeting.calendar.recurrence.anchor" = "%@の現地時刻で繰り返します。夏時間が変わっても同じ時刻を保ちます。";
 "meeting.calendar.alert.none" = "なし";
 "meeting.calendar.alert.onTime" = "開始時刻";
 "meeting.calendar.alert.5" = "5分前";
@@ -284,6 +297,7 @@
 "meeting.list.empty" = "作成した予定がここに表示されます。";
 "meeting.list.delete.confirm.title" = "予定を削除しますか？";
 "meeting.list.delete" = "削除";
+"meeting.list.delete.recurrence.note" = "この繰り返し予定のすべての回を削除します。";
 "meeting.list.delete.systemCalendar.note" = "カレンダーと予定の両方から削除されます。";
 "meeting.list.filter.title" = "予定の状態";
 "meeting.list.filter.upcoming" = "今後";
@@ -294,6 +308,16 @@
 "meeting.list.action.edit" = "予定を編集";
 "meeting.list.action.edit.hint" = "タイトル、メモ、リマインダーを編集";
 "meeting.list.hint" = "左にスワイプして削除。タップして操作を選択。";
+"meeting.liveActivity.action.start" = "ロック画面にカウントダウンを表示";
+"meeting.liveActivity.action.stop" = "ロック画面のカウントダウンを停止";
+"meeting.liveActivity.detail.start" = "次の予定までのカウントダウンと各都市の現地時刻を表示";
+"meeting.liveActivity.detail.stop" = "ロック画面とDynamic Islandからカウントダウンを削除";
+"meeting.liveActivity.started" = "ロック画面のカウントダウンを追加しました";
+"meeting.liveActivity.stopped" = "ロック画面のカウントダウンを停止しました";
+"meeting.liveActivity.failed.title" = "ロック画面のカウントダウンを更新できません";
+"meeting.liveActivity.error.disabled" = "設定でライブアクティビティを許可してください。";
+"meeting.liveActivity.error.noUpcoming" = "カウントダウンできる今後の予定がありません。";
+"meeting.liveActivity.error.failed" = "ロック画面のカウントダウンを更新できませんでした。もう一度お試しください。";
 
 // MARK: - Converter
 "converter.source.city" = "基準都市";

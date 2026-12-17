@@ -113,6 +113,7 @@ struct offtimeApp: App {
                     Task {
                         await proAccessService.refreshEntitlements()
                         await appEnvironment.synchronizeCalendarSchedules()
+                        await appEnvironment.synchronizeLiveActivities()
                         await appEnvironment.synchronizeReminders(
                             isProUnlocked: proAccessService.isUnlocked
                         )
@@ -148,6 +149,7 @@ struct offtimeApp: App {
         )
         appEnvironment.loadSettings()
         await appEnvironment.synchronizeCalendarSchedules()
+        await appEnvironment.synchronizeLiveActivities()
         await proAccessService.prepareRuntimeEntitlements()
         await appEnvironment.synchronizeReminders(
             isProUnlocked: proAccessService.isUnlocked

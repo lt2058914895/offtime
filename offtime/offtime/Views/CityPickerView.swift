@@ -76,6 +76,7 @@ struct CityPickerView: View {
                 return
             }
             
+            viewModel.recordUsage(city)
             onCitySelected(city)
         }
     }

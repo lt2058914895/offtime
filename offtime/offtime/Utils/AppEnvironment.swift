@@ -36,7 +36,7 @@ final class AppEnvironment: ObservableObject {
     var citySnapshotProvider: (() -> [CityRecordSnapshot])?
 
     init() {
-        let schema = Schema(versionedSchema: AppStoreSchemaV2.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
         let storeURL = backupService.storeURL
         do {
             _ = try backupService.createBackupIfNeeded(for: storeURL)
@@ -235,6 +235,7 @@ final class AppEnvironment: ObservableObject {
                 for: meeting.calendarEvent
             )
             guard status == .missing else { continue }
+            await MeetingLiveActivityService.shared.end(for: meeting.id)
             context.delete(meeting)
             removedCount += 1
         }
@@ -243,6 +244,16 @@ final class AppEnvironment: ObservableObject {
             try? context.save()
         }
         return removedCount
+    }
+
+    /// 回前台时更新仍存在的锁屏倒计时；不会自动创建新的 Live Activity。
+    func synchronizeLiveActivities() async {
+        guard !isUsingEphemeralStore, let modelContainer else { return }
+        let context = modelContainer.mainContext
+        guard let meetings = try? context.fetch(FetchDescriptor<MeetingModel>()) else {
+            return
+        }
+        await MeetingLiveActivityService.shared.reconcile(meetings: meetings)
     }
 
     private func loadOnboardingState() {

@@ -43,8 +43,8 @@ struct CitySearchListView: View {
                         if showBackToTop {
                             Button {
                                 withAnimation(.easeInOut(duration: 0.3)) {
-                                    if let firstGroupCode = viewModel.cityGroups.first?.code {
-                                        proxy.scrollTo(firstGroupCode, anchor: .top)
+                                    if let firstSectionID = viewModel.firstBrowseSectionID {
+                                        proxy.scrollTo(firstSectionID, anchor: .top)
                                     }
                                 }
                             } label: {
@@ -83,6 +83,36 @@ struct CitySearchListView: View {
 
     @ViewBuilder
     private var browseContent: some View {
+        if !viewModel.favoriteCities.isEmpty {
+            Section(header: usageHeader(
+                title: String(localized: "city.usage.favorites"),
+                systemImage: "star.fill"
+            )) {
+                ForEach(viewModel.favoriteCities) { city in
+                    cityRow(
+                        city,
+                        countryName: usageCountryName(for: city.country)
+                    )
+                }
+            }
+            .id("city-usage-favorites")
+        }
+
+        if !viewModel.recentCities.isEmpty {
+            Section(header: usageHeader(
+                title: String(localized: "city.usage.recent"),
+                systemImage: "clock.arrow.circlepath"
+            )) {
+                ForEach(viewModel.recentCities) { city in
+                    cityRow(
+                        city,
+                        countryName: usageCountryName(for: city.country)
+                    )
+                }
+            }
+            .id("city-usage-recent")
+        }
+
         ForEach(viewModel.cityGroups) { group in
             Section(header: groupHeader(
                 group,
@@ -193,7 +223,7 @@ struct CitySearchListView: View {
             ForEach(letters, id: \.self) { letter in
                 Button {
                     let target = letter == "★"
-                        ? viewModel.cityGroups.first?.code
+                        ? viewModel.firstBrowseSectionID
                         : viewModel.cityGroups.first(where: { $0.indexLetter == letter })?.code
                     if let target {
                         onSelect(target)
@@ -248,6 +278,26 @@ struct CitySearchListView: View {
         }
     }
 
+    private func usageHeader(
+        title: String,
+        systemImage: String
+    ) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .foregroundColor(.orange)
+            Text(title)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundColor(.secondary)
+        .textCase(nil)
+    }
+
+    private func usageCountryName(for countryCode: String) -> String? {
+        guard !countryCode.isEmpty else { return nil }
+        let name = CountryDisplay.name(for: countryCode)
+        return name.isEmpty ? nil : name
+    }
+
     /// 分组头图标：热门无图标，极地分组用主题图标，国家分组用国旗
     private func groupIcon(for code: String) -> String? {
         switch code {
@@ -271,73 +321,112 @@ struct CitySearchListView: View {
                 CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
             )
         let isDisabled = isCurrent || isAdded
+        let isFavorite = viewModel.isFavorite(city)
 
-        return Button(action: {
-            guard !isDisabled else { return }
-            onCitySelected(city)
-        }) {
-            HStack(spacing: 12) {
-                Text(flagEmoji(for: city.country))
-                    .font(.system(size: 26))
-                    .frame(width: 36)
+        return HStack(spacing: 6) {
+            Button(action: {
+                guard !isDisabled else { return }
+                onCitySelected(city)
+            }) {
+                HStack(spacing: 12) {
+                    Text(flagEmoji(for: city.country))
+                        .font(.system(size: 26))
+                        .frame(width: 36)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text(CityDisplay.primaryName(
+                                cityName: city.cityName,
+                                cityEn: city.cityEn
+                            ))
                             .font(.body.weight(.medium))
                             .fixedSize(horizontal: false, vertical: true)
-                        dstBadge(dstStatus(for: city.timezoneId))
+                            dstBadge(dstStatus(for: city.timezoneId))
+                        }
+                        if let sub = subtitle(
+                            for: city,
+                            countryName: countryName,
+                            regionName: regionName
+                        ), !sub.isEmpty {
+                            Text(sub)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
                     }
-                    if let sub = subtitle(
-                        for: city,
-                        countryName: countryName,
-                        regionName: regionName
-                    ), !sub.isEmpty {
-                        Text(sub)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+
+                    Spacer()
+
+                    Text(utcOffsetText(for: city.timezoneId))
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(.secondary)
+                        .monospacedDigit()
+
+                    if showAddButton {
+                        if isCurrent {
+                            Text(String(localized: "city.current.badge"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundColor(.accentColor)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.12))
+                                .clipShape(Capsule())
+                        } else if isAdded {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.title3)
+                                .foregroundColor(.green)
+                        } else {
+                            Image(systemName: "plus")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(Color.accentColor))
+                        }
                     }
                 }
-
-                Spacer()
-
-                Text(utcOffsetText(for: city.timezoneId))
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(.secondary)
-                    .monospacedDigit()
-
-                if showAddButton {
-                    if isCurrent {
-                        Text(String(localized: "city.current.badge"))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundColor(.accentColor)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Color.accentColor.opacity(0.12))
-                            .clipShape(Capsule())
-                    } else if isAdded {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.title3)
-                            .foregroundColor(.green)
-                    } else {
-                        Image(systemName: "plus")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(Color.accentColor))
-                    }
-                }
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .disabled(isDisabled)
+            .opacity(isDisabled ? 0.65 : 1)
+            .accessibilityHint(isCurrent
+                ? String(localized: "city.current.hint")
+                : String(localized: showAddButton ? "city.hint.add" : "city.hint.select"))
+
+            Button {
+                viewModel.toggleFavorite(city)
+            } label: {
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(isFavorite ? .orange : .secondary)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                String(
+                    localized: isFavorite
+                        ? "city.usage.favorite.remove"
+                        : "city.usage.favorite.add"
+                )
+            )
         }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .opacity(isDisabled ? 0.65 : 1)
         .listRowBackground(Color(.secondarySystemGroupedBackground))
-        .accessibilityHint(isCurrent
-            ? String(localized: "city.current.hint")
-            : String(localized: showAddButton ? "city.hint.add" : "city.hint.select"))
+        .contextMenu {
+            Button {
+                viewModel.toggleFavorite(city)
+            } label: {
+                Label(
+                    String(
+                        localized: isFavorite
+                            ? "city.usage.favorite.remove"
+                            : "city.usage.favorite.add"
+                    ),
+                    systemImage: isFavorite ? "star.slash" : "star"
+                )
+            }
+        }
     }
 
     /// 副标题：搜索时附加地区名和国家名，避免同名城市混淆。

@@ -20,3 +20,11 @@
 "clock.tomorrow" = "Tomorrow";
 "clock.yesterday" = "Yesterday";
 "clock.dst.summer" = "DST";
+
+// MARK: - Live Activity
+"meeting.liveActivity.countdown" = "Starts in";
+"meeting.liveActivity.remaining" = "Ends in";
+"meeting.liveActivity.countdown.days" = "%dd";
+"meeting.liveActivity.countdown.hours" = "%dh";
+"meeting.liveActivity.countdown.minutes" = "%dm";
+"meeting.liveActivity.countdown.separator" = " ";
