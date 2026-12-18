@@ -158,10 +158,12 @@ struct MeetingScheduleSheet: View {
                 .disabled(isSaving || conflictingSchedule != nil)
             }
         }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
+        .appCentered(
+            maxWidth: AppPageWidth.content,
+            iphoneMaxWidth: 760,
+            horizontalPadding: 16
+        )
         .background(.bar)
     }
 
@@ -936,8 +938,10 @@ private struct MeetingScheduleForm: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
+        .appCentered(
+            maxWidth: AppPageWidth.content,
+            iphoneMaxWidth: 760
+        )
         .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground))
         .environment(\.timeZone, displayTimezone)

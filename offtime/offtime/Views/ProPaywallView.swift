@@ -14,8 +14,12 @@ struct ProPaywallView: View {
                     upcomingFeatureRow
                     purchaseSection
                 }
-                .padding(20)
-                .appCentered(maxWidth: 600)
+                .padding(.vertical, 20)
+                .appCentered(
+                    maxWidth: AppPageWidth.content,
+                    iphoneMaxWidth: 600,
+                    horizontalPadding: 20
+                )
             }
             .background(Color(.systemGroupedBackground))
             .toolbar {

@@ -71,8 +71,10 @@ struct CitySelectorView: View {
                 }
             )
         }
-        .frame(maxWidth: 820)
-        .frame(maxWidth: .infinity)
+        .appCentered(
+            maxWidth: AppPageWidth.content,
+            iphoneMaxWidth: 820
+        )
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "city.selector.title"))
         .navigationBarTitleDisplayMode(.inline)

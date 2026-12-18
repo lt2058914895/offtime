@@ -69,8 +69,10 @@ struct SettingsView: View {
             versionFooterSection
         }
         .listStyle(.insetGrouped)
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
+        .appCentered(
+            maxWidth: AppPageWidth.content,
+            iphoneMaxWidth: 760
+        )
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .navigationTitle(String(localized: "settings.title"))
         .navigationBarTitleDisplayMode(.inline)
@@ -641,10 +643,13 @@ struct ContactView: View {
                 header
                 contactCard
             }
-            .padding(.horizontal, 20)
             .padding(.top, 28)
             .padding(.bottom, 40)
-            .appCentered(maxWidth: 680)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 680,
+                horizontalPadding: 20
+            )
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(String(localized: "settings.contact"))

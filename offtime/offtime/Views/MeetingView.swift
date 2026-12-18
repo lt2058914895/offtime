@@ -82,14 +82,29 @@ struct MeetingView: View {
     }
 
     private var meetingContent: some View {
+        AppAdaptiveWidth { widthClass in
+            meetingPage(
+                layout: MeetingDateWindowLayout(
+                    widthClass: widthClass,
+                    usesTabletLayout: AppDeviceLayout.usesTabletLayout
+                )
+            )
+        }
+    }
+
+    private func meetingPage(layout: MeetingDateWindowLayout) -> some View {
         ScrollView {
             VStack(spacing: 16) {
                 participantOverlapCard
-                settingsCard
+                settingsCard(layout: layout)
                 windowsCard
             }
-            .padding(16)
-            .appCentered(maxWidth: 792)
+            .padding(.vertical, 16)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 792,
+                horizontalPadding: 16
+            )
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "settings.meeting.recommendation.title"))
@@ -373,7 +388,7 @@ struct MeetingView: View {
 
     // MARK: - 协调设置卡片
 
-    private var settingsCard: some View {
+    private func settingsCard(layout: MeetingDateWindowLayout) -> some View {
         CardView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
@@ -388,14 +403,14 @@ struct MeetingView: View {
                         .minimumScaleFactor(0.8)
                 }
 
-                dateWindowStrip
+                dateWindowStrip(layout: layout)
             }
         }
     }
 
-    private var dateWindowStrip: some View {
+    private func dateWindowStrip(layout: MeetingDateWindowLayout) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
+            HStack(spacing: layout.cardSpacing) {
                 ForEach(viewModel.dateAvailability) { availability in
                     let isSelected = isSameLocalDay(availability.date, viewModel.meetingDate)
                     let statusColor = dateAvailabilityColor(availability.status)
@@ -424,7 +439,7 @@ struct MeetingView: View {
                                 .foregroundStyle(statusColor)
                         }
                         .foregroundStyle(Color.primary)
-                        .frame(width: 44)
+                        .frame(width: layout.cardWidth)
                         .padding(.vertical, 7)
                         .background(Color(.systemGray6))
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -750,10 +765,13 @@ private struct MeetingWindowDetailSheet: View {
                     timeSelectionCard
                     cityTimeCard
                 }
-                .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
-                .appCentered(maxWidth: 760)
+                .appCentered(
+                    maxWidth: AppPageWidth.content,
+                    iphoneMaxWidth: 760,
+                    horizontalPadding: 16
+                )
             }
             .background(Color(.systemGroupedBackground))
             .safeAreaInset(edge: .bottom) {
@@ -1015,11 +1033,13 @@ private struct MeetingWindowDetailSheet: View {
                 createSchedule()
             }
         }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
         .padding(.top, 10)
         .padding(.bottom, 12)
+        .appCentered(
+            maxWidth: AppPageWidth.content,
+            iphoneMaxWidth: 760,
+            horizontalPadding: 16
+        )
         .background(.bar)
     }
 
@@ -1199,6 +1219,31 @@ private struct MeetingWindowDetailSheet: View {
 
     private var windowRangeText: String {
         "\(startTimeText(window.startDate))–\(startTimeText(window.endDate))"
+    }
+}
+
+struct MeetingDateWindowLayout: Equatable {
+    let cardWidth: CGFloat
+    let cardSpacing: CGFloat
+
+    init(widthClass: AppWidthClass, usesTabletLayout: Bool) {
+        guard usesTabletLayout else {
+            cardWidth = 50
+            cardSpacing = 4
+            return
+        }
+
+        switch widthClass {
+        case .compact:
+            cardWidth = 44
+            cardSpacing = 4
+        case .regular:
+            cardWidth = 68
+            cardSpacing = 8
+        case .wide:
+            cardWidth = 72
+            cardSpacing = 8
+        }
     }
 }
 

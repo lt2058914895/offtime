@@ -83,8 +83,10 @@ struct ReminderSoundPickerView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
+        .appCentered(
+            maxWidth: AppPageWidth.content,
+            iphoneMaxWidth: 760
+        )
         .background(Color(.systemGroupedBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)

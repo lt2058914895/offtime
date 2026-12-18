@@ -48,9 +48,12 @@ struct CustomThemeSettingsView: View {
                 backgroundCard
                 confirmButton
             }
-            .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .appCentered(maxWidth: 680)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 680,
+                horizontalPadding: 16
+            )
             .onAppear {
                 draftTheme = settings.widgetCustomTheme
                 if isCustomBackgroundSelected {

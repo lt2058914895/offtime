@@ -9,10 +9,20 @@ struct CitySearchListView: View {
     @State private var isFarFromTop = false
 
     var body: some View {
+        AppAdaptiveWidth { widthClass in
+            citySearchContent(
+                usesExpandedSearchBar:
+                    AppDeviceLayout.usesTabletLayout
+                    && widthClass.isRegularOrWide
+            )
+        }
+    }
+
+    private func citySearchContent(usesExpandedSearchBar: Bool) -> some View {
         ZStack {
             ScrollViewReader { proxy in
                 VStack(spacing: 0) {
-                    searchBar
+                    searchBar(usesExpandedSearchBar: usesExpandedSearchBar)
 
                     List {
                         if viewModel.isSearching {
@@ -453,10 +463,10 @@ struct CitySearchListView: View {
 
     // MARK: - 搜索栏
 
-    private var searchBar: some View {
+    private func searchBar(usesExpandedSearchBar: Bool) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.subheadline)
+                .font(usesExpandedSearchBar ? .body.weight(.medium) : .subheadline)
                 .foregroundColor(.secondary)
             TextField(String(localized: "city.search.placeholder"), text: $searchText)
                 .autocorrectionDisabled()
@@ -468,6 +478,7 @@ struct CitySearchListView: View {
                     searchText = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
+                        .font(usesExpandedSearchBar ? .body : .subheadline)
                         .foregroundColor(.secondary)
                 }
                 .accessibilityLabel(String(localized: "common.clear"))
@@ -475,8 +486,14 @@ struct CitySearchListView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .frame(minHeight: usesExpandedSearchBar ? 52 : nil)
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: usesExpandedSearchBar ? 12 : 10,
+                style: .continuous
+            )
+        )
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .background(Color(.systemGroupedBackground))

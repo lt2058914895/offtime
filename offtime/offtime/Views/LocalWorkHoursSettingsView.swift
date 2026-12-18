@@ -11,11 +11,13 @@ struct LocalWorkHoursSettingsView: View {
     var body: some View {
         ScrollView {
             workHoursCard
-                .frame(maxWidth: 560)
-                .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
-                .frame(maxWidth: .infinity)
+                .appCentered(
+                    maxWidth: AppPageWidth.content,
+                    iphoneMaxWidth: 592,
+                    horizontalPadding: 16
+                )
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)

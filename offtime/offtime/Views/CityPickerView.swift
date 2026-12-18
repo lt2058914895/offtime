@@ -35,8 +35,10 @@ struct CityPickerView: View {
                     selectCity(city)
                 }
             )
-            .frame(maxWidth: 820)
-            .frame(maxWidth: .infinity)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 820
+            )
         }
         .navigationTitle(String(localized: "city.picker.title"))
         .navigationBarTitleDisplayMode(.inline)

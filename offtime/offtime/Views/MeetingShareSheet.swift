@@ -230,8 +230,12 @@ struct MeetingShareSheet: View {
                     }
                 }
             }
-            .padding(16)
-            .appCentered(maxWidth: 760)
+            .padding(.vertical, 16)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 760,
+                horizontalPadding: 16
+            )
         }
         .background(Color(uiColor: .systemGroupedBackground))
     }
@@ -252,10 +256,13 @@ struct MeetingShareSheet: View {
                         .frame(height: 380)
                 }
             }
-            .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 24)
-            .appCentered(maxWidth: 760)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 760,
+                horizontalPadding: 16
+            )
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .safeAreaInset(edge: .bottom) {
@@ -313,11 +320,13 @@ struct MeetingShareSheet: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
         .padding(.top, 10)
         .padding(.bottom, 12)
+        .appCentered(
+            maxWidth: AppPageWidth.content,
+            iphoneMaxWidth: 760,
+            horizontalPadding: 16
+        )
         .background(.bar)
     }
 

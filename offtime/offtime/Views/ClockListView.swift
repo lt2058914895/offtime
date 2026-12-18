@@ -417,10 +417,16 @@ struct ClockListView: View {
         VStack(spacing: 0) {
             if isEditing {
                 editActionBar
-                    .appCentered(maxWidth: 1040)
+                    .appCentered(
+                        maxWidth: AppPageWidth.content,
+                        iphoneMaxWidth: 1040
+                    )
                 Divider()
                 ipadReorderHintBar
-                    .appCentered(maxWidth: 1040)
+                    .appCentered(
+                        maxWidth: AppPageWidth.content,
+                        iphoneMaxWidth: 1040
+                    )
             }
             ScrollView {
                 LazyVGrid(columns: [
@@ -479,9 +485,12 @@ struct ClockListView: View {
                         )
                     }
                 }
-                .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .appCentered(maxWidth: 1040)
+                .appCentered(
+                    maxWidth: AppPageWidth.content,
+                    iphoneMaxWidth: 1040,
+                    horizontalPadding: 16
+                )
             }
             .background(Color(.systemGroupedBackground))
         }

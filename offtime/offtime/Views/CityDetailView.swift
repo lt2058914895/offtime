@@ -24,8 +24,12 @@ struct CityDetailView: View {
                 myWorkHoursCard
                 reminderCard
             }
-            .padding()
-            .appCentered(maxWidth: 760)
+            .padding(.vertical, 16)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 760,
+                horizontalPadding: 16
+            )
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(CityDisplay.primaryName(cityName: viewModel.city.cityName, cityEn: viewModel.city.cityEn))
@@ -407,31 +411,14 @@ struct CityDetailView: View {
 
         return VStack(spacing: 0) {
             ForEach(groups) { group in
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(viewModel.weekdayLabel(for: group))
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Color.accentColor)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .frame(width: 104, alignment: .leading)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(group.ranges) { range in
-                            ViewThatFits(in: .horizontal) {
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    timeRangeText(range)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                    Spacer(minLength: 0)
-                                    durationText(range, allowsWrapping: false)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    timeRangeText(range)
-                                    durationText(range, allowsWrapping: true)
-                                }
-                            }
-                        }
+                VStack(spacing: 4) {
+                    ForEach(group.ranges) { range in
+                        weeklyScheduleRow(
+                            group: group,
+                            range: range,
+                            showsWeekday: range.id == group.ranges.first?.id
+                        )
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, 10)
                 .accessibilityElement(children: .combine)
@@ -440,7 +427,6 @@ struct CityDetailView: View {
                     Rectangle()
                         .fill(Color(uiColor: .separator).opacity(0.4))
                         .frame(height: 0.5)
-                        .padding(.leading, 118)
                 }
             }
         }
@@ -450,6 +436,37 @@ struct CityDetailView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(Color.accentColor.opacity(0.14), lineWidth: 0.5)
+        }
+    }
+
+    private func weeklyScheduleRow(
+        group: WeeklyContactableScheduleGroup,
+        range: ContactableTimeRange,
+        showsWeekday: Bool
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Group {
+                if showsWeekday {
+                    Text(viewModel.weekdayLabel(for: group))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.accentColor)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(verbatim: "")
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            timeRangeText(range)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, alignment: .center)
+
+            durationText(range, allowsWrapping: false)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 

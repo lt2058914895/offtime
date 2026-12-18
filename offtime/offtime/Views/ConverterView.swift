@@ -66,29 +66,23 @@ struct ConverterView: View {
     }
 
     private func converterContent(widthClass: AppWidthClass) -> some View {
-        ScrollView {
-            Group {
-                if widthClass.isWide {
-                    HStack(alignment: .top, spacing: 16) {
-                        sourceCard
-                            .frame(maxWidth: .infinity, alignment: .top)
-                        flowIndicator(horizontal: true)
-                            .padding(.top, 56)
-                        targetCard
-                            .frame(maxWidth: .infinity, alignment: .top)
-                    }
-                } else {
-                    VStack(spacing: 16) {
-                        sourceCard
-                        flowIndicator(horizontal: false)
-                        targetCard
-                    }
-                }
+        let horizontalPadding: CGFloat = widthClass.isRegularOrWide ? 24 : 16
+        let phoneContentMaxWidth: CGFloat = widthClass.isWide ? 1040 : 720
+        let phonePageMaxWidth =
+            phoneContentMaxWidth + horizontalPadding * 2
+
+        return ScrollView {
+            VStack(spacing: 16) {
+                sourceCard
+                flowIndicator
+                targetCard
             }
-            .frame(maxWidth: widthClass.isWide ? 1040 : 720)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, widthClass.isRegularOrWide ? 24 : 16)
             .padding(.vertical, 20)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: phonePageMaxWidth,
+                horizontalPadding: horizontalPadding
+            )
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "tab.converter"))
@@ -154,9 +148,13 @@ struct ConverterView: View {
 
                     Spacer()
                 }
-                .padding()
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 16)
+                .appCentered(
+                    maxWidth: AppPageWidth.content,
+                    iphoneMaxWidth: 560,
+                    horizontalPadding: 16
+                )
+                .frame(maxHeight: .infinity)
                 .navigationTitle(String(localized: "converter.select.date"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -196,17 +194,19 @@ struct ConverterView: View {
                     }
                     showCitySelector = false
                 })
-                .frame(maxWidth: 760)
-                .frame(maxWidth: .infinity)
+                .appCentered(
+                    maxWidth: AppPageWidth.content,
+                    iphoneMaxWidth: 760
+                )
             }
         }
     }
 
-    private func flowIndicator(horizontal: Bool) -> some View {
+    private var flowIndicator: some View {
         Button {
             viewModel.swapSourceWithFirstTarget()
         } label: {
-            Image(systemName: horizontal ? "arrow.left.arrow.right" : "arrow.up.arrow.down")
+            Image(systemName: "arrow.up.arrow.down")
                 .font(.body.weight(.semibold))
                 .foregroundColor(Color(.systemGray2))
                 .frame(width: flowIndicatorSize, height: flowIndicatorSize)
@@ -613,8 +613,12 @@ private struct ConverterTimePickerSheet: View {
                     }
                 }
             }
-            .padding()
-            .appCentered(maxWidth: 640)
+            .padding(.vertical, 16)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 640,
+                horizontalPadding: 16
+            )
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "converter.select.time"))

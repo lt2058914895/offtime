@@ -197,8 +197,10 @@ struct MeetingListView: View {
                         .background(Color(uiColor: .systemGroupedBackground))
                     }
                 }
-                .frame(maxWidth: 820)
-                .frame(maxWidth: .infinity)
+                .appCentered(
+                    maxWidth: AppPageWidth.content,
+                    iphoneMaxWidth: 820
+                )
                 .background(Color(uiColor: .systemGroupedBackground))
             }
         }

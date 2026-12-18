@@ -16,8 +16,12 @@ struct AddWidgetGuideView: View {
                 lockCard
                 tipsCard
             }
-            .padding(16)
-            .appCentered(maxWidth: 760)
+            .padding(.vertical, 16)
+            .appCentered(
+                maxWidth: AppPageWidth.content,
+                iphoneMaxWidth: 760,
+                horizontalPadding: 16
+            )
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(String(localized: "settings.add.widget"))

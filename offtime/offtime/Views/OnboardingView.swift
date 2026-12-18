@@ -15,7 +15,11 @@ struct OnboardingView: View {
                 localTimeStep
             }
         }
-        .frame(maxWidth: 560)
+        .frame(
+            maxWidth: AppDeviceLayout.usesTabletLayout
+                ? AppPageWidth.content
+                : 560
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground))
         .overlay(alignment: .bottom) {
