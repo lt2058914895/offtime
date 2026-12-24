@@ -109,6 +109,10 @@ final class MeetingReminderService {
     }
 
     func schedule(for meeting: MeetingModel) async throws -> String? {
+        guard meeting.scheduleSource == .inAppReminder else {
+            await cancel(for: meeting.id)
+            return nil
+        }
         guard let leadTimeMinutes = meeting.reminderLeadTimeMinutes else {
             await cancel(for: meeting.id)
             return nil
@@ -239,6 +243,23 @@ final class MeetingReminderService {
     @discardableResult
     func rescheduleAll(in modelContainer: ModelContainer) async -> ReminderSchedulingReport {
         var report = ReminderSchedulingReport()
+        let context = modelContainer.mainContext
+        guard let meetings = try? context.fetch(FetchDescriptor<MeetingModel>()) else {
+            return report
+        }
+
+        var didChange = false
+        for meeting in meetings where meeting.scheduleSource == .systemCalendar {
+            await cancel(for: meeting.id)
+            if meeting.notificationIdentifier != nil {
+                meeting.notificationIdentifier = nil
+                didChange = true
+            }
+        }
+        if didChange {
+            try? context.save()
+        }
+
         switch await center.notificationAuthorizationStatus() {
         case .authorized, .provisional, .ephemeral:
             break
@@ -250,12 +271,6 @@ final class MeetingReminderService {
             return report
         }
 
-        let context = modelContainer.mainContext
-        guard let meetings = try? context.fetch(FetchDescriptor<MeetingModel>()) else {
-            return report
-        }
-
-        var didChange = false
         let now = Date()
         for meeting in meetings
         where meeting.scheduleSource == .inAppReminder

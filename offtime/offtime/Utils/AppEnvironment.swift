@@ -204,6 +204,7 @@ final class AppEnvironment: ObservableObject {
         guard !isUsingEphemeralStore, let modelContainer else {
             return ReminderSchedulingReport()
         }
+        await removeLegacySystemCalendarRecords()
         let reminderService = CityReminderService(
             modelContainer: modelContainer,
             isProUnlocked: { isProUnlocked }
@@ -220,30 +221,33 @@ final class AppEnvironment: ObservableObject {
         return report
     }
 
-    /// 用户可能从系统日历删除由 App 创建的事件；回到前台时清理对应的本地日程记录。
-    @discardableResult
-    func synchronizeCalendarSchedules() async -> Int {
-        guard !isUsingEphemeralStore, let modelContainer else { return 0 }
+    /// 旧版本曾保存系统日历交接记录；现在改由系统日历完整管理，不再保留应用内副本。
+    private func removeLegacySystemCalendarRecords() async {
+        guard !isUsingEphemeralStore, let modelContainer else { return }
+        MeetingCalendarService.clearLegacyTrackingData()
         let context = modelContainer.mainContext
         guard let meetings = try? context.fetch(FetchDescriptor<MeetingModel>()) else {
-            return 0
+            return
         }
+        let legacyMeetings = meetings.filter {
+            $0.scheduleSource == .systemCalendar
+        }
+        guard !legacyMeetings.isEmpty else { return }
 
-        var removedCount = 0
-        for meeting in meetings where meeting.scheduleSource == .systemCalendar {
-            let status = await MeetingCalendarService.shared.eventStatus(
-                for: meeting.calendarEvent
-            )
-            guard status == .missing else { continue }
+        for meeting in legacyMeetings {
+            await MeetingReminderService.shared.cancel(for: meeting.id)
             await MeetingLiveActivityService.shared.end(for: meeting.id)
             context.delete(meeting)
-            removedCount += 1
         }
 
-        if removedCount > 0 {
-            try? context.save()
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            logger.error(
+                "清理旧系统日历交接记录失败: \(error.localizedDescription)"
+            )
         }
-        return removedCount
     }
 
     /// 回前台时更新仍存在的锁屏倒计时；不会自动创建新的 Live Activity。

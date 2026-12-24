@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 /// 跨时区多城联系：勾选城市 + 设置时长与日期 → 生成共同可联系时间 → 可选分享或安排会议。
 struct MeetingView: View {
@@ -192,6 +193,10 @@ struct MeetingView: View {
                 onScheduleCreated: {
                     viewModel.saveSelectedParticipantIDs()
                     toastMessage = String(localized: "meeting.schedule.success")
+                },
+                onSystemCalendarSaved: {
+                    viewModel.saveSelectedParticipantIDs()
+                    toastMessage = String(localized: "meeting.calendar.saved")
                 }
             )
             .presentationDetents([.large])
@@ -716,11 +721,15 @@ private struct MeetingWindowDetailSheet: View {
     let shareParticipants: [MeetingCalendarParticipant]
     let makeDetail: (Date, Int) -> MeetingSlotDetail
     let onScheduleCreated: () -> Void
+    let onSystemCalendarSaved: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selectedStartDate: Date
     @State private var selectedEndDate: Date
     @State private var sharePayload: MeetingSharePayload?
     @State private var schedulePayload: MeetingSharePayload?
+    @State private var calendarEditorContext: MeetingCalendarEditorContext?
+    @State private var calendarAlert: MeetingScheduleAlert?
+    @State private var isPreparingSystemCalendar = false
 
     init(
         window: MeetingAvailabilityWindow,
@@ -729,7 +738,8 @@ private struct MeetingWindowDetailSheet: View {
         localTimezoneId: String,
         shareParticipants: [MeetingCalendarParticipant],
         makeDetail: @escaping (Date, Int) -> MeetingSlotDetail,
-        onScheduleCreated: @escaping () -> Void
+        onScheduleCreated: @escaping () -> Void,
+        onSystemCalendarSaved: @escaping () -> Void
     ) {
         self.window = window
         self.meetingDate = meetingDate
@@ -738,6 +748,7 @@ private struct MeetingWindowDetailSheet: View {
         self.shareParticipants = shareParticipants
         self.makeDetail = makeDetail
         self.onScheduleCreated = onScheduleCreated
+        self.onSystemCalendarSaved = onSystemCalendarSaved
 
         let initialStarts = MeetingPlannerService.startTimes(
             in: window,
@@ -779,11 +790,20 @@ private struct MeetingWindowDetailSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                AppToolbarItem(placement: .topBarTrailing) {
+                AppToolbarItem(placement: .topBarLeading) {
                     AppNavigationIconButton(
                         systemImage: "xmark",
                         accessibilityLabel: String(localized: "common.close"),
+                        accessibilityIdentifier: "meeting.detail.close",
                         action: { dismiss() }
+                    )
+                }
+                AppToolbarItem(placement: .topBarTrailing) {
+                    AppNavigationIconButton(
+                        systemImage: "square.and.arrow.up",
+                        accessibilityLabel: String(localized: "meeting.detail.share"),
+                        accessibilityIdentifier: "meeting.detail.share",
+                        action: shareSelectedSlot
                     )
                 }
             }
@@ -796,6 +816,36 @@ private struct MeetingWindowDetailSheet: View {
                     dismiss()
                 }
             }
+            .alert(
+                calendarAlert?.title ?? "",
+                isPresented: Binding(
+                    get: { calendarAlert != nil },
+                    set: { if !$0 { calendarAlert = nil } }
+                ),
+                presenting: calendarAlert
+            ) { alert in
+                if alert.showsSettingsAction {
+                    Button(String(localized: "meeting.share.save.settings.action")) {
+                        openSettings()
+                    }
+                }
+                Button(String(localized: "common.ok"), role: .cancel) {}
+            } message: { alert in
+                Text(alert.message)
+            }
+            .fullScreenCover(item: $calendarEditorContext) { editorContext in
+                MeetingCalendarEventEditorView(
+                    editorContext: editorContext,
+                    onSaved: {
+                        calendarEditorContext = nil
+                        onSystemCalendarSaved()
+                        dismiss()
+                    },
+                    onCanceled: {
+                        calendarEditorContext = nil
+                    }
+                )
+            }
             .onChange(of: selectedStartDate) { oldStart, newStart in
                 let adjustedEnd = adjustedEndDate(
                     previousStart: oldStart,
@@ -806,6 +856,9 @@ private struct MeetingWindowDetailSheet: View {
                     selectedEndDate = adjustedEnd
                 }
             }
+            .interactiveDismissDisabled(
+                isPreparingSystemCalendar || calendarEditorContext != nil
+            )
         }
     }
 
@@ -813,8 +866,49 @@ private struct MeetingWindowDetailSheet: View {
         sharePayload = selectedPayload
     }
 
-    private func createSchedule() {
+    private func createInAppSchedule() {
         schedulePayload = selectedPayload
+    }
+
+    private func addToSystemCalendar() {
+        guard !isPreparingSystemCalendar,
+              calendarEditorContext == nil else {
+            return
+        }
+        let event = selectedPayload.event
+        isPreparingSystemCalendar = true
+
+        Task { @MainActor in
+            defer { isPreparingSystemCalendar = false }
+
+            let preferredLeadTime = 10
+            let leadTimeMinutes = MeetingReminderTiming.isAvailable(
+                startDate: event.startDate,
+                durationMinutes: event.durationMinutes,
+                recurrence: nil,
+                leadTimeMinutes: preferredLeadTime
+            ) ? preferredLeadTime : nil
+
+            do {
+                calendarEditorContext = try await MeetingCalendarService.shared.prepareEditor(
+                    event: event,
+                    leadTimeMinutes: leadTimeMinutes
+                )
+            } catch let error as MeetingCalendarServiceError {
+                calendarAlert = MeetingScheduleAlert(
+                    title: error == .accessDenied
+                        ? String(localized: "meeting.calendar.permission.title")
+                        : String(localized: "meeting.calendar.failed.title"),
+                    message: error.localizedDescription,
+                    showsSettingsAction: error.requiresSettingsAction
+                )
+            } catch {
+                calendarAlert = MeetingScheduleAlert(
+                    title: String(localized: "meeting.calendar.failed.title"),
+                    message: String(localized: "meeting.calendar.error.openEditor")
+                )
+            }
+        }
     }
 
     private var selectedPayload: MeetingSharePayload {
@@ -1017,20 +1111,28 @@ private struct MeetingWindowDetailSheet: View {
     private var bottomActionBar: some View {
         HStack(spacing: 12) {
             detailActionButton(
-                title: String(localized: "meeting.detail.share"),
-                foreground: .blue,
-                background: .white,
-                border: .blue
+                title: String(localized: "meeting.schedule.action.systemCalendar"),
+                systemImage: "calendar.badge.plus",
+                foreground: .accentColor,
+                background: Color(uiColor: .secondarySystemGroupedBackground),
+                border: .accentColor,
+                isLoading: isPreparingSystemCalendar,
+                isEnabled: !isPreparingSystemCalendar,
+                accessibilityIdentifier: "meeting.detail.addToSystemCalendar"
             ) {
-                shareSelectedSlot()
+                addToSystemCalendar()
             }
 
             detailActionButton(
-                title: String(localized: "meeting.detail.add"),
+                title: String(localized: "meeting.schedule.action.inAppReminder"),
+                systemImage: "bell.badge",
                 foreground: .white,
-                background: .accentColor
+                background: .accentColor,
+                isLoading: false,
+                isEnabled: !isPreparingSystemCalendar,
+                accessibilityIdentifier: "meeting.detail.createInApp"
             ) {
-                createSchedule()
+                createInAppSchedule()
             }
         }
         .padding(.top, 10)
@@ -1045,29 +1147,56 @@ private struct MeetingWindowDetailSheet: View {
 
     private func detailActionButton(
         title: String,
+        systemImage: String,
         foreground: Color,
         background: Color,
         border: Color? = nil,
+        isLoading: Bool,
+        isEnabled: Bool,
+        accessibilityIdentifier: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(foreground)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay {
-                    if let border {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(border, lineWidth: 1)
-                    }
+            HStack(spacing: 6) {
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(foreground)
+                        .frame(width: 18, height: 18)
+                } else {
+                    Image(systemName: systemImage)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 18, height: 18)
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay {
+                if let border {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(border, lineWidth: 1)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
+        .disabled(!isEnabled || isLoading)
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+
+    private func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+            return
+        }
+        UIApplication.shared.open(url)
     }
 
     private func startTimeText(_ date: Date) -> String {

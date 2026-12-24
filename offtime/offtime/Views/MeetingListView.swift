@@ -5,6 +5,50 @@ import UserNotifications
 
 private let meetingCardCornerRadius: CGFloat = 18
 
+private struct MeetingCardStyle: ViewModifier {
+    let isHighlighted: Bool
+    let isFinished: Bool
+
+    func body(content: Content) -> some View {
+        let background = isHighlighted
+            ? Color.orange.opacity(0.16)
+            : Color(uiColor: .secondarySystemGroupedBackground)
+        let border = isHighlighted
+            ? Color.orange.opacity(0.55)
+            : Color(uiColor: .separator).opacity(0.18)
+
+        return content
+            .opacity(isFinished ? 0.6 : 1)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(background)
+            .clipShape(RoundedRectangle(cornerRadius: meetingCardCornerRadius, style: .continuous))
+            .shadow(color: Color.black.opacity(0.04), radius: 4, y: 2)
+            .overlay(
+                RoundedRectangle(cornerRadius: meetingCardCornerRadius, style: .continuous)
+                    .strokeBorder(border, lineWidth: isHighlighted ? 1 : 0.5)
+            )
+            .contentShape(
+                RoundedRectangle(cornerRadius: meetingCardCornerRadius, style: .continuous)
+            )
+            .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+}
+
+private extension View {
+    func meetingCardStyle(isHighlighted: Bool, isFinished: Bool) -> some View {
+        modifier(
+            MeetingCardStyle(
+                isHighlighted: isHighlighted,
+                isFinished: isFinished
+            )
+        )
+    }
+}
+
 /// 已安排会议列表：展示用户明确安排后的会议，支持滑动删除。
 struct MeetingListView: View {
     @Environment(\.modelContext) private var modelContext
@@ -14,7 +58,6 @@ struct MeetingListView: View {
     @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
     @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
     @Query(sort: \MeetingModel.startDate, order: .reverse) private var meetings: [MeetingModel]
-    @State private var deleteAlert: MeetingDeleteAlert?
     @State private var statusFilter: MeetingStatus = .upcoming
     @State private var isAppeared = false
     @State private var actionSelection: MeetingActionSelection?
@@ -74,6 +117,10 @@ struct MeetingListView: View {
         scenePhase == .active && isAppeared
     }
 
+    private var displayedMeetings: [MeetingModel] {
+        meetings.filter { $0.scheduleSource == .inAppReminder }
+    }
+
     private var notificationPermissionUnavailable: Bool {
         switch notificationAuthorizationStatus {
         case .denied, .notDetermined:
@@ -85,11 +132,8 @@ struct MeetingListView: View {
 
     private var shouldShowNotificationPermissionBanner: Bool {
         guard notificationPermissionUnavailable else { return false }
-        return meetings.contains { meeting in
-            guard meeting.scheduleSource == .inAppReminder,
-                  meeting.reminderLeadTimeMinutes != nil else {
-                return false
-            }
+        return displayedMeetings.contains { meeting in
+            guard meeting.reminderLeadTimeMinutes != nil else { return false }
             return meeting.nextOccurrence(after: now) != nil
         }
     }
@@ -104,7 +148,7 @@ struct MeetingListView: View {
                 Text(String(localized: "meeting.list.notificationPermission.title"))
                     .font(.subheadline.weight(.semibold))
 
-                Text(String(localized: "system.notification.disabled.subtitle"))
+                Text(String(localized: "meeting.list.notificationPermission.subtitle"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -125,7 +169,7 @@ struct MeetingListView: View {
 
     var body: some View {
         Group {
-            if meetings.isEmpty {
+            if displayedMeetings.isEmpty {
                 ContentUnavailableView(
                     String(localized: "meeting.list.empty.title"),
                     systemImage: "calendar.badge.clock",
@@ -222,7 +266,7 @@ struct MeetingListView: View {
             updateMinuteClock()
             refreshNotificationAuthorizationStatus()
             if let highlightMeetingID,
-               let meeting = meetings.first(where: { $0.id == highlightMeetingID }) {
+               let meeting = displayedMeetings.first(where: { $0.id == highlightMeetingID }) {
                 statusFilter = meeting.nextOccurrence(after: appEnvironment.currentDate) != nil
                     ? .upcoming
                     : .finished
@@ -237,23 +281,6 @@ struct MeetingListView: View {
             if scenePhase == .active {
                 refreshNotificationAuthorizationStatus()
             }
-        }
-        .alert(
-            deleteAlert?.title ?? "",
-            isPresented: Binding(
-                get: { deleteAlert != nil },
-                set: { if !$0 { deleteAlert = nil } }
-            ),
-            presenting: deleteAlert
-        ) { alert in
-            if alert.showsSettingsAction {
-                Button(String(localized: "meeting.share.save.settings.action")) {
-                    openSettings()
-                }
-            }
-            Button(String(localized: "common.ok"), role: .cancel) {}
-        } message: { alert in
-            Text(alert.message)
         }
         .sheet(
             item: $actionSelection,
@@ -274,7 +301,10 @@ struct MeetingListView: View {
                         payload: selection.payload
                     )
                 } : nil,
-                liveActivityMeeting: selection.isFinished ? nil : selection.meeting
+                liveActivityMeeting: selection.isFinished
+                    || !MeetingLiveActivityService.supportsLiveActivity(for: selection.meeting)
+                    ? nil
+                    : selection.meeting
             )
         }
         .sheet(item: $editSelection) { selection in
@@ -288,7 +318,7 @@ struct MeetingListView: View {
     private var sections: [MeetingDaySection] {
         let isUpcoming = statusFilter == .upcoming
         var grouped: [Int: [MeetingDisplayItem]] = [:]
-        for meeting in meetings {
+        for meeting in displayedMeetings {
             let occurrenceStart = isUpcoming
                 ? meeting.nextOccurrence(after: now)
                 : meeting.lastFinishedOccurrence(before: now)
@@ -358,12 +388,6 @@ struct MeetingListView: View {
             : meeting.reminderLeadTimeMinutes.map {
                 MeetingScheduleText.reminder(for: $0)
             }
-        let cardBackground = isHighlighted
-            ? Color.orange.opacity(0.16)
-            : Color(uiColor: .secondarySystemGroupedBackground)
-        let cardBorder = isHighlighted
-            ? Color.orange.opacity(0.55)
-            : Color(uiColor: .separator).opacity(0.18)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
@@ -379,15 +403,6 @@ struct MeetingListView: View {
                         background: .teal
                     )
                     .fixedSize(horizontal: true, vertical: false)
-                }
-
-                if meeting.scheduleSource == .systemCalendar {
-                    cardBadge(
-                        meeting.scheduleSource.displayName,
-                        background: .blue
-                    )
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(2)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -435,26 +450,15 @@ struct MeetingListView: View {
                 }
             }
         }
-        .opacity(isFinished ? 0.6 : 1)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: meetingCardCornerRadius, style: .continuous))
-        .shadow(color: Color.black.opacity(0.04), radius: 4, y: 2)
-        .overlay(
-            RoundedRectangle(cornerRadius: meetingCardCornerRadius, style: .continuous)
-                .strokeBorder(cardBorder, lineWidth: isHighlighted ? 1 : 0.5)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: meetingCardCornerRadius, style: .continuous))
-        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
+        .meetingCardStyle(isHighlighted: isHighlighted, isFinished: isFinished)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
                 presentDeleteActionSheet(for: meeting)
             } label: {
-                Label(String(localized: "meeting.list.delete"), systemImage: "trash")
+                Label(
+                    String(localized: "meeting.list.delete"),
+                    systemImage: "trash"
+                )
             }
         }
         .onTapGesture {
@@ -502,51 +506,15 @@ struct MeetingListView: View {
         if meeting.recurrence != nil {
             lines.append(String(localized: "meeting.list.delete.recurrence.note"))
         }
-        if meeting.scheduleSource == .systemCalendar {
-            lines.append(String(localized: "meeting.list.delete.systemCalendar.note"))
-        }
         return lines.joined(separator: "\n")
     }
 
     private func deleteMeeting(_ meeting: MeetingModel) {
-        guard meeting.scheduleSource == .systemCalendar else {
-            Task { @MainActor in
-                await MeetingReminderService.shared.cancel(for: meeting.id)
-                await MeetingLiveActivityService.shared.end(for: meeting.id)
-                modelContext.delete(meeting)
-                try? modelContext.save()
-            }
-            return
-        }
-
         Task { @MainActor in
-            do {
-                switch try await MeetingCalendarService.shared.deleteSavedEvent(
-                    for: meeting.calendarEvent
-                ) {
-                case .deleted, .alreadyMissing:
-                    await MeetingReminderService.shared.cancel(for: meeting.id)
-                    await MeetingLiveActivityService.shared.end(for: meeting.id)
-                    modelContext.delete(meeting)
-                    try modelContext.save()
-                case .notTracked:
-                    deleteAlert = MeetingDeleteAlert(
-                        title: String(localized: "meeting.calendar.delete.failed.title"),
-                        message: String(localized: "meeting.calendar.error.deleteNotTracked")
-                    )
-                }
-            } catch let error as MeetingCalendarServiceError {
-                deleteAlert = MeetingDeleteAlert(
-                    title: String(localized: "meeting.calendar.delete.failed.title"),
-                    message: error.localizedDescription,
-                    showsSettingsAction: error.requiresSettingsAction
-                )
-            } catch {
-                deleteAlert = MeetingDeleteAlert(
-                    title: String(localized: "meeting.calendar.delete.failed.title"),
-                    message: String(localized: "meeting.calendar.error.delete")
-                )
-            }
+            await MeetingReminderService.shared.cancel(for: meeting.id)
+            await MeetingLiveActivityService.shared.end(for: meeting.id)
+            modelContext.delete(meeting)
+            try? modelContext.save()
         }
     }
 
@@ -580,13 +548,13 @@ struct MeetingListView: View {
 
     private func cardBadge(_ text: String, background: Color) -> some View {
         Text(text)
-            .font(.caption2.weight(.semibold))
-            .foregroundColor(.white)
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(background)
-            .clipShape(Capsule())
+        .font(.caption2.weight(.semibold))
+        .foregroundColor(.white)
+        .lineLimit(1)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(background)
+        .clipShape(Capsule())
     }
 
     private func cityTimeRow(
@@ -831,11 +799,4 @@ enum MeetingScheduleText {
         }
         return String(localized: String.LocalizationValue(key))
     }
-}
-
-private struct MeetingDeleteAlert: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-    var showsSettingsAction = false
 }

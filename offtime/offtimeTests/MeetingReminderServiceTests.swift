@@ -79,6 +79,86 @@ final class MeetingReminderServiceTests: XCTestCase {
         XCTAssertEqual(defaultSource.scheduleSource, .inAppReminder)
     }
 
+    func testSystemCalendarScheduleDoesNotCreateNotification() async throws {
+        let center = MeetingNotificationCenterMock()
+        center.authorizationStatus = .notDetermined
+        let service = MeetingReminderService(center: center)
+        let meeting = MeetingModel(
+            startDate: Date().addingTimeInterval(3_600),
+            durationMinutes: 30,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["上海"],
+            reminderLeadTimeMinutes: 10,
+            scheduleSource: .systemCalendar
+        )
+
+        let identifier = try await service.schedule(for: meeting)
+
+        XCTAssertNil(identifier)
+        XCTAssertTrue(center.requests.isEmpty)
+        XCTAssertEqual(center.authorizationRequestCount, 0)
+    }
+
+    func testSystemCalendarScheduleCancelsResidualNotification() async throws {
+        let center = MeetingNotificationCenterMock()
+        let service = MeetingReminderService(center: center)
+        let meeting = MeetingModel(
+            startDate: Date().addingTimeInterval(3_600),
+            durationMinutes: 30,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["上海"],
+            reminderLeadTimeMinutes: 10,
+            scheduleSource: .systemCalendar
+        )
+        center.requests = [
+            UNNotificationRequest(
+                identifier: MeetingReminderService.notificationIdentifier(for: meeting.id),
+                content: UNMutableNotificationContent(),
+                trigger: nil
+            )
+        ]
+
+        let identifier = try await service.schedule(for: meeting)
+
+        XCTAssertNil(identifier)
+        XCTAssertTrue(center.requests.isEmpty)
+    }
+
+    func testRescheduleAllCleansSystemCalendarNotificationsWhenAuthorizationDenied() async throws {
+        let container = try ModelContainer(
+            for: MeetingModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let center = MeetingNotificationCenterMock()
+        center.authorizationStatus = .denied
+        let service = MeetingReminderService(center: center)
+        let meeting = MeetingModel(
+            startDate: Date().addingTimeInterval(3_600),
+            durationMinutes: 30,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["上海"],
+            reminderLeadTimeMinutes: 10,
+            scheduleSource: .systemCalendar,
+            notificationIdentifier: "stale-notification"
+        )
+        context.insert(meeting)
+        try context.save()
+        center.requests = [
+            UNNotificationRequest(
+                identifier: MeetingReminderService.notificationIdentifier(for: meeting.id),
+                content: UNMutableNotificationContent(),
+                trigger: nil
+            )
+        ]
+
+        let report = await service.rescheduleAll(in: container)
+
+        XCTAssertTrue(report.skippedForAuthorization)
+        XCTAssertTrue(center.requests.isEmpty)
+        XCTAssertNil(meeting.notificationIdentifier)
+    }
+
     func testInAppScheduleCreatesAndCancelsLocalNotification() async throws {
         let center = MeetingNotificationCenterMock()
         let soundProvider = MeetingSoundProviderMock()

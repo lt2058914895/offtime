@@ -5,6 +5,30 @@ import XCTest
 final class MeetingLiveActivityRelevanceTests: XCTestCase {
     private let now = ISO8601DateFormatter().date(from: "2026-12-17T08:00:00Z")!
 
+    func testOnlyInAppRemindersSupportLiveActivities() {
+        let inAppMeeting = MeetingModel(
+            startDate: now.addingTimeInterval(30 * 60),
+            durationMinutes: 30,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["上海"],
+            scheduleSource: .inAppReminder
+        )
+        let calendarMeeting = MeetingModel(
+            startDate: now.addingTimeInterval(30 * 60),
+            durationMinutes: 30,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["上海"],
+            scheduleSource: .systemCalendar
+        )
+
+        XCTAssertTrue(
+            MeetingLiveActivityService.supportsLiveActivity(for: inAppMeeting)
+        )
+        XCTAssertFalse(
+            MeetingLiveActivityService.supportsLiveActivity(for: calendarMeeting)
+        )
+    }
+
     func testNearerMeetingGetsHigherRelevanceScore() {
         let soon = MeetingLiveActivityService.relevanceScore(
             forStartDate: now.addingTimeInterval(30 * 60),

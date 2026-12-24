@@ -26,6 +26,7 @@ struct AppToolbarItem<Content: View>: ToolbarContent {
 
     @ToolbarContentBuilder
     var body: some ToolbarContent {
+#if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             ToolbarItem(placement: placement) {
                 content
@@ -36,6 +37,11 @@ struct AppToolbarItem<Content: View>: ToolbarContent {
                 content
             }
         }
+#else
+        ToolbarItem(placement: placement) {
+            content
+        }
+#endif
     }
 }
 

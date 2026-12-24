@@ -224,24 +224,6 @@ enum MeetingCalendarExportService {
         return lines.joined(separator: "\n")
     }
 
-    /// 系统日历备注只包含城市时间，不重复写入时长。
-    static func calendarNotes(
-        for event: MeetingCalendarEvent,
-        customNotes: String?,
-        locale: Locale
-    ) -> String {
-        let generated = cityTimeLines(for: event, locale: locale).joined(separator: "\n")
-        let custom = customNotes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-        if custom.isEmpty {
-            return generated
-        }
-        if generated.isEmpty {
-            return custom
-        }
-        return "\(custom)\n\n\(generated)"
-    }
-
     private static func cityTimeLines(
         for event: MeetingCalendarEvent,
         locale: Locale

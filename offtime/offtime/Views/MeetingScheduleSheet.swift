@@ -10,13 +10,9 @@ struct MeetingScheduleSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @State private var draft: MeetingScheduleDraft
-    @State private var pendingDestination: MeetingScheduleDestination?
     @State private var alert: MeetingScheduleAlert?
     @State private var conflictingSchedule: MeetingModel?
-
-    private var isSaving: Bool {
-        pendingDestination != nil
-    }
+    @State private var isSaving = false
 
     init(
         payload: MeetingSharePayload,
@@ -125,14 +121,30 @@ struct MeetingScheduleSheet: View {
     private var bottomActionBar: some View {
         Group {
             if editingMeeting == nil {
-                HStack(spacing: 10) {
-                    scheduleActionButton(
-                        destination: .systemCalendar
-                    )
-                    scheduleActionButton(
-                        destination: .inAppReminder
+                Button {
+                    createSchedule()
+                } label: {
+                    HStack(spacing: 6) {
+                        if isSaving {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        }
+                        Text(String(localized: "meeting.schedule.action.inAppReminder"))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(
+                        Color.accentColor,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                     )
                 }
+                .buttonStyle(.plain)
+                .disabled(isSaving || conflictingSchedule != nil)
             } else {
                 Button {
                     saveEditedSchedule()
@@ -185,9 +197,7 @@ struct MeetingScheduleSheet: View {
 
             Text(
                 String(
-                    format: conflictMessage(
-                        for: meeting.scheduleSource
-                    ),
+                    format: String(localized: "meeting.schedule.conflict.inAppReminder"),
                     displayTitle
                 )
             )
@@ -200,51 +210,12 @@ struct MeetingScheduleSheet: View {
         .background(Color.orange.opacity(0.10))
     }
 
-    private func conflictMessage(for source: MeetingScheduleSource) -> String {
-        switch source {
-        case .systemCalendar:
-            return String(localized: "meeting.schedule.conflict.systemCalendar")
-        case .inAppReminder:
-            return String(localized: "meeting.schedule.conflict.inAppReminder")
-        }
-    }
-
-    private func scheduleActionButton(
-        destination: MeetingScheduleDestination
-    ) -> some View {
-        Button {
-            createSchedule(using: destination)
-        } label: {
-            HStack(spacing: 6) {
-                if pendingDestination == destination {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(.white)
-                }
-                Text(destination.actionTitle)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 48)
-            .background(
-                Color.accentColor,
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(isSaving || conflictingSchedule != nil)
-    }
-
-    private func createSchedule(using destination: MeetingScheduleDestination) {
+    private func createSchedule() {
         guard !isSaving else { return }
-        guard validateReminderTiming() else { return }
         guard draft.endDate > draft.startDate else {
             alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.calendar.failed.title"),
-                message: String(localized: "meeting.calendar.error.invalidTime")
+                title: String(localized: "meeting.schedule.failed.title"),
+                message: String(localized: "meeting.schedule.error.invalidTime")
             )
             return
         }
@@ -270,17 +241,16 @@ struct MeetingScheduleSheet: View {
             )
             return
         }
-
-        switch destination {
-        case .systemCalendar:
-            createSystemCalendarSchedule(event: event)
-        case .inAppReminder:
-            createInAppSchedule(event: event)
-        }
+        guard validateReminderTiming() else { return }
+        createInAppSchedule(event: event)
     }
 
     private func saveEditedSchedule() {
-        guard let editingMeeting, !isSaving else { return }
+        guard let editingMeeting,
+              editingMeeting.scheduleSource == .inAppReminder,
+              !isSaving else {
+            return
+        }
         guard validateReminderTiming() else { return }
         let durationMinutes = editingMeeting.durationMinutes
         let event = MeetingCalendarEvent(
@@ -291,24 +261,13 @@ struct MeetingScheduleSheet: View {
             participants: payload.event.participants,
             recurrence: draft.makeRecurrence()
         )
-        pendingDestination = editingMeeting.scheduleSource == .systemCalendar
-            ? .systemCalendar
-            : .inAppReminder
+        isSaving = true
         Task { @MainActor in
-            defer { pendingDestination = nil }
-
-            switch editingMeeting.scheduleSource {
-            case .inAppReminder:
-                await saveEditedInAppSchedule(
-                    editingMeeting,
-                    event: event
-                )
-            case .systemCalendar:
-                await saveEditedSystemCalendarSchedule(
-                    editingMeeting,
-                    event: event
-                )
-            }
+            defer { isSaving = false }
+            await saveEditedInAppSchedule(
+                editingMeeting,
+                event: event
+            )
         }
     }
 
@@ -318,8 +277,7 @@ struct MeetingScheduleSheet: View {
     ) async {
         let candidate = editedMeetingCandidate(
             from: editingMeeting,
-            event: event,
-            source: .inAppReminder
+            event: event
         )
         let identifier: String?
 
@@ -327,15 +285,15 @@ struct MeetingScheduleSheet: View {
             identifier = try await MeetingReminderService.shared.schedule(for: candidate)
         } catch let error as MeetingReminderServiceError {
             alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.reminder.failed.title"),
+                title: String(localized: "meeting.schedule.saveFailed.title"),
                 message: error.localizedDescription,
                 showsSettingsAction: error.requiresSettingsAction
             )
             return
         } catch {
             alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.reminder.failed.title"),
-                message: String(localized: "meeting.reminder.error.schedule")
+                title: String(localized: "meeting.schedule.saveFailed.title"),
+                message: String(localized: "meeting.schedule.error.saveFailed")
             )
             return
         }
@@ -355,8 +313,8 @@ struct MeetingScheduleSheet: View {
             modelContext.rollback()
             _ = try? await MeetingReminderService.shared.schedule(for: editingMeeting)
             alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.reminder.failed.title"),
-                message: String(localized: "meeting.reminder.error.schedule")
+                title: String(localized: "meeting.schedule.saveFailed.title"),
+                message: String(localized: "meeting.schedule.error.saveFailed")
             )
         }
     }
@@ -381,99 +339,9 @@ struct MeetingScheduleSheet: View {
         return false
     }
 
-    private func saveEditedSystemCalendarSchedule(
-        _ editingMeeting: MeetingModel,
-        event: MeetingCalendarEvent
-    ) async {
-        let granted = await MeetingCalendarService.shared.requestAccessIfNeeded()
-        guard granted else {
-            alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.calendar.permission.title"),
-                message: AppDisplay.text(
-                    "meeting.calendar.error.access",
-                    AppDisplay.name
-                ),
-                showsSettingsAction: true
-            )
-            return
-        }
-
-        let previousEvent = editingMeeting.calendarEvent
-        let previousIntegrationKey = editingMeeting.calendarIntegrationKey
-            ?? MeetingCalendarService.integrationKey(for: previousEvent)
-        switch await MeetingCalendarService.shared.eventStatus(for: previousEvent) {
-        case .available:
-            break
-        case .missing, .notTracked:
-            alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.calendar.failed.title"),
-                message: String(localized: "meeting.calendar.error.eventMissing")
-            )
-            return
-        case .accessDenied:
-            alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.calendar.permission.title"),
-                message: AppDisplay.text(
-                    "meeting.calendar.error.access",
-                    AppDisplay.name
-                ),
-                showsSettingsAction: true
-            )
-            return
-        }
-
-        let candidate = editedMeetingCandidate(
-            from: editingMeeting,
-            event: event,
-            source: .systemCalendar
-        )
-        let customNotes = candidate.notes
-
-        do {
-            _ = try await MeetingCalendarService.shared.save(
-                event: event,
-                replacingIntegrationKey: previousIntegrationKey,
-                title: candidate.title,
-                location: "",
-                notes: MeetingCalendarExportService.calendarNotes(
-                    for: event,
-                    customNotes: customNotes,
-                    locale: .current
-                ),
-                url: nil,
-                leadTimeMinutes: candidate.reminderLeadTimeMinutes
-            )
-
-            editingMeeting.title = candidate.title
-            editingMeeting.notes = candidate.notes
-            editingMeeting.reminderLeadTimeMinutes = candidate.reminderLeadTimeMinutes
-            editingMeeting.recurrence = candidate.recurrence
-            editingMeeting.calendarIntegrationKey = MeetingCalendarService.integrationKey(
-                for: event
-            )
-            try modelContext.save()
-            await MeetingLiveActivityService.shared.updateIfActive(for: editingMeeting)
-            finish()
-        } catch let error as MeetingCalendarServiceError {
-            modelContext.rollback()
-            alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.calendar.failed.title"),
-                message: error.localizedDescription,
-                showsSettingsAction: error.requiresSettingsAction
-            )
-        } catch {
-            modelContext.rollback()
-            alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.calendar.failed.title"),
-                message: String(localized: "meeting.calendar.error.save")
-            )
-        }
-    }
-
     private func editedMeetingCandidate(
         from meeting: MeetingModel,
-        event: MeetingCalendarEvent,
-        source: MeetingScheduleSource
+        event: MeetingCalendarEvent
     ) -> MeetingModel {
         let trimmedTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmedTitle.isEmpty
@@ -492,83 +360,22 @@ struct MeetingScheduleSheet: View {
             title: title,
             notes: notes.isEmpty ? nil : notes,
             reminderLeadTimeMinutes: draft.leadTimeMinutes,
-            scheduleSource: source,
-            calendarIntegrationKey: source == .systemCalendar
-                ? meeting.calendarIntegrationKey
-                : nil,
+            scheduleSource: .inAppReminder,
+            calendarIntegrationKey: nil,
             recurrence: event.recurrence
         )
     }
 
-    private func createSystemCalendarSchedule(event: MeetingCalendarEvent) {
-        guard pendingDestination == nil else { return }
-        pendingDestination = .systemCalendar
-
-        Task { @MainActor in
-            defer { pendingDestination = nil }
-
-            let granted = await MeetingCalendarService.shared.requestAccessIfNeeded()
-            guard granted else {
-                alert = MeetingScheduleAlert(
-                    title: String(localized: "meeting.calendar.permission.title"),
-                    message: AppDisplay.text(
-                        "meeting.calendar.error.access",
-                        AppDisplay.name
-                    ),
-                    showsSettingsAction: true
-                )
-                return
-            }
-
-            do {
-                _ = try await MeetingCalendarService.shared.save(
-                    event: event,
-                    title: draft.title,
-                    location: "",
-                    notes: MeetingCalendarExportService.calendarNotes(
-                        for: event,
-                        customNotes: draft.notes,
-                        locale: .current
-                    ),
-                    url: nil,
-                    leadTimeMinutes: draft.leadTimeMinutes
-                )
-                let meeting = makeMeeting(
-                    event: event,
-                    source: .systemCalendar,
-                    notificationIdentifier: nil,
-                    calendarIntegrationKey: MeetingCalendarService.integrationKey(for: event)
-                )
-                modelContext.insert(meeting)
-                try modelContext.save()
-                finish()
-            } catch let error as MeetingCalendarServiceError {
-                alert = MeetingScheduleAlert(
-                    title: String(localized: "meeting.calendar.failed.title"),
-                    message: error.localizedDescription,
-                    showsSettingsAction: error.requiresSettingsAction
-                )
-            } catch {
-                alert = MeetingScheduleAlert(
-                    title: String(localized: "meeting.calendar.failed.title"),
-                    message: String(localized: "meeting.calendar.error.save")
-                )
-            }
-        }
-    }
-
     private func createInAppSchedule(event: MeetingCalendarEvent) {
-        guard pendingDestination == nil else { return }
-        pendingDestination = .inAppReminder
+        guard !isSaving else { return }
+        isSaving = true
 
         Task { @MainActor in
-            defer { pendingDestination = nil }
+            defer { isSaving = false }
 
             let meeting = makeMeeting(
                 event: event,
-                source: .inAppReminder,
-                notificationIdentifier: nil,
-                calendarIntegrationKey: nil
+                notificationIdentifier: nil
             )
 
             do {
@@ -580,7 +387,7 @@ struct MeetingScheduleSheet: View {
                 finish()
             } catch let error as MeetingReminderServiceError {
                 alert = MeetingScheduleAlert(
-                    title: String(localized: "meeting.reminder.failed.title"),
+                    title: String(localized: "meeting.schedule.failed.title"),
                     message: error.localizedDescription,
                     showsSettingsAction: error.requiresSettingsAction
                 )
@@ -590,8 +397,8 @@ struct MeetingScheduleSheet: View {
                 }
                 modelContext.rollback()
                 alert = MeetingScheduleAlert(
-                    title: String(localized: "meeting.reminder.failed.title"),
-                    message: String(localized: "meeting.reminder.error.schedule")
+                    title: String(localized: "meeting.schedule.failed.title"),
+                    message: String(localized: "meeting.schedule.error.createFailed")
                 )
             }
         }
@@ -599,9 +406,7 @@ struct MeetingScheduleSheet: View {
 
     private func makeMeeting(
         event: MeetingCalendarEvent,
-        source: MeetingScheduleSource,
-        notificationIdentifier: String?,
-        calendarIntegrationKey: String?
+        notificationIdentifier: String?
     ) -> MeetingModel {
         let trimmedTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmedTitle.isEmpty
@@ -617,9 +422,9 @@ struct MeetingScheduleSheet: View {
             title: title,
             notes: draft.notes.isEmpty ? nil : draft.notes,
             reminderLeadTimeMinutes: draft.leadTimeMinutes,
-            scheduleSource: source,
+            scheduleSource: .inAppReminder,
             notificationIdentifier: notificationIdentifier,
-            calendarIntegrationKey: calendarIntegrationKey,
+            calendarIntegrationKey: nil,
             recurrence: event.recurrence
         )
     }
@@ -673,7 +478,7 @@ struct MeetingScheduleSheet: View {
         guard !candidateStarts.isEmpty else { return nil }
 
         let existing = (try? modelContext.fetch(FetchDescriptor<MeetingModel>())) ?? []
-        for meeting in existing {
+        for meeting in existing where meeting.scheduleSource == .inAppReminder {
             guard meeting.id != excludedID else { continue }
             let existingStarts = MeetingRecurrenceCalculator.occurrenceStarts(
                 startDate: meeting.startDate,
@@ -721,20 +526,6 @@ struct MeetingScheduleSheet: View {
     private func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
-    }
-}
-
-private enum MeetingScheduleDestination: String {
-    case systemCalendar
-    case inAppReminder
-
-    var actionTitle: String {
-        switch self {
-        case .systemCalendar:
-            return String(localized: "meeting.schedule.action.systemCalendar")
-        case .inAppReminder:
-            return String(localized: "meeting.schedule.action.inAppReminder")
-        }
     }
 }
 
@@ -932,7 +723,7 @@ private struct MeetingScheduleForm: View {
                     text: $draft.notes,
                     axis: .vertical
                 )
-                .lineLimit(5, reservesSpace: true)
+                .lineLimit(5...)
                 .textInputAutocapitalization(.sentences)
                 .focused($focusedField, equals: .notes)
             }
@@ -996,7 +787,7 @@ private struct MeetingScheduleForm: View {
 
 }
 
-private struct MeetingScheduleAlert: Identifiable {
+struct MeetingScheduleAlert: Identifiable {
     let id = UUID()
     let title: String
     let message: String

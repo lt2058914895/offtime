@@ -41,6 +41,10 @@ final class MeetingLiveActivityService {
         activities(for: meetingID).isEmpty == false
     }
 
+    static func supportsLiveActivity(for meeting: MeetingModel) -> Bool {
+        meeting.scheduleSource == .inAppReminder
+    }
+
     /// 越接近开始时刻（含进行中的会议），排序权重越高。
     static func relevanceScore(
         forStartDate startDate: Date,
@@ -165,6 +169,9 @@ final class MeetingLiveActivityService {
         for meeting: MeetingModel,
         now: Date
     ) -> Payload? {
+        guard Self.supportsLiveActivity(for: meeting) else {
+            return nil
+        }
         guard let startDate = meeting.nextOccurrence(after: now) else {
             return nil
         }
