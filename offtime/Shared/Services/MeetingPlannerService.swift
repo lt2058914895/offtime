@@ -162,6 +162,152 @@ enum MeetingPlannerService {
     }
 }
 
+nonisolated struct MeetingBusyScheduleSource: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let startDate: Date
+    let durationMinutes: Int
+    let recurrence: MeetingRecurrence?
+
+    init(
+        id: UUID,
+        startDate: Date,
+        durationMinutes: Int,
+        recurrence: MeetingRecurrence?
+    ) {
+        self.id = id
+        self.startDate = startDate
+        self.durationMinutes = durationMinutes
+        self.recurrence = recurrence
+    }
+}
+
+nonisolated struct MeetingBusyConflictEvaluation: Sendable {
+    let candidateIntervals: [MeetingBusyInterval]
+    let firstOverlappingSourceID: UUID?
+}
+
+nonisolated enum MeetingBusyIntervalCalculator {
+    static func intervals(
+        for sources: [MeetingBusyScheduleSource],
+        from startDate: Date,
+        to endDate: Date
+    ) -> [MeetingBusyInterval] {
+        sources
+            .flatMap { intervals(for: $0, from: startDate, to: endDate) }
+            .sorted(by: intervalSort)
+    }
+
+    static func intervals(
+        for source: MeetingBusyScheduleSource,
+        from startDate: Date,
+        to endDate: Date
+    ) -> [MeetingBusyInterval] {
+        guard source.durationMinutes > 0, startDate < endDate else { return [] }
+
+        let duration = Double(source.durationMinutes) * 60
+        return MeetingRecurrenceCalculator.occurrenceStarts(
+            startDate: source.startDate,
+            durationMinutes: source.durationMinutes,
+            recurrence: source.recurrence,
+            after: startDate,
+            before: endDate,
+            limit: 256
+        )
+        .compactMap { occurrenceStart in
+            let occurrenceEnd = occurrenceStart.addingTimeInterval(duration)
+            let clippedStart = max(occurrenceStart, startDate)
+            let clippedEnd = min(occurrenceEnd, endDate)
+            guard clippedEnd > clippedStart else { return nil }
+            return MeetingBusyInterval(
+                id: "\(source.id.uuidString)-\(Int(occurrenceStart.timeIntervalSince1970))",
+                startDate: clippedStart,
+                endDate: clippedEnd
+            )
+        }
+        .sorted(by: intervalSort)
+    }
+
+    static func evaluate(
+        candidate: MeetingBusyScheduleSource,
+        against sources: [MeetingBusyScheduleSource],
+        from startDate: Date,
+        to endDate: Date
+    ) -> MeetingBusyConflictEvaluation {
+        let candidateIntervals = intervals(
+            for: candidate,
+            from: startDate,
+            to: endDate
+        )
+        guard !candidateIntervals.isEmpty else {
+            return MeetingBusyConflictEvaluation(
+                candidateIntervals: [],
+                firstOverlappingSourceID: nil
+            )
+        }
+        guard let queryStart = candidateIntervals.first?.startDate,
+              let queryEnd = candidateIntervals.map(\.endDate).max(),
+              queryStart < queryEnd else {
+            return MeetingBusyConflictEvaluation(
+                candidateIntervals: [],
+                firstOverlappingSourceID: nil
+            )
+        }
+
+        for source in sources {
+            let sourceIntervals = intervals(
+                for: source,
+                from: queryStart,
+                to: queryEnd
+            )
+            if overlaps(candidateIntervals, sourceIntervals) {
+                return MeetingBusyConflictEvaluation(
+                    candidateIntervals: candidateIntervals,
+                    firstOverlappingSourceID: source.id
+                )
+            }
+        }
+
+        return MeetingBusyConflictEvaluation(
+            candidateIntervals: candidateIntervals,
+            firstOverlappingSourceID: nil
+        )
+    }
+
+    static func overlaps(
+        _ lhs: [MeetingBusyInterval],
+        _ rhs: [MeetingBusyInterval]
+    ) -> Bool {
+        var lhsIndex = 0
+        var rhsIndex = 0
+
+        while lhsIndex < lhs.count, rhsIndex < rhs.count {
+            let left = lhs[lhsIndex]
+            let right = rhs[rhsIndex]
+            if left.endDate <= right.startDate {
+                lhsIndex += 1
+            } else if right.endDate <= left.startDate {
+                rhsIndex += 1
+            } else {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func intervalSort(
+        _ lhs: MeetingBusyInterval,
+        _ rhs: MeetingBusyInterval
+    ) -> Bool {
+        if lhs.startDate != rhs.startDate {
+            return lhs.startDate < rhs.startDate
+        }
+        if lhs.endDate != rhs.endDate {
+            return lhs.endDate < rhs.endDate
+        }
+        return lhs.id < rhs.id
+    }
+}
+
 // MARK: - 推荐档期（打分排序）
 
 extension MeetingPlannerService {
@@ -352,17 +498,17 @@ extension MeetingPlannerService {
         localTimezoneId: String,
         startDate: Date,
         endDate: Date,
-        date: Date = Date()
+        date: Date = Date(),
+        busyIntervals: [MeetingBusyInterval] = []
     ) -> [MeetingAvailabilityWindow] {
-        let windows = slotGroups(from: recommendedSlots(
+        let baseWindows = slotGroups(from: recommendedSlots(
             participants: participants,
             localTimezoneId: localTimezoneId,
             durationMinutes: MinuteTime.stepMinutes,
             startDate: startDate,
             endDate: endDate,
             date: date
-        ))
-        return windows.map {
+        )).map {
             MeetingAvailabilityWindow(
                 startDate: $0.startDate,
                 endDate: $0.endDate,
@@ -372,13 +518,57 @@ extension MeetingPlannerService {
                 sleepingCount: $0.sleepingCount
             )
         }
+
+        let mergedBusyRanges = mergedBusyRanges(busyIntervals)
+        guard !mergedBusyRanges.isEmpty else {
+            return baseWindows
+        }
+
+        let minimumMeetingDuration = Double(MinuteTime.stepMinutes) * 60
+        var windows: [MeetingAvailabilityWindow] = []
+        for window in baseWindows {
+            let freeRanges = freeRanges(
+                in: window.startDate..<window.endDate,
+                excluding: mergedBusyRanges
+            )
+            for freeRange in freeRanges {
+                guard let range = alignedFreeRange(
+                    from: freeRange.start,
+                    to: freeRange.end,
+                    timezoneId: localTimezoneId
+                ), range.duration >= minimumMeetingDuration else {
+                    continue
+                }
+                windows.append(
+                    MeetingAvailabilityWindow(
+                        startDate: range.start,
+                        endDate: range.end,
+                        tier: window.tier,
+                        workingCount: window.workingCount,
+                        awakeCount: window.awakeCount,
+                        sleepingCount: window.sleepingCount
+                    )
+                )
+            }
+        }
+        return windows.sorted {
+            if $0.tier != $1.tier { return $0.tier < $1.tier }
+            if $0.sleepingCount != $1.sleepingCount {
+                return $0.sleepingCount < $1.sleepingCount
+            }
+            if $0.awakeCount != $1.awakeCount {
+                return $0.awakeCount < $1.awakeCount
+            }
+            return $0.startDate < $1.startDate
+        }
     }
 
     /// 窗口内的可选开始时间，按 30 分钟步进且保证完整时长能落在窗口内。
     static func startTimes(
         in window: MeetingAvailabilityWindow,
         durationMinutes: Int,
-        localTimezoneId: String
+        localTimezoneId: String,
+        busyIntervals: [MeetingBusyInterval] = []
     ) -> [Date] {
         guard let timezone = TimeZone(identifier: localTimezoneId),
               durationMinutes > 0,
@@ -389,7 +579,10 @@ extension MeetingPlannerService {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timezone
         var result: [Date] = []
-        var offset = 0
+        var offset = MinuteTime.minutesUntilNextSlot(
+            from: window.startDate,
+            calendar: calendar
+        )
         let duration = Double(durationMinutes) * 60
 
         while let start = MinuteTime.date(
@@ -397,11 +590,220 @@ extension MeetingPlannerService {
             to: window.startDate,
             calendar: calendar
         ) {
-            guard start.addingTimeInterval(duration) <= window.endDate else { break }
-            result.append(start)
+            let end = start.addingTimeInterval(duration)
+            guard end <= window.endDate else { break }
+            if !isRangeBusy(
+                startDate: start,
+                endDate: end,
+                busyIntervals: busyIntervals
+            ) {
+                result.append(start)
+            }
             offset += MinuteTime.stepMinutes
         }
         return result
+    }
+
+    /// 指定开始时间后，持续到首个冲突前可选的结束时间。
+    static func endTimes(
+        from startDate: Date,
+        in window: MeetingAvailabilityWindow,
+        localTimezoneId: String,
+        busyIntervals: [MeetingBusyInterval] = []
+    ) -> [Date] {
+        guard let timezone = TimeZone(identifier: localTimezoneId),
+              startDate >= window.startDate,
+              startDate < window.endDate else {
+            return []
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        var result: [Date] = []
+        var offset = MinuteTime.stepMinutes
+
+        while let end = MinuteTime.date(
+            byAddingWallClockMinutes: offset,
+            to: startDate,
+            calendar: calendar
+        ), end <= window.endDate {
+            guard !isRangeBusy(
+                startDate: startDate,
+                endDate: end,
+                busyIntervals: busyIntervals
+            ) else {
+                break
+            }
+            result.append(end)
+            if end == window.endDate {
+                break
+            }
+            offset += MinuteTime.stepMinutes
+        }
+
+        if let last = result.last,
+           last < window.endDate,
+           !isRangeBusy(
+               startDate: startDate,
+               endDate: window.endDate,
+               busyIntervals: busyIntervals
+           ) {
+            result.append(window.endDate)
+        }
+        return result
+    }
+
+    static func isRangeBusy(
+        startDate: Date,
+        endDate: Date,
+        busyIntervals: [MeetingBusyInterval]
+    ) -> Bool {
+        guard endDate > startDate else {
+            return isMomentBusy(startDate, busyIntervals: busyIntervals)
+        }
+        return busyIntervals.contains {
+            $0.endDate > startDate && $0.startDate < endDate
+        }
+    }
+
+    static func isMomentBusy(
+        _ date: Date,
+        busyIntervals: [MeetingBusyInterval]
+    ) -> Bool {
+        busyIntervals.contains {
+            $0.startDate <= date && date < $0.endDate
+        }
+    }
+
+    static func availableMinutes(
+        in window: MeetingAvailabilityWindow,
+        localTimezoneId: String,
+        busyIntervals: [MeetingBusyInterval]
+    ) -> Int {
+        let total = window.endDate.timeIntervalSince(window.startDate)
+        guard total > 0 else { return 0 }
+        let ranges = freeRanges(
+            in: window.startDate..<window.endDate,
+            excluding: mergedBusyRanges(busyIntervals)
+        )
+        let seconds = ranges.compactMap {
+            alignedFreeRange(
+                from: $0.start,
+                to: $0.end,
+                timezoneId: localTimezoneId
+            )?.duration
+        }.reduce(0, +)
+        return max(Int(seconds / 60), 0)
+    }
+
+    private static func mergedBusyRanges(
+        _ intervals: [MeetingBusyInterval]
+    ) -> [(start: Date, end: Date)] {
+        let sorted = intervals
+            .filter { $0.endDate > $0.startDate }
+            .sorted {
+                if $0.startDate != $1.startDate {
+                    return $0.startDate < $1.startDate
+                }
+                return $0.endDate < $1.endDate
+            }
+
+        var merged: [(start: Date, end: Date)] = []
+        for interval in sorted {
+            if let last = merged.last, interval.startDate <= last.end {
+                merged[merged.count - 1].end = max(last.end, interval.endDate)
+            } else {
+                merged.append((interval.startDate, interval.endDate))
+            }
+        }
+        return merged
+    }
+
+    private static func freeRanges(
+        in window: Range<Date>,
+        excluding busyRanges: [(start: Date, end: Date)]
+    ) -> [(start: Date, end: Date, duration: TimeInterval)] {
+        guard !busyRanges.isEmpty else {
+            let duration = window.upperBound.timeIntervalSince(window.lowerBound)
+            return duration > 0
+                ? [(window.lowerBound, window.upperBound, duration)]
+                : []
+        }
+
+        var ranges: [(start: Date, end: Date, duration: TimeInterval)] = []
+        var cursor = window.lowerBound
+
+        for busy in busyRanges {
+            if busy.end <= cursor { continue }
+            if busy.start >= window.upperBound { break }
+
+            if busy.start > cursor {
+                let end = min(busy.start, window.upperBound)
+                let duration = end.timeIntervalSince(cursor)
+                if duration > 0 {
+                    ranges.append((cursor, end, duration))
+                }
+            }
+            cursor = max(cursor, busy.end)
+            if cursor >= window.upperBound { break }
+        }
+
+        if cursor < window.upperBound {
+            let duration = window.upperBound.timeIntervalSince(cursor)
+            ranges.append((cursor, window.upperBound, duration))
+        }
+        return ranges
+    }
+
+    /// 忙碌事件通常不会恰好落在 30 分钟边界上；可用窗口需要向内收敛到业务步进。
+    private static func alignedFreeRange(
+        from startDate: Date,
+        to endDate: Date,
+        timezoneId: String
+    ) -> (start: Date, end: Date, duration: TimeInterval)? {
+        guard let timezone = TimeZone(identifier: timezoneId),
+              endDate > startDate else {
+            return nil
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        let leadingMinutes = MinuteTime.minutesUntilNextSlot(
+            from: startDate,
+            calendar: calendar
+        )
+        guard let alignedStart = MinuteTime.date(
+            byAddingWallClockMinutes: leadingMinutes,
+            to: startDate,
+            calendar: calendar
+        ) else {
+            return nil
+        }
+
+        let endComponents = calendar.dateComponents(
+            [.hour, .minute, .second, .nanosecond],
+            from: endDate
+        )
+        guard let hour = endComponents.hour,
+              let minute = endComponents.minute else {
+            return nil
+        }
+
+        let trailingMinutes = (hour * MinuteTime.minutesPerHour + minute)
+            % MinuteTime.stepMinutes
+        guard let alignedEnd = MinuteTime.date(
+            byAddingWallClockMinutes: -trailingMinutes,
+            to: endDate,
+            calendar: calendar
+        ), alignedEnd > alignedStart else {
+            return nil
+        }
+
+        return (
+            start: alignedStart,
+            end: alignedEnd,
+            duration: alignedEnd.timeIntervalSince(alignedStart)
+        )
     }
 
     private static func statusSegmentBoundaries(

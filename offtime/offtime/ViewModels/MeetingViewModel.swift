@@ -41,22 +41,27 @@ final class MeetingViewModel: ObservableObject {
     @Published var currentDate: Date = Date()
     /// 会议日期（本地自然日）
     @Published var meetingDate: Date
+    /// 开启“自动避开已有日程”后，由页面汇总的应用内与系统日历忙碌区间。
+    @Published var busyIntervals: [MeetingBusyInterval] = []
 
     private let timezoneService: TimezoneService
 
     private static let lastSelectedIDsKey = "meeting_lastSelectedParticipantIDs"
 
-    private struct DateAvailabilityKey: Equatable {
-        let currentDate: Date
+    private struct DateAvailabilitySourceKey: Equatable {
         let localTimezoneId: String
         let participants: [MeetingParticipant]
-        let dates: [Date]
+        let busyIntervals: [MeetingBusyInterval]
     }
 
-    private var cachedDateAvailability: (
-        key: DateAvailabilityKey,
-        value: [Date: MeetingDateAvailability]
-    )?
+    private struct DateAvailabilityCache {
+        let sourceKey: DateAvailabilitySourceKey
+        let today: Date
+        var todayReferenceDate: Date?
+        var values: [Date: MeetingDateAvailability]
+    }
+
+    private var cachedDateAvailability: DateAvailabilityCache?
 
     init() {
         self.timezoneService = .shared
@@ -86,7 +91,8 @@ final class MeetingViewModel: ObservableObject {
             localTimezoneId: localTimezoneId,
             startDate: meetingDate,
             endDate: meetingDate,
-            date: currentDate
+            date: currentDate,
+            busyIntervals: busyIntervals
         )
     }
 
@@ -107,7 +113,11 @@ final class MeetingViewModel: ObservableObject {
 
     /// 精简的即时联系状态，保留“现在能不能聊”的信息，不展示全天色条。
     var currentContactStatus: MeetingCurrentContactStatus {
-        if overlap.isCurrentlyOverlapping {
+        if overlap.isCurrentlyOverlapping,
+           !MeetingPlannerService.isMomentBusy(
+               currentDate,
+               busyIntervals: busyIntervals
+           ) {
             return .availableNow
         }
         if let next = dateAvailability.compactMap(\.nextAllContactableStart).min() {
@@ -119,42 +129,72 @@ final class MeetingViewModel: ObservableObject {
     private func allDateAvailability(
         for dates: [Date]
     ) -> [Date: MeetingDateAvailability] {
-        let key = DateAvailabilityKey(
-            currentDate: currentDate,
+        let sourceKey = DateAvailabilitySourceKey(
             localTimezoneId: localTimezoneId,
             participants: selectedParticipants,
-            dates: dates
+            busyIntervals: busyIntervals
         )
-        if let cachedDateAvailability, cachedDateAvailability.key == key {
-            return cachedDateAvailability.value
-        }
-
-        var values: [Date: MeetingDateAvailability] = [:]
-        for date in dates {
-            let windows = MeetingPlannerService.availabilityWindows(
-                participants: selectedParticipants,
-                localTimezoneId: localTimezoneId,
-                startDate: date,
-                endDate: date,
-                date: currentDate
-            )
-            let allContactableWindows = windows.filter { $0.tier == 0 }
-            values[date] = MeetingDateAvailability(
-                date: date,
-                allContactableWindowCount: allContactableWindows.count,
-                coordinatedWindowCount: windows.count - allContactableWindows.count,
-                nextAllContactableStart: allContactableWindows.first?.startDate
-            )
-        }
-
-        cachedDateAvailability = (key, values)
-        return values
-    }
-
-    private func isSameLocalDay(_ lhs: Date, _ rhs: Date) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
-        return calendar.isDate(lhs, inSameDayAs: rhs)
+        let today = calendar.startOfDay(for: currentDate)
+
+        var cache: DateAvailabilityCache
+        if let existing = cachedDateAvailability,
+           existing.sourceKey == sourceKey,
+           existing.today == today {
+            cache = existing
+        } else {
+            cache = DateAvailabilityCache(
+                sourceKey: sourceKey,
+                today: today,
+                todayReferenceDate: nil,
+                values: [:]
+            )
+        }
+
+        if cache.todayReferenceDate != currentDate {
+            cache.values[today] = dateAvailability(
+                for: today,
+                referenceDate: currentDate
+            )
+            cache.todayReferenceDate = currentDate
+        }
+
+        for date in dates where cache.values[date] == nil {
+            let referenceDate = calendar.isDate(date, inSameDayAs: currentDate)
+                ? currentDate
+                : date
+            cache.values[date] = dateAvailability(
+                for: date,
+                referenceDate: referenceDate
+            )
+        }
+
+        cachedDateAvailability = cache
+        return dates.reduce(into: [Date: MeetingDateAvailability]()) {
+            $0[$1] = cache.values[$1]
+        }
+    }
+
+    private func dateAvailability(
+        for date: Date,
+        referenceDate: Date
+    ) -> MeetingDateAvailability {
+        let windows = MeetingPlannerService.availabilityWindows(
+            participants: selectedParticipants,
+            localTimezoneId: localTimezoneId,
+            startDate: date,
+            endDate: date,
+            date: referenceDate,
+            busyIntervals: busyIntervals
+        )
+        let allContactableWindows = windows.filter { $0.tier == 0 }
+        return MeetingDateAvailability(
+            date: date,
+            allContactableWindowCount: allContactableWindows.count,
+            coordinatedWindowCount: windows.count - allContactableWindows.count,
+            nextAllContactableStart: allContactableWindows.first?.startDate
+        )
     }
 
     /// 会议日期内全员重叠的最长分钟数（不足会议时长时用于提示）

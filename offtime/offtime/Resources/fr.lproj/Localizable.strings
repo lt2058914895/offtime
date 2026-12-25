@@ -173,6 +173,8 @@
 "meeting.local.badge" = "Locale";
 "meeting.settings.duration.format" = "%d min";
 "meeting.settings.range" = "Date";
+"meeting.avoidExisting.title" = "Éviter les événements existants";
+"meeting.avoidExisting.subtitle" = "Évite les événements dans l’app et les événements occupés du calendrier système";
 "meeting.date.window.caption" = "14 prochains jours";
 "meeting.date.window.hint" = "Balayez horizontalement pour afficher les 14 prochains jours";
 "meeting.date.status.contactable" = "Disponible";
@@ -205,11 +207,14 @@
 "meeting.detail.start" = "Heure de début";
 "meeting.detail.end" = "Heure de fin";
 "meeting.detail.share" = "Partager";
+"meeting.detail.unavailable" = "Aucun créneau disponible dans cette plage";
 "meeting.actions.title" = "Actions de l’événement";
 "meeting.schedule.action.systemCalendar" = "Créer un événement dans Calendrier";
 "meeting.schedule.action.inAppReminder" = "Créer un événement dans l’app";
 "meeting.schedule.conflict.title" = "Un événement dans l’app existe déjà à cette heure";
 "meeting.schedule.conflict.inAppReminder" = "Existant : %@ · Événement dans l’app. Consultez-le ou modifiez-le dans Événements.";
+"meeting.schedule.conflict.systemCalendar.title" = "Un événement du Calendrier existe déjà à cette heure";
+"meeting.schedule.conflict.systemCalendar" = "Un événement du Calendrier occupe déjà cette période. Choisissez un autre horaire ou ajustez la récurrence.";
 "meeting.schedule.edit.title" = "Modifier l’événement dans l’app";
 "meeting.schedule.saveChanges" = "Enregistrer";
 "schedule.source.systemCalendar" = "Calendrier";
@@ -280,6 +285,8 @@
 "meeting.calendar.alert.1week" = "1 semaine avant";
 "meeting.calendar.failed.title" = "Impossible d’ajouter au calendrier système";
 "meeting.calendar.permission.title" = "Accès au calendrier système requis";
+"meeting.calendar.fullAccess.permission.title" = "Accès complet au calendrier requis";
+"meeting.calendar.fullAccess.permission.message" = "Autorisez %@ à accéder à votre calendrier afin d’éviter les événements existants lors de la proposition d’horaires.";
 "meeting.calendar.error.access" = "Autorisez %@ à ajouter des événements dans Réglages.";
 "meeting.calendar.error.noCalendar" = "Aucun calendrier accessible en écriture. Activez d’abord un calendrier dans l’app Calendrier.";
 "meeting.calendar.error.invalidTime" = "L’heure de l’événement n’est pas valide. Choisissez une autre heure.";
@@ -290,6 +297,7 @@
 "meeting.ics.participants" = "Villes : %@";
 "meeting.ics.local_time" = "Heure locale : %@";
 "meeting.add.conflict" = "Un événement dans l’app existe déjà à cette heure.";
+"meeting.add.conflict.systemCalendar" = "Un événement du Calendrier existe déjà à cette heure.";
 "meeting.add.conflict.title" = "Impossible de créer l’événement dans l’app";
 "meeting.list.title" = "Événements";
 "meeting.list.empty.title" = "Aucun événement dans l’app";
@@ -453,6 +461,8 @@
 "pro.feature.themes.detail" = "Donnez un nouveau look à vos widgets.";
 "pro.feature.sounds.title" = "Débloquez les sons de rappel Pro";
 "pro.feature.sounds.detail" = "Des sons clairs et distincts pour ne manquer aucun rappel.";
+"pro.feature.avoidExisting.title" = "Éviter les événements existants";
+"pro.feature.avoidExisting.detail" = "Lors de la recherche d’un créneau, évitez les événements de l’app et ceux du calendrier système qui occupent du temps.";
 "pro.feature.upcoming" = "D’autres fonctionnalités arrivent bientôt";
 "pro.purchase" = "Acheter";
 "pro.purchase.processing" = "Traitement…";

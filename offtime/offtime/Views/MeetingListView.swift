@@ -774,6 +774,8 @@ struct MeetingListView: View {
     MeetingListView()
         .environmentObject(AppEnvironment())
         .environmentObject(CityDataCoordinator())
+        .environmentObject(ProAccessService())
+        .environmentObject(MeetingAvoidanceService.shared)
         .environmentObject(AppActionSheetPresenter())
 }
 

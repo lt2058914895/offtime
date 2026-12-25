@@ -498,6 +498,521 @@ final class MeetingPlannerServiceTests: XCTestCase {
         )
     }
 
+    func testAvailabilityWindowsSplitAroundBusyInterval() {
+        let day = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let busy = MeetingBusyInterval(
+            id: "busy",
+            startDate: date(hour: 16, minute: 30, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 17, timezoneId: "Asia/Shanghai")
+        )
+
+        let windows = MeetingPlannerService.availabilityWindows(
+            participants: [shanghai, london],
+            localTimezoneId: "Asia/Shanghai",
+            startDate: day,
+            endDate: day,
+            date: day.addingTimeInterval(-1),
+            busyIntervals: [busy]
+        ).filter { $0.tier == 0 }
+
+        XCTAssertEqual(windows.count, 2)
+        XCTAssertEqual(windows[0].startDate, date(hour: 16, timezoneId: "Asia/Shanghai"))
+        XCTAssertEqual(
+            windows[0].endDate,
+            date(hour: 16, minute: 30, timezoneId: "Asia/Shanghai")
+        )
+        XCTAssertEqual(windows[1].startDate, date(hour: 17, timezoneId: "Asia/Shanghai"))
+        XCTAssertEqual(windows[1].endDate, date(hour: 18, timezoneId: "Asia/Shanghai"))
+    }
+
+    func testAvailabilityWindowsMergeOverlappingBusyIntervals() {
+        let day = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let busyIntervals = [
+            MeetingBusyInterval(
+                id: "first",
+                startDate: date(hour: 16, minute: 30, timezoneId: "Asia/Shanghai"),
+                endDate: date(hour: 17, timezoneId: "Asia/Shanghai")
+            ),
+            MeetingBusyInterval(
+                id: "second",
+                startDate: date(hour: 16, minute: 45, timezoneId: "Asia/Shanghai"),
+                endDate: date(hour: 17, minute: 15, timezoneId: "Asia/Shanghai")
+            )
+        ]
+
+        let windows = MeetingPlannerService.availabilityWindows(
+            participants: [shanghai, london],
+            localTimezoneId: "Asia/Shanghai",
+            startDate: day,
+            endDate: day,
+            date: day.addingTimeInterval(-1),
+            busyIntervals: busyIntervals
+        ).filter { $0.tier == 0 }
+
+        XCTAssertEqual(windows.count, 2)
+        XCTAssertEqual(
+            windows[1].startDate,
+            date(hour: 17, minute: 30, timezoneId: "Asia/Shanghai")
+        )
+        XCTAssertEqual(windows[1].endDate, date(hour: 18, timezoneId: "Asia/Shanghai"))
+    }
+
+    func testAvailabilityWindowsReturnEmptyWhenBusyCoverWindow() {
+        let day = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let busy = MeetingBusyInterval(
+            id: "busy",
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 18, timezoneId: "Asia/Shanghai")
+        )
+
+        let windows = MeetingPlannerService.availabilityWindows(
+            participants: [shanghai, london],
+            localTimezoneId: "Asia/Shanghai",
+            startDate: day,
+            endDate: day,
+            date: day.addingTimeInterval(-1),
+            busyIntervals: [busy]
+        ).filter { $0.tier == 0 }
+
+        XCTAssertTrue(windows.isEmpty)
+    }
+
+    func testAvailabilityWindowsFilterFragmentsShorterThanStep() {
+        let day = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let busy = MeetingBusyInterval(
+            id: "busy",
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 17, minute: 45, timezoneId: "Asia/Shanghai")
+        )
+
+        let windows = MeetingPlannerService.availabilityWindows(
+            participants: [shanghai, london],
+            localTimezoneId: "Asia/Shanghai",
+            startDate: day,
+            endDate: day,
+            date: day.addingTimeInterval(-1),
+            busyIntervals: [busy]
+        ).filter { $0.tier == 0 }
+
+        XCTAssertTrue(windows.isEmpty)
+    }
+
+    func testAvailabilityWindowsAlignInwardAroundUnalignedBusyInterval() {
+        let day = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let busy = MeetingBusyInterval(
+            id: "busy",
+            startDate: date(hour: 16, minute: 7, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 16, minute: 37, timezoneId: "Asia/Shanghai")
+        )
+
+        let windows = MeetingPlannerService.availabilityWindows(
+            participants: [shanghai, london],
+            localTimezoneId: "Asia/Shanghai",
+            startDate: day,
+            endDate: day,
+            date: day.addingTimeInterval(-1),
+            busyIntervals: [busy]
+        ).filter { $0.tier == 0 }
+
+        XCTAssertEqual(windows.count, 1)
+        XCTAssertEqual(windows[0].startDate, date(hour: 17, timezoneId: "Asia/Shanghai"))
+        XCTAssertEqual(windows[0].endDate, date(hour: 18, timezoneId: "Asia/Shanghai"))
+    }
+
+    func testAvailabilityWindowsAlignBusyStartWithNonZeroSecondsInward() {
+        let day = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let busy = MeetingBusyInterval(
+            id: "busy",
+            startDate: date(hour: 16, minute: 30, timezoneId: "Asia/Shanghai")
+                .addingTimeInterval(1),
+            endDate: date(hour: 17, minute: 30, timezoneId: "Asia/Shanghai")
+        )
+
+        let windows = MeetingPlannerService.availabilityWindows(
+            participants: [shanghai, london],
+            localTimezoneId: "Asia/Shanghai",
+            startDate: day,
+            endDate: day,
+            date: day.addingTimeInterval(-1),
+            busyIntervals: [busy]
+        ).filter { $0.tier == 0 }
+
+        XCTAssertEqual(windows.count, 2)
+        XCTAssertEqual(windows[0].startDate, date(hour: 16, timezoneId: "Asia/Shanghai"))
+        XCTAssertEqual(
+            windows[0].endDate,
+            date(hour: 16, minute: 30, timezoneId: "Asia/Shanghai")
+        )
+        XCTAssertEqual(
+            windows[1].startDate,
+            date(hour: 17, minute: 30, timezoneId: "Asia/Shanghai")
+        )
+        XCTAssertEqual(windows[1].endDate, date(hour: 18, timezoneId: "Asia/Shanghai"))
+    }
+
+    func testStartTimesRequireFullDurationOutsideBusyIntervals() {
+        let window = MeetingAvailabilityWindow(
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 18, timezoneId: "Asia/Shanghai"),
+            tier: 0,
+            workingCount: 2,
+            awakeCount: 0,
+            sleepingCount: 0
+        )
+        let busy = MeetingBusyInterval(
+            id: "busy",
+            startDate: date(hour: 16, minute: 30, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 17, timezoneId: "Asia/Shanghai")
+        )
+
+        let starts = MeetingPlannerService.startTimes(
+            in: window,
+            durationMinutes: 60,
+            localTimezoneId: "Asia/Shanghai",
+            busyIntervals: [busy]
+        )
+
+        XCTAssertEqual(starts, [date(hour: 17, timezoneId: "Asia/Shanghai")])
+    }
+
+    func testBusyIntervalTouchingWindowEdgeIsNotConflict() {
+        let window = MeetingAvailabilityWindow(
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 18, timezoneId: "Asia/Shanghai"),
+            tier: 0,
+            workingCount: 2,
+            awakeCount: 0,
+            sleepingCount: 0
+        )
+        let busyIntervals = [
+            MeetingBusyInterval(
+                id: "before",
+                startDate: date(hour: 15, timezoneId: "Asia/Shanghai"),
+                endDate: date(hour: 16, timezoneId: "Asia/Shanghai")
+            ),
+            MeetingBusyInterval(
+                id: "after",
+                startDate: date(hour: 18, timezoneId: "Asia/Shanghai"),
+                endDate: date(hour: 19, timezoneId: "Asia/Shanghai")
+            )
+        ]
+
+        XCTAssertEqual(
+            MeetingPlannerService.availableMinutes(
+                in: window,
+                localTimezoneId: "Asia/Shanghai",
+                busyIntervals: busyIntervals
+            ),
+            120
+        )
+        XCTAssertEqual(
+            MeetingPlannerService.endTimes(
+                from: date(hour: 16, timezoneId: "Asia/Shanghai"),
+                in: window,
+                localTimezoneId: "Asia/Shanghai",
+                busyIntervals: busyIntervals
+            ).last,
+            date(hour: 18, timezoneId: "Asia/Shanghai")
+        )
+    }
+
+    func testAvailableMinutesOnlyCountsAlignedFreeTime() {
+        let window = MeetingAvailabilityWindow(
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 18, timezoneId: "Asia/Shanghai"),
+            tier: 0,
+            workingCount: 2,
+            awakeCount: 0,
+            sleepingCount: 0
+        )
+        let busy = MeetingBusyInterval(
+            id: "busy",
+            startDate: date(hour: 16, minute: 7, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 16, minute: 37, timezoneId: "Asia/Shanghai")
+        )
+
+        XCTAssertEqual(
+            MeetingPlannerService.availableMinutes(
+                in: window,
+                localTimezoneId: "Asia/Shanghai",
+                busyIntervals: [busy]
+            ),
+            60
+        )
+    }
+
+    func testEndTimesStopBeforeFirstBusyConflict() {
+        let window = MeetingAvailabilityWindow(
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 18, timezoneId: "Asia/Shanghai"),
+            tier: 0,
+            workingCount: 2,
+            awakeCount: 0,
+            sleepingCount: 0
+        )
+        let busy = MeetingBusyInterval(
+            id: "busy",
+            startDate: date(hour: 16, minute: 45, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 17, minute: 30, timezoneId: "Asia/Shanghai")
+        )
+
+        let ends = MeetingPlannerService.endTimes(
+            from: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            in: window,
+            localTimezoneId: "Asia/Shanghai",
+            busyIntervals: [busy]
+        )
+
+        XCTAssertEqual(
+            ends,
+            [date(hour: 16, minute: 30, timezoneId: "Asia/Shanghai")]
+        )
+    }
+
+    // MARK: - 已有日程冲突计算与缓存
+
+    func testBusyIntervalCalculatorBuildsRecurringIntervalsAndClipsToRange() {
+        let sourceID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let baseStart = date(hour: 16, timezoneId: "Asia/Shanghai")
+        let queryStart = baseStart.addingTimeInterval(30 * 60)
+        let queryEnd = baseStart.addingTimeInterval(14 * 24 * 60 * 60 + 45 * 60)
+        let source = MeetingBusyScheduleSource(
+            id: sourceID,
+            startDate: baseStart.addingTimeInterval(-28 * 24 * 60 * 60),
+            durationMinutes: 90,
+            recurrence: MeetingRecurrence(
+                frequency: .weekly,
+                anchorTimezoneId: "Asia/Shanghai"
+            )
+        )
+
+        let intervals = MeetingBusyIntervalCalculator.intervals(
+            for: source,
+            from: queryStart,
+            to: queryEnd
+        )
+
+        XCTAssertEqual(intervals.count, 3)
+        XCTAssertEqual(intervals[0].startDate, queryStart)
+        XCTAssertEqual(
+            intervals[0].endDate,
+            baseStart.addingTimeInterval(90 * 60)
+        )
+        XCTAssertEqual(
+            intervals[1].startDate,
+            baseStart.addingTimeInterval(7 * 24 * 60 * 60)
+        )
+        XCTAssertEqual(
+            intervals[1].endDate,
+            baseStart.addingTimeInterval(7 * 24 * 60 * 60 + 90 * 60)
+        )
+        XCTAssertEqual(
+            intervals[2].startDate,
+            baseStart.addingTimeInterval(14 * 24 * 60 * 60)
+        )
+        XCTAssertEqual(intervals[2].endDate, queryEnd)
+        XCTAssertTrue(
+            intervals.allSatisfy { $0.id.hasPrefix(sourceID.uuidString) }
+        )
+    }
+
+    func testBusyIntervalCalculatorReturnsFirstOverlappingSourceID() {
+        let candidateID = UUID()
+        let nonOverlappingID = UUID()
+        let firstConflictID = UUID()
+        let laterConflictID = UUID()
+        let candidate = MeetingBusyScheduleSource(
+            id: candidateID,
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            durationMinutes: 60,
+            recurrence: nil
+        )
+        let nonOverlapping = MeetingBusyScheduleSource(
+            id: nonOverlappingID,
+            startDate: date(hour: 14, timezoneId: "Asia/Shanghai"),
+            durationMinutes: 60,
+            recurrence: nil
+        )
+        let firstConflict = MeetingBusyScheduleSource(
+            id: firstConflictID,
+            startDate: date(
+                hour: 16,
+                minute: 30,
+                timezoneId: "Asia/Shanghai"
+            ),
+            durationMinutes: 30,
+            recurrence: nil
+        )
+        let laterConflict = MeetingBusyScheduleSource(
+            id: laterConflictID,
+            startDate: date(
+                hour: 16,
+                minute: 45,
+                timezoneId: "Asia/Shanghai"
+            ),
+            durationMinutes: 30,
+            recurrence: nil
+        )
+        let dayStart = date(hour: 0, timezoneId: "Asia/Shanghai")
+
+        let evaluation = MeetingBusyIntervalCalculator.evaluate(
+            candidate: candidate,
+            against: [nonOverlapping, firstConflict, laterConflict],
+            from: dayStart,
+            to: dayStart.addingTimeInterval(24 * 60 * 60)
+        )
+
+        XCTAssertEqual(evaluation.candidateIntervals.count, 1)
+        XCTAssertEqual(evaluation.firstOverlappingSourceID, firstConflictID)
+    }
+
+    func testBusyIntervalOverlapRequiresPositiveIntersection() {
+        let first = MeetingBusyInterval(
+            id: "first",
+            startDate: date(hour: 16, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 17, timezoneId: "Asia/Shanghai")
+        )
+        let touching = MeetingBusyInterval(
+            id: "touching",
+            startDate: date(hour: 17, timezoneId: "Asia/Shanghai"),
+            endDate: date(hour: 18, timezoneId: "Asia/Shanghai")
+        )
+        let overlapping = MeetingBusyInterval(
+            id: "overlapping",
+            startDate: date(
+                hour: 16,
+                minute: 30,
+                timezoneId: "Asia/Shanghai"
+            ),
+            endDate: date(
+                hour: 17,
+                minute: 30,
+                timezoneId: "Asia/Shanghai"
+            )
+        )
+
+        XCTAssertFalse(
+            MeetingBusyIntervalCalculator.overlaps([first], [touching])
+        )
+        XCTAssertTrue(
+            MeetingBusyIntervalCalculator.overlaps([first], [overlapping])
+        )
+    }
+
+    func testBusyIntervalCacheReusesCoveringSnapshotAndClipsResult() async {
+        let recorder = MeetingCalendarBusyIntervalQueryRecorder()
+        let dayStart = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let wideEnd = dayStart.addingTimeInterval(24 * 60 * 60)
+        let narrowStart = dayStart.addingTimeInterval(6 * 60 * 60)
+        let narrowEnd = dayStart.addingTimeInterval(12 * 60 * 60)
+        let cache = MeetingCalendarBusyIntervalCache { start, _ in
+            recorder.record(start)
+            return [
+                MeetingBusyInterval(
+                    id: "early",
+                    startDate: dayStart.addingTimeInterval(60 * 60),
+                    endDate: dayStart.addingTimeInterval(8 * 60 * 60)
+                ),
+                MeetingBusyInterval(
+                    id: "middle",
+                    startDate: dayStart.addingTimeInterval(10 * 60 * 60),
+                    endDate: dayStart.addingTimeInterval(12 * 60 * 60)
+                ),
+                MeetingBusyInterval(
+                    id: "late",
+                    startDate: dayStart.addingTimeInterval(20 * 60 * 60),
+                    endDate: dayStart.addingTimeInterval(24 * 60 * 60)
+                )
+            ]
+        }
+
+        let wide = await cache.intervals(from: dayStart, to: wideEnd)
+        let narrow = await cache.intervals(from: narrowStart, to: narrowEnd)
+
+        XCTAssertEqual(wide.count, 3)
+        XCTAssertEqual(narrow.map(\.id), ["early", "middle"])
+        XCTAssertEqual(narrow[0].startDate, narrowStart)
+        XCTAssertEqual(
+            narrow[0].endDate,
+            dayStart.addingTimeInterval(8 * 60 * 60)
+        )
+        XCTAssertEqual(recorder.queryCount, 1)
+
+        let shiftedStart = dayStart.addingTimeInterval(12 * 60 * 60)
+        let shiftedEnd = wideEnd.addingTimeInterval(12 * 60 * 60)
+        let shifted = await cache.intervals(from: shiftedStart, to: shiftedEnd)
+
+        XCTAssertEqual(recorder.queryCount, 2)
+        XCTAssertEqual(shifted.map(\.id), ["late"])
+    }
+
+    func testBusyIntervalCacheForceRefreshReplacesSnapshot() async {
+        let recorder = MeetingCalendarBusyIntervalQueryRecorder()
+        let rangeStart = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let rangeEnd = rangeStart.addingTimeInterval(4 * 60 * 60)
+        let cache = MeetingCalendarBusyIntervalCache { start, _ in
+            let call = recorder.record(start)
+            let offset = call == 1 ? 60 * 60 : 2 * 60 * 60
+            return [
+                MeetingBusyInterval(
+                    id: call == 1 ? "old" : "new",
+                    startDate: start.addingTimeInterval(Double(offset)),
+                    endDate: start.addingTimeInterval(Double(offset + 1_800))
+                )
+            ]
+        }
+
+        let initial = await cache.intervals(from: rangeStart, to: rangeEnd)
+        let cached = await cache.intervals(from: rangeStart, to: rangeEnd)
+        let refreshed = await cache.intervals(
+            from: rangeStart,
+            to: rangeEnd,
+            refreshing: true
+        )
+        let refreshedCacheHit = await cache.intervals(
+            from: rangeStart,
+            to: rangeEnd
+        )
+
+        XCTAssertEqual(initial.map(\.id), ["old"])
+        XCTAssertEqual(cached.map(\.id), ["old"])
+        XCTAssertEqual(refreshed.map(\.id), ["new"])
+        XCTAssertEqual(refreshedCacheHit.map(\.id), ["new"])
+        XCTAssertEqual(recorder.queryCount, 2)
+    }
+
+    func testBusyIntervalCacheEvictsLeastRecentlyUsedSnapshot() async {
+        let recorder = MeetingCalendarBusyIntervalQueryRecorder()
+        let baseStart = date(hour: 0, timezoneId: "Asia/Shanghai")
+        let ranges = (0..<7).map { index in
+            let start = baseStart.addingTimeInterval(
+                Double(index) * 24 * 60 * 60
+            )
+            return (start, start.addingTimeInterval(60 * 60))
+        }
+        let cache = MeetingCalendarBusyIntervalCache { start, _ in
+            recorder.record(start)
+            return []
+        }
+
+        for range in ranges.prefix(6) {
+            _ = await cache.intervals(from: range.0, to: range.1)
+        }
+        XCTAssertEqual(recorder.queryCount, 6)
+
+        _ = await cache.intervals(from: ranges[0].0, to: ranges[0].1)
+        XCTAssertEqual(recorder.queryCount, 6)
+
+        _ = await cache.intervals(from: ranges[6].0, to: ranges[6].1)
+        XCTAssertEqual(recorder.queryCount, 7)
+
+        _ = await cache.intervals(from: ranges[1].0, to: ranges[1].1)
+        XCTAssertEqual(recorder.queryCount, 8)
+
+        _ = await cache.intervals(from: ranges[0].0, to: ranges[0].1)
+        XCTAssertEqual(recorder.queryCount, 8)
+    }
+
     // MARK: - 重叠不足指标
 
     func testMaxOverlapMinutesAcrossDateRange() {
@@ -923,5 +1438,24 @@ final class MeetingPlannerServiceTests: XCTestCase {
             )
             XCTAssertEqual(maxOverlap, 16 * MinuteTime.minutesPerHour)
         }
+    }
+}
+
+private final class MeetingCalendarBusyIntervalQueryRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var starts: [Date] = []
+
+    @discardableResult
+    func record(_ startDate: Date) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        starts.append(startDate)
+        return starts.count
+    }
+
+    var queryCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return starts.count
     }
 }

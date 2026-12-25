@@ -173,6 +173,8 @@
 "meeting.local.badge" = "Local";
 "meeting.settings.duration.format" = "%d min";
 "meeting.settings.range" = "Date";
+"meeting.avoidExisting.title" = "Avoid Existing Schedules";
+"meeting.avoidExisting.subtitle" = "Avoids in-app schedules and busy events in the system calendar";
 "meeting.date.window.caption" = "Next 14 days";
 "meeting.date.window.hint" = "Swipe horizontally to view the next 14 days";
 "meeting.date.status.contactable" = "Available";
@@ -205,11 +207,14 @@
 "meeting.detail.start" = "Start time";
 "meeting.detail.end" = "End time";
 "meeting.detail.share" = "Share";
+"meeting.detail.unavailable" = "No available time in this window";
 "meeting.actions.title" = "Schedule Actions";
 "meeting.schedule.action.systemCalendar" = "Create System Calendar Event";
 "meeting.schedule.action.inAppReminder" = "Create In-App Schedule";
 "meeting.schedule.conflict.title" = "You already have an in-app schedule at this time";
 "meeting.schedule.conflict.inAppReminder" = "Existing: %@ · In-App Schedule. View or edit it in Schedules.";
+"meeting.schedule.conflict.systemCalendar.title" = "You already have a system calendar event at this time";
+"meeting.schedule.conflict.systemCalendar" = "A busy event in the system calendar occupies this time. Choose another time or adjust the recurrence.";
 "meeting.schedule.edit.title" = "Edit In-App Schedule";
 "meeting.schedule.saveChanges" = "Save Changes";
 "schedule.source.systemCalendar" = "Calendar";
@@ -280,6 +285,8 @@
 "meeting.calendar.alert.1week" = "1 week before";
 "meeting.calendar.failed.title" = "Unable to Add to System Calendar";
 "meeting.calendar.permission.title" = "System Calendar Access Needed";
+"meeting.calendar.fullAccess.permission.title" = "Full Calendar Access Needed";
+"meeting.calendar.fullAccess.permission.message" = "Allow %@ to access your calendar so meeting times can avoid existing schedules.";
 "meeting.calendar.error.access" = "Allow %@ to add events in Settings.";
 "meeting.calendar.error.noCalendar" = "No writable calendar is available. Enable a calendar in the Calendar app first.";
 "meeting.calendar.error.invalidTime" = "The event time is invalid. Choose another time.";
@@ -290,6 +297,7 @@
 "meeting.ics.participants" = "Cities: %@";
 "meeting.ics.local_time" = "Local time: %@";
 "meeting.add.conflict" = "You already have an in-app schedule at this time.";
+"meeting.add.conflict.systemCalendar" = "You already have a system calendar event at this time.";
 "meeting.add.conflict.title" = "Unable to Create In-App Schedule";
 "meeting.list.title" = "Schedules";
 "meeting.list.empty.title" = "No In-App Schedules";
@@ -453,6 +461,8 @@
 "pro.feature.themes.detail" = "Give your widgets a fresh look.";
 "pro.feature.sounds.title" = "Unlock Pro Reminder Sounds";
 "pro.feature.sounds.detail" = "Clear, distinct sounds so you never miss a reminder.";
+"pro.feature.avoidExisting.title" = "Avoid Existing Schedules";
+"pro.feature.avoidExisting.detail" = "Avoid in-app schedules and events that occupy time in the system calendar when finding meeting times.";
 "pro.feature.upcoming" = "More great features are coming soon";
 "pro.purchase" = "Purchase";
 "pro.purchase.processing" = "Processing…";

@@ -173,6 +173,8 @@
 "meeting.local.badge" = "本地";
 "meeting.settings.duration.format" = "%d 分钟";
 "meeting.settings.range" = "日期";
+"meeting.avoidExisting.title" = "自动避开已有日程";
+"meeting.avoidExisting.subtitle" = "同时避开应用内日程和系统日历中占用时间的事件";
 "meeting.date.window.caption" = "未来 14 天";
 "meeting.date.window.hint" = "左右滑动查看未来 14 天";
 "meeting.date.status.contactable" = "可联系";
@@ -205,11 +207,14 @@
 "meeting.detail.start" = "开始时间";
 "meeting.detail.end" = "结束时间";
 "meeting.detail.share" = "分享日程";
+"meeting.detail.unavailable" = "该时段暂无可安排时间";
 "meeting.actions.title" = "日程操作";
 "meeting.schedule.action.systemCalendar" = "创建系统日历日程";
 "meeting.schedule.action.inAppReminder" = "创建应用内日程";
 "meeting.schedule.conflict.title" = "该时间已有应用内日程";
 "meeting.schedule.conflict.inAppReminder" = "已存在：%@ · 应用内日程，可在“日程”中查看或修改";
+"meeting.schedule.conflict.systemCalendar.title" = "该时间已有系统日历日程";
+"meeting.schedule.conflict.systemCalendar" = "系统日历中已有占用该时段的日程，请更换时间或调整重复规则";
 "meeting.schedule.edit.title" = "修改应用内日程";
 "meeting.schedule.saveChanges" = "保存修改";
 "schedule.source.systemCalendar" = "系统日历";
@@ -280,6 +285,8 @@
 "meeting.calendar.alert.1week" = "1 周前";
 "meeting.calendar.failed.title" = "无法添加到系统日历";
 "meeting.calendar.permission.title" = "需要系统日历权限";
+"meeting.calendar.fullAccess.permission.title" = "需要完整日历权限";
+"meeting.calendar.fullAccess.permission.message" = "请在系统设置中允许“%@”访问日历，以便自动避开已有日程。";
 "meeting.calendar.error.access" = "请在系统设置中允许“%@”写入日历。";
 "meeting.calendar.error.noCalendar" = "未找到可写入的日历，请先在系统日历中启用一个日历。";
 "meeting.calendar.error.invalidTime" = "日程时间无效，请重新选择。";
@@ -290,6 +297,7 @@
 "meeting.ics.participants" = "参与城市：%@";
 "meeting.ics.local_time" = "本地时间：%@";
 "meeting.add.conflict" = "该时间已有应用内日程";
+"meeting.add.conflict.systemCalendar" = "该时间已有系统日历日程";
 "meeting.add.conflict.title" = "无法创建应用内日程";
 "meeting.list.title" = "日程";
 "meeting.list.empty.title" = "暂无应用内日程";
@@ -453,6 +461,8 @@
 "pro.feature.themes.detail" = "让小组件换个风格";
 "pro.feature.sounds.title" = "解锁Pro专属提醒音效";
 "pro.feature.sounds.detail" = "清晰可辨，提醒不遗漏";
+"pro.feature.avoidExisting.title" = "自动避开已有日程";
+"pro.feature.avoidExisting.detail" = "多城联系时，同时避开应用内日程和系统日历中占用时间的事件";
 "pro.feature.upcoming" = "更多精彩功能，敬请期待";
 "pro.purchase" = "购买";
 "pro.purchase.processing" = "处理中…";

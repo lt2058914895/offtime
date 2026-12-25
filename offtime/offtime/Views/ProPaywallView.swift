@@ -82,6 +82,10 @@ struct ProPaywallView: View {
                 title: String(localized: "pro.feature.sounds.title"),
                 detail: String(localized: "pro.feature.sounds.detail")
             )
+            featureRow(
+                title: String(localized: "pro.feature.avoidExisting.title"),
+                detail: String(localized: "pro.feature.avoidExisting.detail")
+            )
         }
         .padding(18)
         .background(Color(.secondarySystemGroupedBackground))

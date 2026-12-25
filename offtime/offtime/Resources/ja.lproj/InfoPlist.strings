@@ -1,5 +1,6 @@
 /* OffTime - Info.plist 日本語ローカライズ */
 
 "CFBundleDisplayName" = "OffTime";
+"NSCalendarsFullAccessUsageDescription" = "既存のカレンダー予定を確認し、重ならない会議時間を提案するために使用します";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "会議の予定をカレンダーに追加するために使用します";
 "NSPhotoLibraryAddUsageDescription" = "予定の画像を写真ライブラリに保存するために使用します";

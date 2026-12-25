@@ -1,5 +1,6 @@
 /* OffTime - English Info.plist Localization */
 
 "CFBundleDisplayName" = "OffTime";
+"NSCalendarsFullAccessUsageDescription" = "Used to check existing calendar events so meeting times can avoid conflicts";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "Used to add meeting schedules to your calendar";
 "NSPhotoLibraryAddUsageDescription" = "Used to save meeting schedule images to your photo library";

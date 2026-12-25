@@ -1,3 +1,4 @@
+import EventKit
 import SwiftUI
 import SwiftData
 import UIKit
@@ -9,10 +10,17 @@ struct MeetingScheduleSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var proAccessService: ProAccessService
+    @EnvironmentObject private var avoidanceService: MeetingAvoidanceService
     @State private var draft: MeetingScheduleDraft
     @State private var alert: MeetingScheduleAlert?
-    @State private var conflictingSchedule: MeetingModel?
+    @State private var conflict: MeetingScheduleConflict?
+    @State private var isCheckingConflict = false
+    @State private var conflictCheckRevision: UInt64 = 0
+    @State private var conflictCheckTask: Task<Void, Never>?
     @State private var isSaving = false
+    @State private var isViewActive = false
 
     init(
         payload: MeetingSharePayload,
@@ -58,8 +66,8 @@ struct MeetingScheduleSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if let conflictingSchedule {
-                    conflictBanner(conflictingSchedule)
+                if let conflict {
+                    conflictBanner(conflict)
                 }
 
                 MeetingScheduleForm(
@@ -68,7 +76,9 @@ struct MeetingScheduleSheet: View {
                         identifier: payload.event.localTimezoneId
                     ) ?? .current,
                     recurrenceAnchorName: recurrenceAnchorName,
-                    onRecurrenceChanged: refreshConflict
+                    onRecurrenceChanged: {
+                        scheduleConflictRefresh()
+                    }
                 )
             }
             .safeAreaInset(edge: .bottom) {
@@ -111,7 +121,37 @@ struct MeetingScheduleSheet: View {
             }
         }
         .onAppear {
-            refreshConflict()
+            isViewActive = true
+            revalidateAvoidanceAccessAndRefreshConflict()
+        }
+        .onDisappear {
+            isViewActive = false
+            cancelConflictRefresh()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                revalidateAvoidanceAccessAndRefreshConflict(
+                    refreshingCalendar: true
+                )
+            } else {
+                cancelConflictRefresh()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+            Task { @MainActor in
+                await MeetingCalendarService.shared.invalidateBusyIntervalCache()
+                guard shouldCheckConflicts else { return }
+                revalidateAvoidanceAccessAndRefreshConflict(
+                    debounced: true,
+                    refreshingCalendar: true
+                )
+            }
+        }
+        .onChange(of: proAccessService.isUnlocked) { _, _ in
+            revalidateAvoidanceAccessAndRefreshConflict()
+        }
+        .onChange(of: avoidanceService.isPreferenceEnabled) { _, _ in
+            scheduleConflictRefresh()
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -144,7 +184,7 @@ struct MeetingScheduleSheet: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .disabled(isSaving || conflictingSchedule != nil)
+                .disabled(isSaving || isCheckingConflict || conflict != nil)
             } else {
                 Button {
                     saveEditedSchedule()
@@ -167,7 +207,7 @@ struct MeetingScheduleSheet: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .disabled(isSaving || conflictingSchedule != nil)
+                .disabled(isSaving || isCheckingConflict || conflict != nil)
             }
         }
         .padding(.vertical, 10)
@@ -179,28 +219,39 @@ struct MeetingScheduleSheet: View {
         .background(.bar)
     }
 
-    private func conflictBanner(_ meeting: MeetingModel) -> some View {
-        let title = meeting.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let displayTitle = title.isEmpty
-            ? meeting.participantNames.joined(
-                separator: String(localized: "meeting.slots.constraints.join")
-            )
-            : title
-
-        return VStack(alignment: .leading, spacing: 4) {
-            Label(
+    private func conflictBanner(_ conflict: MeetingScheduleConflict) -> some View {
+        let content: (title: String, message: String)
+        switch conflict {
+        case .inAppReminder(let meeting):
+            let title = meeting.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let displayTitle = title.isEmpty
+                ? meeting.participantNames.joined(
+                    separator: String(localized: "meeting.slots.constraints.join")
+                )
+                : title
+            content = (
                 String(localized: "meeting.schedule.conflict.title"),
-                systemImage: "exclamationmark.circle.fill"
-            )
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.orange)
-
-            Text(
                 String(
                     format: String(localized: "meeting.schedule.conflict.inAppReminder"),
                     displayTitle
                 )
             )
+        case .systemCalendar:
+            content = (
+                String(localized: "meeting.schedule.conflict.systemCalendar.title"),
+                String(localized: "meeting.schedule.conflict.systemCalendar")
+            )
+        }
+
+        return VStack(alignment: .leading, spacing: 4) {
+            Label(
+                content.title,
+                systemImage: "exclamationmark.circle.fill"
+            )
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.orange)
+
+            Text(content.message)
             .font(.caption)
             .foregroundStyle(.secondary)
         }
@@ -211,7 +262,7 @@ struct MeetingScheduleSheet: View {
     }
 
     private func createSchedule() {
-        guard !isSaving else { return }
+        guard !isSaving, !isCheckingConflict, conflict == nil else { return }
         guard draft.endDate > draft.startDate else {
             alert = MeetingScheduleAlert(
                 title: String(localized: "meeting.schedule.failed.title"),
@@ -234,21 +285,30 @@ struct MeetingScheduleSheet: View {
             recurrence: recurrence
         )
 
-        guard !hasConflict(for: event) else {
-            alert = MeetingScheduleAlert(
-                title: String(localized: "meeting.add.conflict.title"),
-                message: String(localized: "meeting.add.conflict")
-            )
-            return
+        startConflictCheck(
+            for: event,
+            excluding: nil,
+            debounced: false,
+            refreshingCalendar: false
+        ) { detectedConflict in
+            if let detectedConflict {
+                alert = MeetingScheduleAlert(
+                    title: String(localized: "meeting.add.conflict.title"),
+                    message: detectedConflict.alertMessage
+                )
+                return
+            }
+            guard validateReminderTiming() else { return }
+            createInAppSchedule(event: event)
         }
-        guard validateReminderTiming() else { return }
-        createInAppSchedule(event: event)
     }
 
     private func saveEditedSchedule() {
         guard let editingMeeting,
               editingMeeting.scheduleSource == .inAppReminder,
-              !isSaving else {
+              !isSaving,
+              !isCheckingConflict,
+              conflict == nil else {
             return
         }
         guard validateReminderTiming() else { return }
@@ -261,13 +321,27 @@ struct MeetingScheduleSheet: View {
             participants: payload.event.participants,
             recurrence: draft.makeRecurrence()
         )
-        isSaving = true
-        Task { @MainActor in
-            defer { isSaving = false }
-            await saveEditedInAppSchedule(
-                editingMeeting,
-                event: event
-            )
+        startConflictCheck(
+            for: event,
+            excluding: editingMeeting.id,
+            debounced: false,
+            refreshingCalendar: false
+        ) { detectedConflict in
+            if let detectedConflict {
+                alert = MeetingScheduleAlert(
+                    title: String(localized: "meeting.schedule.saveFailed.title"),
+                    message: detectedConflict.alertMessage
+                )
+                return
+            }
+            isSaving = true
+            Task { @MainActor in
+                defer { isSaving = false }
+                await saveEditedInAppSchedule(
+                    editingMeeting,
+                    event: event
+                )
+            }
         }
     }
 
@@ -429,24 +503,13 @@ struct MeetingScheduleSheet: View {
         )
     }
 
-    private func hasConflict(
-        for event: MeetingCalendarEvent,
-        excluding excludedID: UUID? = nil
-    ) -> Bool {
-        firstConflictingMeeting(for: event, excluding: excludedID) != nil
-    }
-
-    private func refreshConflict() {
-        guard draft.endDate > draft.startDate else {
-            conflictingSchedule = nil
-            return
-        }
-
+    private func currentDraftEvent() -> MeetingCalendarEvent? {
+        guard draft.endDate > draft.startDate else { return nil }
         let durationMinutes = max(
             1,
             Int(draft.endDate.timeIntervalSince(draft.startDate) / 60)
         )
-        let event = MeetingCalendarEvent(
+        return MeetingCalendarEvent(
             uid: payload.event.uid,
             startDate: draft.startDate,
             durationMinutes: durationMinutes,
@@ -454,55 +517,173 @@ struct MeetingScheduleSheet: View {
             participants: payload.event.participants,
             recurrence: draft.makeRecurrence()
         )
-        conflictingSchedule = firstConflictingMeeting(
+    }
+
+    private func scheduleConflictRefresh(
+        debounced: Bool = false,
+        refreshingCalendar: Bool = false
+    ) {
+        guard let event = currentDraftEvent() else {
+            cancelConflictRefresh()
+            conflict = nil
+            return
+        }
+        startConflictCheck(
             for: event,
-            excluding: editingMeeting?.id
+            excluding: editingMeeting?.id,
+            debounced: debounced,
+            refreshingCalendar: refreshingCalendar
+        ) { _ in }
+    }
+
+    private func startConflictCheck(
+        for event: MeetingCalendarEvent,
+        excluding excludedID: UUID?,
+        debounced: Bool,
+        refreshingCalendar: Bool,
+        completion: @escaping @MainActor @Sendable (MeetingScheduleConflict?) -> Void
+    ) {
+        conflictCheckTask?.cancel()
+        conflictCheckTask = nil
+        conflictCheckRevision &+= 1
+        let revision = conflictCheckRevision
+
+        conflict = nil
+        isCheckingConflict = false
+        guard shouldCheckConflicts else { return }
+        isCheckingConflict = true
+        conflictCheckTask = Task { @MainActor in
+            if debounced {
+                do {
+                    try await Task.sleep(for: .milliseconds(180))
+                } catch {
+                    return
+                }
+            }
+            guard !Task.isCancelled, shouldCheckConflicts else { return }
+
+            let detectedConflict = await detectConflict(
+                for: event,
+                excluding: excludedID,
+                refreshingCalendar: refreshingCalendar
+            )
+            guard shouldCheckConflicts,
+                  !Task.isCancelled,
+                  revision == conflictCheckRevision else {
+                return
+            }
+
+            conflict = detectedConflict
+            isCheckingConflict = false
+            completion(detectedConflict)
+        }
+    }
+
+    private func cancelConflictRefresh() {
+        conflictCheckTask?.cancel()
+        conflictCheckTask = nil
+        conflictCheckRevision &+= 1
+        isCheckingConflict = false
+    }
+
+    private var shouldCheckConflicts: Bool {
+        isViewActive && scenePhase == .active
+    }
+
+    private var isAvoidExistingSchedulesEnabled: Bool {
+        avoidanceService.isEffectivelyEnabled(
+            isProUnlocked: proAccessService.isUnlocked
         )
     }
 
-    private func firstConflictingMeeting(
+    private func revalidateAvoidanceAccessAndRefreshConflict(
+        debounced: Bool = false,
+        refreshingCalendar: Bool = false
+    ) {
+        guard shouldCheckConflicts else { return }
+        if avoidanceService.revalidateCalendarAccess(
+            isProUnlocked: proAccessService.isUnlocked
+        ) == .accessRevoked {
+            alert = .calendarFullAccessRequired
+        }
+        scheduleConflictRefresh(
+            debounced: debounced,
+            refreshingCalendar: refreshingCalendar
+        )
+    }
+
+    @MainActor
+    private func detectConflict(
         for event: MeetingCalendarEvent,
-        excluding excludedID: UUID? = nil
-    ) -> MeetingModel? {
+        excluding excludedID: UUID?,
+        refreshingCalendar: Bool
+    ) async -> MeetingScheduleConflict? {
         let now = Date()
         let horizonEnd = max(now, event.startDate)
             .addingTimeInterval(366 * 24 * 60 * 60)
-        let candidateStarts = MeetingRecurrenceCalculator.occurrenceStarts(
+        let candidate = MeetingBusyScheduleSource(
+            id: excludedID ?? UUID(),
             startDate: event.startDate,
             durationMinutes: event.durationMinutes,
-            recurrence: event.recurrence,
-            after: now,
-            before: horizonEnd,
-            limit: 256
+            recurrence: event.recurrence
         )
-        guard !candidateStarts.isEmpty else { return nil }
 
-        let existing = (try? modelContext.fetch(FetchDescriptor<MeetingModel>())) ?? []
-        for meeting in existing where meeting.scheduleSource == .inAppReminder {
-            guard meeting.id != excludedID else { continue }
-            let existingStarts = MeetingRecurrenceCalculator.occurrenceStarts(
+        let existingMeetings = (try? modelContext.fetch(FetchDescriptor<MeetingModel>())) ?? []
+        let existingSources = existingMeetings.compactMap { meeting -> MeetingBusyScheduleSource? in
+            guard meeting.id != excludedID,
+                  meeting.scheduleSource == .inAppReminder,
+                  meeting.durationMinutes > 0 else {
+                return nil
+            }
+            return MeetingBusyScheduleSource(
+                id: meeting.id,
                 startDate: meeting.startDate,
                 durationMinutes: meeting.durationMinutes,
-                recurrence: meeting.recurrence,
-                after: now,
-                before: horizonEnd,
-                limit: 256
+                recurrence: meeting.recurrence
             )
-            guard !existingStarts.isEmpty else { continue }
-
-            let candidateDuration = Double(event.durationMinutes) * 60
-            let existingDuration = Double(meeting.durationMinutes) * 60
-            for candidateStart in candidateStarts {
-                let candidateEnd = candidateStart.addingTimeInterval(candidateDuration)
-                for existingStart in existingStarts {
-                    let existingEnd = existingStart.addingTimeInterval(existingDuration)
-                    if candidateStart < existingEnd, existingStart < candidateEnd {
-                        return meeting
-                    }
-                }
-            }
         }
-        return nil
+
+        let evaluation = await Task.detached(priority: .userInitiated) {
+            MeetingBusyIntervalCalculator.evaluate(
+                candidate: candidate,
+                against: existingSources,
+                from: now,
+                to: horizonEnd
+            )
+        }.value
+        guard !Task.isCancelled else { return nil }
+
+        if let conflictingID = evaluation.firstOverlappingSourceID,
+           let meeting = existingMeetings.first(where: { $0.id == conflictingID }) {
+            return .inAppReminder(meeting)
+        }
+
+        guard isAvoidExistingSchedulesEnabled,
+              MeetingCalendarService.shared.accessStatus.canReadEvents,
+              let queryStart = evaluation.candidateIntervals.first?.startDate,
+              let queryEnd = evaluation.candidateIntervals.map(\.endDate).max(),
+              queryStart < queryEnd else {
+            return nil
+        }
+
+        let calendarBusyIntervals: [MeetingBusyInterval]
+        if refreshingCalendar {
+            calendarBusyIntervals = await MeetingCalendarService.shared.refreshBusyIntervals(
+                from: queryStart,
+                to: queryEnd
+            )
+        } else {
+            calendarBusyIntervals = await MeetingCalendarService.shared.busyIntervals(
+                from: queryStart,
+                to: queryEnd
+            )
+        }
+        guard !Task.isCancelled else { return nil }
+
+        return MeetingBusyIntervalCalculator.overlaps(
+            evaluation.candidateIntervals,
+            calendarBusyIntervals
+        ) ? .systemCalendar : nil
     }
 
     private func finish() {
@@ -792,4 +973,29 @@ struct MeetingScheduleAlert: Identifiable {
     let title: String
     let message: String
     var showsSettingsAction = false
+
+    static var calendarFullAccessRequired: MeetingScheduleAlert {
+        MeetingScheduleAlert(
+            title: String(localized: "meeting.calendar.fullAccess.permission.title"),
+            message: String(
+                format: String(localized: "meeting.calendar.fullAccess.permission.message"),
+                AppDisplay.name
+            ),
+            showsSettingsAction: true
+        )
+    }
+}
+
+private enum MeetingScheduleConflict {
+    case inAppReminder(MeetingModel)
+    case systemCalendar
+
+    var alertMessage: String {
+        switch self {
+        case .inAppReminder:
+            return String(localized: "meeting.add.conflict")
+        case .systemCalendar:
+            return String(localized: "meeting.add.conflict.systemCalendar")
+        }
+    }
 }

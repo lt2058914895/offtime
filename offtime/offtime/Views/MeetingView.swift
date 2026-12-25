@@ -1,12 +1,17 @@
 import SwiftUI
 import SwiftData
+import EventKit
 import UIKit
 
 /// 跨时区多城联系：勾选城市 + 设置时长与日期 → 生成共同可联系时间 → 可选分享或安排会议。
 struct MeetingView: View {
     @StateObject private var viewModel = MeetingViewModel()
+    @StateObject private var avoidanceController = MeetingAvoidanceViewModel()
+    @Query private var meetingRecords: [MeetingModel]
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
+    @EnvironmentObject private var proAccessService: ProAccessService
+    @EnvironmentObject private var avoidanceService: MeetingAvoidanceService
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @State private var lastSeenCitiesRevision: Int = 0
@@ -15,6 +20,11 @@ struct MeetingView: View {
     @State private var showMeetingRecords = false
     @State private var highlightedMeetingID: UUID?
     @State private var isAppeared = false
+    @State private var inAppBusyIntervals: [MeetingBusyInterval] = []
+    @State private var systemCalendarBusyIntervals: [MeetingBusyInterval] = []
+    @State private var inAppBusyRefreshRevision: UInt64 = 0
+    @State private var systemCalendarRefreshRevision: UInt64 = 0
+    @State private var systemCalendarRefreshTask: Task<Void, Never>?
     @ObservedObject private var notificationNavigation = NotificationNavigationCenter.shared
     var embedsNavigationStack: Bool = true
     var isTabRoot: Bool = false
@@ -34,6 +44,12 @@ struct MeetingView: View {
 
     private var use24Hour: Bool {
         appEnvironment.settings.use24Hour
+    }
+
+    private var isAvoidExistingSchedulesEnabled: Bool {
+        avoidanceService.isEffectivelyEnabled(
+            isProUnlocked: proAccessService.isUnlocked
+        )
     }
 
     private var tabBarVisibility: Visibility {
@@ -73,6 +89,246 @@ struct MeetingView: View {
             cities: cityDataCoordinator.cities
         )
         lastSeenCitiesRevision = appEnvironment.citiesRevision
+        syncBusyIntervalsToViewModel()
+    }
+
+    private var avoidExistingSchedulesBinding: Binding<Bool> {
+        Binding(
+            get: { isAvoidExistingSchedulesEnabled },
+            set: { isEnabled in
+                avoidanceController.setEnabled(
+                    isEnabled,
+                    isProUnlocked: proAccessService.isUnlocked
+                )
+            }
+        )
+    }
+
+    private nonisolated struct SystemCalendarRefreshIdentity: Hashable, Sendable {
+        let isActive: Bool
+        let isEnabled: Bool
+        let timezoneId: String
+        let localDay: Date
+    }
+
+    private nonisolated struct InAppBusyRefreshIdentity: Hashable, Sendable {
+        let isActive: Bool
+        let isEnabled: Bool
+        let timezoneId: String
+        let localDay: Date
+        let sources: [MeetingBusyScheduleSource]
+    }
+
+    private var inAppBusyScheduleSources: [MeetingBusyScheduleSource] {
+        meetingRecords.compactMap { meeting in
+            guard meeting.scheduleSource == .inAppReminder,
+                  meeting.durationMinutes > 0 else {
+                return nil
+            }
+            return MeetingBusyScheduleSource(
+                id: meeting.id,
+                startDate: meeting.startDate,
+                durationMinutes: meeting.durationMinutes,
+                recurrence: meeting.recurrence
+            )
+        }
+        .sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
+    private var inAppBusyRefreshIdentity: InAppBusyRefreshIdentity {
+        var calendar = Calendar(identifier: .gregorian)
+        let timezone = TimeZone(identifier: viewModel.localTimezoneId) ?? .current
+        calendar.timeZone = timezone
+        return InAppBusyRefreshIdentity(
+            isActive: shouldRunTimer,
+            isEnabled: isAvoidExistingSchedulesEnabled,
+            timezoneId: timezone.identifier,
+            localDay: calendar.startOfDay(for: viewModel.currentDate),
+            sources: inAppBusyScheduleSources
+        )
+    }
+
+    private var systemCalendarRefreshIdentity: SystemCalendarRefreshIdentity {
+        var calendar = Calendar(identifier: .gregorian)
+        let timezone = TimeZone(identifier: viewModel.localTimezoneId) ?? .current
+        calendar.timeZone = timezone
+        return SystemCalendarRefreshIdentity(
+            isActive: shouldRunTimer,
+            isEnabled: isAvoidExistingSchedulesEnabled,
+            timezoneId: timezone.identifier,
+            localDay: calendar.startOfDay(for: viewModel.currentDate)
+        )
+    }
+
+    private func inAppBusyQueryRange() -> (start: Date, end: Date)? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: viewModel.localTimezoneId) ?? .current
+        let today = calendar.startOfDay(for: viewModel.currentDate)
+        guard let horizonEnd = calendar.date(byAdding: .day, value: 14, to: today) else {
+            return nil
+        }
+        return (today, horizonEnd)
+    }
+
+    @MainActor
+    private func refreshInAppBusyIntervals() async {
+        inAppBusyRefreshRevision &+= 1
+        let revision = inAppBusyRefreshRevision
+
+        guard isAvoidExistingSchedulesEnabled else {
+            inAppBusyIntervals = []
+            syncBusyIntervalsToViewModel()
+            return
+        }
+        guard shouldRunTimer,
+              let range = inAppBusyQueryRange() else {
+            return
+        }
+
+        let identity = inAppBusyRefreshIdentity
+        let startDate = range.start
+        let endDate = range.end
+        let intervals = await Task.detached(priority: .userInitiated) {
+            MeetingBusyIntervalCalculator.intervals(
+                for: identity.sources,
+                from: startDate,
+                to: endDate
+            )
+        }.value
+
+        guard !Task.isCancelled,
+              shouldRunTimer,
+              revision == inAppBusyRefreshRevision else {
+            return
+        }
+        inAppBusyIntervals = intervals
+        syncBusyIntervalsToViewModel()
+    }
+
+    private func syncBusyIntervalsToViewModel() {
+        guard isAvoidExistingSchedulesEnabled else {
+            viewModel.busyIntervals = []
+            return
+        }
+        viewModel.busyIntervals = (inAppBusyIntervals + systemCalendarBusyIntervals)
+            .sorted {
+                if $0.startDate != $1.startDate {
+                    return $0.startDate < $1.startDate
+                }
+                if $0.endDate != $1.endDate {
+                    return $0.endDate < $1.endDate
+                }
+                return $0.id < $1.id
+            }
+    }
+
+    private func systemCalendarQueryRange() -> (start: Date, end: Date)? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: viewModel.localTimezoneId) ?? .current
+        let today = calendar.startOfDay(for: viewModel.currentDate)
+        guard let end = calendar.date(byAdding: .day, value: 14, to: today),
+              let start = calendar.date(byAdding: .day, value: -1, to: today) else {
+            return nil
+        }
+        return (start, end)
+    }
+
+    @MainActor
+    private func refreshSystemCalendarBusyIntervals(refreshing: Bool = false) async {
+        systemCalendarRefreshTask?.cancel()
+        systemCalendarRefreshRevision &+= 1
+        let revision = systemCalendarRefreshRevision
+        await loadSystemCalendarBusyIntervals(
+            refreshing: refreshing,
+            revision: revision
+        )
+    }
+
+    @MainActor
+    private func loadSystemCalendarBusyIntervals(
+        refreshing: Bool,
+        revision: UInt64
+    ) async {
+        guard revision == systemCalendarRefreshRevision else { return }
+
+        guard isAvoidExistingSchedulesEnabled else {
+            systemCalendarBusyIntervals = []
+            syncBusyIntervalsToViewModel()
+            return
+        }
+        guard shouldRunTimer else { return }
+
+        let service = MeetingCalendarService.shared
+        guard avoidanceController.revalidateCalendarAccess(
+            isProUnlocked: proAccessService.isUnlocked
+        ) else {
+            systemCalendarBusyIntervals = []
+            syncBusyIntervalsToViewModel()
+            return
+        }
+        guard let range = systemCalendarQueryRange() else {
+            systemCalendarBusyIntervals = []
+            syncBusyIntervalsToViewModel()
+            return
+        }
+
+        let intervals: [MeetingBusyInterval]
+        if refreshing {
+            intervals = await service.refreshBusyIntervals(
+                from: range.start,
+                to: range.end
+            )
+        } else {
+            intervals = await service.busyIntervals(
+                from: range.start,
+                to: range.end
+            )
+        }
+        guard !Task.isCancelled,
+              shouldRunTimer,
+              revision == systemCalendarRefreshRevision else {
+            return
+        }
+        systemCalendarBusyIntervals = intervals
+        syncBusyIntervalsToViewModel()
+    }
+
+    private func scheduleSystemCalendarChangeRefresh() {
+        cancelSystemCalendarRefresh()
+        let revision = systemCalendarRefreshRevision
+        let service = MeetingCalendarService.shared
+
+        systemCalendarRefreshTask = Task { @MainActor in
+            await service.invalidateBusyIntervalCache()
+            guard shouldRunTimer, isAvoidExistingSchedulesEnabled else {
+                return
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, revision == systemCalendarRefreshRevision else {
+                return
+            }
+            await loadSystemCalendarBusyIntervals(
+                refreshing: true,
+                revision: revision
+            )
+        }
+    }
+
+    private func cancelSystemCalendarRefresh() {
+        systemCalendarRefreshTask?.cancel()
+        systemCalendarRefreshTask = nil
+        systemCalendarRefreshRevision &+= 1
+    }
+
+    private func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+            return
+        }
+        UIApplication.shared.open(url)
     }
 
     private func routeMeetingNotificationIfNeeded() {
@@ -94,6 +350,15 @@ struct MeetingView: View {
     }
 
     private func meetingPage(layout: MeetingDateWindowLayout) -> some View {
+        let content = meetingPageContent(layout: layout)
+        let page = meetingPageNavigationChrome(content)
+        let lifecycleAwarePage = meetingPageLifecycleObservers(page)
+        let participantAwarePage = meetingPageParticipantObservers(lifecycleAwarePage)
+        let calendarAwarePage = meetingPageCalendarObservers(participantAwarePage)
+        return meetingPagePresentation(calendarAwarePage)
+    }
+
+    private func meetingPageContent(layout: MeetingDateWindowLayout) -> some View {
         ScrollView {
             VStack(spacing: 16) {
                 participantOverlapCard
@@ -108,6 +373,10 @@ struct MeetingView: View {
             )
         }
         .background(Color(.systemGroupedBackground))
+    }
+
+    private func meetingPageNavigationChrome<Content: View>(_ content: Content) -> some View {
+        content
         .navigationTitle(String(localized: "settings.meeting.recommendation.title"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
@@ -129,6 +398,10 @@ struct MeetingView: View {
                 }
             }
         }
+    }
+
+    private func meetingPageLifecycleObservers<Content: View>(_ content: Content) -> some View {
+        content
         .onAppear {
             isAppeared = true
             updateTimer()
@@ -143,13 +416,24 @@ struct MeetingView: View {
         .onDisappear {
             isAppeared = false
             updateTimer()
+            cancelSystemCalendarRefresh()
         }
         .onChange(of: scenePhase) { _, _ in
             updateTimer()
+            if scenePhase != .active {
+                cancelSystemCalendarRefresh()
+            }
         }
         .onChange(of: tabSelection?.wrappedValue) { _, _ in
             updateTimer()
+            if !isSelectedTabRoot {
+                cancelSystemCalendarRefresh()
+            }
         }
+    }
+
+    private func meetingPageParticipantObservers<Content: View>(_ content: Content) -> some View {
+        content
         .onChange(of: appEnvironment.citiesRevision) { _, newValue in
             if lastSeenCitiesRevision != newValue {
                 Task { await loadParticipants() }
@@ -167,44 +451,103 @@ struct MeetingView: View {
         .onChange(of: notificationNavigation.pendingMeetingID) { _, _ in
             routeMeetingNotificationIfNeeded()
         }
+    }
+
+    private func meetingPageCalendarObservers<Content: View>(_ content: Content) -> some View {
+        content
+        .onChange(of: isAvoidExistingSchedulesEnabled) { _, isEnabled in
+            if !isEnabled {
+                cancelSystemCalendarRefresh()
+                systemCalendarBusyIntervals = []
+                syncBusyIntervalsToViewModel()
+            }
+        }
+        .task(id: inAppBusyRefreshIdentity) {
+            await refreshInAppBusyIntervals()
+        }
+        .task(id: systemCalendarRefreshIdentity) {
+            await refreshSystemCalendarBusyIntervals(refreshing: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+            scheduleSystemCalendarChangeRefresh()
+        }
         .onReceive(appEnvironment.$currentDate) { date in
             viewModel.updateCurrentDate(date)
         }
+    }
+
+    private func meetingPagePresentation<Content: View>(_ content: Content) -> some View {
+        content
         .sheet(item: $selectedWindow) { window in
-            MeetingWindowDetailSheet(
-                window: window,
-                meetingDate: viewModel.meetingDate,
-                use24Hour: use24Hour,
-                localTimezoneId: viewModel.localTimezoneId,
-                shareParticipants: viewModel.selectedParticipants.map {
-                    MeetingCalendarParticipant(
-                        cityName: $0.cityName,
-                        cityEn: $0.cityEn,
-                        timezoneId: $0.timezoneId
-                    )
-                },
-                makeDetail: { startDate, durationMinutes in
-                    viewModel.slotDetail(
-                        startDate: startDate,
-                        durationMinutes: durationMinutes,
-                        use24Hour: use24Hour
-                    )
-                },
-                onScheduleCreated: {
-                    viewModel.saveSelectedParticipantIDs()
-                    toastMessage = String(localized: "meeting.schedule.success")
-                },
-                onSystemCalendarSaved: {
-                    viewModel.saveSelectedParticipantIDs()
-                    toastMessage = String(localized: "meeting.calendar.saved")
+            meetingWindowDetailSheet(window)
+        }
+        .sheet(
+            isPresented: $avoidanceController.showProPaywall,
+            onDismiss: {
+                avoidanceController.handleProPaywallDismissed(
+                    isProUnlocked: proAccessService.isUnlocked
+                )
+            }
+        ) {
+            ProPaywallView()
+        }
+        .alert(
+            avoidanceController.calendarAccessAlert?.title ?? "",
+            isPresented: Binding(
+                get: { avoidanceController.calendarAccessAlert != nil },
+                set: { if !$0 { avoidanceController.calendarAccessAlert = nil } }
+            ),
+            presenting: avoidanceController.calendarAccessAlert
+        ) { alert in
+            if alert.showsSettingsAction {
+                Button(String(localized: "meeting.share.save.settings.action")) {
+                    openSettings()
                 }
-            )
-            .presentationDetents([.large])
+            }
+            Button(String(localized: "common.ok"), role: .cancel) {}
+        } message: { alert in
+            Text(alert.message)
         }
         .toast(message: $toastMessage)
         .navigationDestination(isPresented: $showMeetingRecords) {
             MeetingListView(highlightMeetingID: highlightedMeetingID)
         }
+    }
+
+    private func meetingWindowDetailSheet(_ window: MeetingAvailabilityWindow) -> some View {
+        MeetingWindowDetailSheet(
+            window: window,
+            meetingDate: viewModel.meetingDate,
+            use24Hour: use24Hour,
+            localTimezoneId: viewModel.localTimezoneId,
+            busyIntervals: viewModel.busyIntervals,
+            shareParticipants: viewModel.selectedParticipants.map {
+                MeetingCalendarParticipant(
+                    cityName: $0.cityName,
+                    cityEn: $0.cityEn,
+                    timezoneId: $0.timezoneId
+                )
+            },
+            makeDetail: { startDate, durationMinutes in
+                viewModel.slotDetail(
+                    startDate: startDate,
+                    durationMinutes: durationMinutes,
+                    use24Hour: use24Hour
+                )
+            },
+            onScheduleCreated: {
+                viewModel.saveSelectedParticipantIDs()
+                toastMessage = String(localized: "meeting.schedule.success")
+            },
+            onSystemCalendarSaved: {
+                viewModel.saveSelectedParticipantIDs()
+                toastMessage = String(localized: "meeting.calendar.saved")
+                Task { @MainActor in
+                    await refreshSystemCalendarBusyIntervals(refreshing: true)
+                }
+            }
+        )
+        .presentationDetents([.large])
     }
 
     var body: some View {
@@ -396,6 +739,25 @@ struct MeetingView: View {
     private func settingsCard(layout: MeetingDateWindowLayout) -> some View {
         CardView {
             VStack(alignment: .leading, spacing: 14) {
+                Toggle(isOn: avoidExistingSchedulesBinding) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(String(localized: "meeting.avoidExisting.title"))
+                                .font(.subheadline.weight(.medium))
+                                ProBadge(showsText: false)
+                        }
+                        Text(String(localized: "meeting.avoidExisting.subtitle"))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(.accentColor)
+                .disabled(avoidanceController.isRequestingCalendarAccess)
+                .accessibilityIdentifier("meeting.settings.avoidExistingSchedules")
+
+                Divider()
+
                 HStack(spacing: 12) {
                     Text(String(localized: "meeting.settings.range"))
                         .font(.headline)
@@ -718,6 +1080,7 @@ private struct MeetingWindowDetailSheet: View {
     let meetingDate: Date
     let use24Hour: Bool
     let localTimezoneId: String
+    let busyIntervals: [MeetingBusyInterval]
     let shareParticipants: [MeetingCalendarParticipant]
     let makeDetail: (Date, Int) -> MeetingSlotDetail
     let onScheduleCreated: () -> Void
@@ -736,6 +1099,7 @@ private struct MeetingWindowDetailSheet: View {
         meetingDate: Date,
         use24Hour: Bool,
         localTimezoneId: String,
+        busyIntervals: [MeetingBusyInterval],
         shareParticipants: [MeetingCalendarParticipant],
         makeDetail: @escaping (Date, Int) -> MeetingSlotDetail,
         onScheduleCreated: @escaping () -> Void,
@@ -745,6 +1109,7 @@ private struct MeetingWindowDetailSheet: View {
         self.meetingDate = meetingDate
         self.use24Hour = use24Hour
         self.localTimezoneId = localTimezoneId
+        self.busyIntervals = busyIntervals
         self.shareParticipants = shareParticipants
         self.makeDetail = makeDetail
         self.onScheduleCreated = onScheduleCreated
@@ -753,19 +1118,39 @@ private struct MeetingWindowDetailSheet: View {
         let initialStarts = MeetingPlannerService.startTimes(
             in: window,
             durationMinutes: MinuteTime.stepMinutes,
-            localTimezoneId: localTimezoneId
+            localTimezoneId: localTimezoneId,
+            busyIntervals: busyIntervals
         )
         let initialStart = initialStarts.first ?? window.startDate
+        let initialEndOptions = MeetingPlannerService.endTimes(
+            from: initialStart,
+            in: window,
+            localTimezoneId: localTimezoneId,
+            busyIntervals: busyIntervals
+        )
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
-        let defaultMinutes = min(60, max(window.availableMinutes, MinuteTime.stepMinutes))
+        let defaultMinutes = min(
+            60,
+            max(
+                MeetingPlannerService.availableMinutes(
+                    in: window,
+                    localTimezoneId: localTimezoneId,
+                    busyIntervals: busyIntervals
+                ),
+                MinuteTime.stepMinutes
+            )
+        )
         let proposedEnd = MinuteTime.date(
             byAddingWallClockMinutes: defaultMinutes,
             to: initialStart,
             calendar: calendar
         ) ?? window.endDate
+        let initialEnd = initialEndOptions.last(where: { $0 <= proposedEnd })
+            ?? initialEndOptions.first
+            ?? initialStart
         _selectedStartDate = State(initialValue: initialStart)
-        _selectedEndDate = State(initialValue: min(proposedEnd, window.endDate))
+        _selectedEndDate = State(initialValue: initialEnd)
     }
 
     var body: some View {
@@ -773,8 +1158,12 @@ private struct MeetingWindowDetailSheet: View {
             ScrollView {
                 VStack(spacing: 12) {
                     overviewCard
-                    timeSelectionCard
-                    cityTimeCard
+                    if hasValidSelection {
+                        timeSelectionCard
+                        cityTimeCard
+                    } else {
+                        unavailableTimeCard
+                    }
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 24)
@@ -805,13 +1194,16 @@ private struct MeetingWindowDetailSheet: View {
                         accessibilityIdentifier: "meeting.detail.share",
                         action: shareSelectedSlot
                     )
+                    .disabled(!hasValidSelection)
                 }
             }
             .sheet(item: $sharePayload) { payload in
                 MeetingShareSheet(payload: payload)
             }
             .sheet(item: $schedulePayload) { payload in
-                MeetingScheduleSheet(payload: payload) {
+                MeetingScheduleSheet(
+                    payload: payload
+                ) {
                     onScheduleCreated()
                     dismiss()
                 }
@@ -846,15 +1238,8 @@ private struct MeetingWindowDetailSheet: View {
                     }
                 )
             }
-            .onChange(of: selectedStartDate) { oldStart, newStart in
-                let adjustedEnd = adjustedEndDate(
-                    previousStart: oldStart,
-                    newStart: newStart,
-                    previousEnd: selectedEndDate
-                )
-                if adjustedEnd != selectedEndDate {
-                    selectedEndDate = adjustedEnd
-                }
+            .onChange(of: busyIntervals) { _, _ in
+                synchronizeSelectionWithAvailability()
             }
             .interactiveDismissDisabled(
                 isPreparingSystemCalendar || calendarEditorContext != nil
@@ -863,15 +1248,18 @@ private struct MeetingWindowDetailSheet: View {
     }
 
     private func shareSelectedSlot() {
+        guard hasValidSelection else { return }
         sharePayload = selectedPayload
     }
 
     private func createInAppSchedule() {
+        guard hasValidSelection else { return }
         schedulePayload = selectedPayload
     }
 
     private func addToSystemCalendar() {
-        guard !isPreparingSystemCalendar,
+        guard hasValidSelection,
+              !isPreparingSystemCalendar,
               calendarEditorContext == nil else {
             return
         }
@@ -936,7 +1324,7 @@ private struct MeetingWindowDetailSheet: View {
                 Text(
                     String(
                         format: String(localized: "meeting.windows.capacity"),
-                        meetingDurationText(window.availableMinutes)
+                        meetingDurationText(availableMinutes)
                     )
                 )
                 .font(.caption)
@@ -977,7 +1365,7 @@ private struct MeetingWindowDetailSheet: View {
                     selection: selectedStartDate,
                     options: startOptions,
                     identifier: "meeting.detail.startTime"
-                ) { selectedStartDate = $0 }
+                ) { selectStartDate($0) }
 
                 Image(systemName: "arrow.right")
                     .font(.caption.weight(.bold))
@@ -1117,7 +1505,7 @@ private struct MeetingWindowDetailSheet: View {
                 background: Color(uiColor: .secondarySystemGroupedBackground),
                 border: .accentColor,
                 isLoading: isPreparingSystemCalendar,
-                isEnabled: !isPreparingSystemCalendar,
+                isEnabled: hasValidSelection && !isPreparingSystemCalendar,
                 accessibilityIdentifier: "meeting.detail.addToSystemCalendar"
             ) {
                 addToSystemCalendar()
@@ -1129,7 +1517,7 @@ private struct MeetingWindowDetailSheet: View {
                 foreground: .white,
                 background: .accentColor,
                 isLoading: false,
-                isEnabled: !isPreparingSystemCalendar,
+                isEnabled: hasValidSelection && !isPreparingSystemCalendar,
                 accessibilityIdentifier: "meeting.detail.createInApp"
             ) {
                 createInAppSchedule()
@@ -1239,32 +1627,76 @@ private struct MeetingWindowDetailSheet: View {
         MeetingPlannerService.startTimes(
             in: window,
             durationMinutes: MinuteTime.stepMinutes,
-            localTimezoneId: localTimezoneId
+            localTimezoneId: localTimezoneId,
+            busyIntervals: busyIntervals
         )
     }
 
     private var endOptions: [Date] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: localTimezoneId) ?? .current
-        var result: [Date] = []
-        var offset = MinuteTime.stepMinutes
-        while let end = MinuteTime.date(
-            byAddingWallClockMinutes: offset,
-            to: selectedStartDate,
-            calendar: calendar
-        ) {
-            guard end <= window.endDate else { break }
-            result.append(end)
-            offset += MinuteTime.stepMinutes
+        MeetingPlannerService.endTimes(
+            from: selectedStartDate,
+            in: window,
+            localTimezoneId: localTimezoneId,
+            busyIntervals: busyIntervals
+        )
+    }
+
+    private var availableMinutes: Int {
+        MeetingPlannerService.availableMinutes(
+            in: window,
+            localTimezoneId: localTimezoneId,
+            busyIntervals: busyIntervals
+        )
+    }
+
+    private var hasValidSelection: Bool {
+        guard !startOptions.isEmpty, !endOptions.isEmpty else {
+            return false
         }
-        if result.last != window.endDate, selectedStartDate < window.endDate {
-            result.append(window.endDate)
-        }
-        return result
+        return selectedStartDate >= window.startDate
+            && selectedStartDate < window.endDate
+            && selectedEndDate > selectedStartDate
+            && selectedEndDate <= window.endDate
+            && !MeetingPlannerService.isRangeBusy(
+                startDate: selectedStartDate,
+                endDate: selectedEndDate,
+                busyIntervals: busyIntervals
+            )
     }
 
     private var selectedDurationMinutes: Int {
         max(Int(selectedEndDate.timeIntervalSince(selectedStartDate) / 60), 0)
+    }
+
+    private func selectStartDate(_ newStart: Date) {
+        let previousStart = selectedStartDate
+        let previousEnd = selectedEndDate
+        selectedStartDate = newStart
+        selectedEndDate = adjustedEndDate(
+            previousStart: previousStart,
+            newStart: newStart,
+            previousEnd: previousEnd
+        )
+    }
+
+    private func synchronizeSelectionWithAvailability() {
+        guard let firstStart = startOptions.first else {
+            selectedEndDate = selectedStartDate
+            return
+        }
+
+        if !startOptions.contains(selectedStartDate) {
+            selectStartDate(firstStart)
+            return
+        }
+
+        if !endOptions.contains(selectedEndDate) {
+            selectedEndDate = adjustedEndDate(
+                previousStart: selectedStartDate,
+                newStart: selectedStartDate,
+                previousEnd: selectedEndDate
+            )
+        }
     }
 
     private func adjustedEndDate(
@@ -1283,10 +1715,18 @@ private struct MeetingWindowDetailSheet: View {
             to: newStart,
             calendar: calendar
         ) ?? window.endDate
-        if desiredEnd <= window.endDate {
+        let validEnds = MeetingPlannerService.endTimes(
+            from: newStart,
+            in: window,
+            localTimezoneId: localTimezoneId,
+            busyIntervals: busyIntervals
+        )
+        if validEnds.contains(desiredEnd) {
             return desiredEnd
         }
-        return window.endDate
+        return validEnds.last(where: { $0 <= desiredEnd })
+            ?? validEnds.first
+            ?? newStart
     }
 
     private func timeMenu(
@@ -1349,6 +1789,25 @@ private struct MeetingWindowDetailSheet: View {
     private var windowRangeText: String {
         "\(startTimeText(window.startDate))–\(startTimeText(window.endDate))"
     }
+
+    private var unavailableTimeCard: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "calendar.badge.exclamationmark")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+
+            Text(String(localized: "meeting.detail.unavailable"))
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+        .padding(.horizontal, 16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityIdentifier("meeting.detail.unavailable")
+    }
 }
 
 struct MeetingDateWindowLayout: Equatable {
@@ -1399,4 +1858,6 @@ private struct CardView<Content: View>: View {
     MeetingView()
         .environmentObject(AppEnvironment())
         .environmentObject(CityDataCoordinator())
+        .environmentObject(ProAccessService())
+        .environmentObject(MeetingAvoidanceService.shared)
 }

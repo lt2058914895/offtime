@@ -7,6 +7,7 @@ import UIKit
 struct offtimeApp: App {
     @StateObject private var appEnvironment = AppEnvironment()
     @StateObject private var proAccessService = ProAccessService.shared
+    @StateObject private var meetingAvoidanceService = MeetingAvoidanceService.shared
     @StateObject private var cityDataCoordinator = CityDataCoordinator()
     @Environment(\.scenePhase) private var scenePhase
     @State private var isRunningPostOnboardingSync = false
@@ -44,6 +45,7 @@ struct offtimeApp: App {
             }
             .environmentObject(appEnvironment)
             .environmentObject(proAccessService)
+            .environmentObject(meetingAvoidanceService)
             .environmentObject(cityDataCoordinator)
             .preferredColorScheme(appEnvironment.colorScheme)
             .toast(message: Binding(
@@ -325,6 +327,7 @@ struct MainTabView: View {
     MainTabView()
         .environmentObject(AppEnvironment())
         .environmentObject(ProAccessService())
+        .environmentObject(MeetingAvoidanceService.shared)
         .environmentObject(CityDataCoordinator())
         .modelContainer(for: CityModel.self, inMemory: true)
 }

@@ -173,6 +173,8 @@
 "meeting.local.badge" = "現地";
 "meeting.settings.duration.format" = "%d分";
 "meeting.settings.range" = "日付";
+"meeting.avoidExisting.title" = "既存の予定を避ける";
+"meeting.avoidExisting.subtitle" = "アプリ内予定とシステムカレンダーの予定時間を重ならないようにします";
 "meeting.date.window.caption" = "今後14日間";
 "meeting.date.window.hint" = "横にスワイプして今後14日間を表示";
 "meeting.date.status.contactable" = "連絡可能";
@@ -205,11 +207,14 @@
 "meeting.detail.start" = "開始時刻";
 "meeting.detail.end" = "終了時刻";
 "meeting.detail.share" = "共有";
+"meeting.detail.unavailable" = "この時間帯に予定を入れられる空き時間がありません";
 "meeting.actions.title" = "予定の操作";
 "meeting.schedule.action.systemCalendar" = "システムカレンダーに予定を作成";
 "meeting.schedule.action.inAppReminder" = "アプリ内予定を作成";
 "meeting.schedule.conflict.title" = "この時刻にはすでにアプリ内予定があります";
 "meeting.schedule.conflict.inAppReminder" = "既存：%@ · アプリ内予定。「予定」で表示または編集できます。";
+"meeting.schedule.conflict.systemCalendar.title" = "この時刻にはすでにシステムカレンダーの予定があります";
+"meeting.schedule.conflict.systemCalendar" = "システムカレンダーにこの時間帯を占有する予定があります。別の時刻を選ぶか、繰り返し設定を調整してください。";
 "meeting.schedule.edit.title" = "アプリ内予定を編集";
 "meeting.schedule.saveChanges" = "変更を保存";
 "schedule.source.systemCalendar" = "カレンダー";
@@ -280,6 +285,8 @@
 "meeting.calendar.alert.1week" = "1週間前";
 "meeting.calendar.failed.title" = "システムカレンダーに追加できません";
 "meeting.calendar.permission.title" = "システムカレンダーへのアクセスが必要です";
+"meeting.calendar.fullAccess.permission.title" = "カレンダーへのフルアクセスが必要です";
+"meeting.calendar.fullAccess.permission.message" = "既存の予定を避けて会議時間を提案するには、設定で%@にカレンダーへのアクセスを許可してください。";
 "meeting.calendar.error.access" = "設定で%@によるカレンダーへの追加を許可してください。";
 "meeting.calendar.error.noCalendar" = "書き込み可能なカレンダーがありません。先にカレンダーAppでカレンダーを有効にしてください。";
 "meeting.calendar.error.invalidTime" = "予定の時刻が無効です。別の時刻を選択してください。";
@@ -290,6 +297,7 @@
 "meeting.ics.participants" = "都市：%@";
 "meeting.ics.local_time" = "現地時間：%@";
 "meeting.add.conflict" = "この時刻にはすでにアプリ内予定があります。";
+"meeting.add.conflict.systemCalendar" = "この時刻にはすでにシステムカレンダーの予定があります。";
 "meeting.add.conflict.title" = "アプリ内予定を作成できません";
 "meeting.list.title" = "予定";
 "meeting.list.empty.title" = "アプリ内予定はありません";
@@ -453,6 +461,8 @@
 "pro.feature.themes.detail" = "ウィジェットを新しい見た目にできます。";
 "pro.feature.sounds.title" = "Proのリマインダー音を利用";
 "pro.feature.sounds.detail" = "明瞭で聞き分けやすい音で、リマインダーを見逃しません。";
+"pro.feature.avoidExisting.title" = "既存の予定を自動で回避";
+"pro.feature.avoidExisting.detail" = "会議時間を探すとき、アプリ内予定とシステムカレンダーで時間を占有する予定を避けます。";
 "pro.feature.upcoming" = "さらに便利な機能を準備中です";
 "pro.purchase" = "購入";
 "pro.purchase.processing" = "処理中…";

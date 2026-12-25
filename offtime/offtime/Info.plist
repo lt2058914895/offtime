@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Used to check existing calendar events so meeting times can avoid conflicts</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>Used to add meeting schedules to your calendar</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

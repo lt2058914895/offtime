@@ -142,6 +142,13 @@ nonisolated struct MeetingAvailabilityWindow: Identifiable, Hashable, Sendable {
     }
 }
 
+/// 已有日程占用的绝对时间区间，用于从共同可联系窗口中避让。
+nonisolated struct MeetingBusyInterval: Identifiable, Hashable, Sendable {
+    let id: String
+    let startDate: Date
+    let endDate: Date
+}
+
 /// 限制最长全员重叠的约束类型
 nonisolated enum MeetingConstraintKind: Equatable, Sendable {
     /// 上班时间较晚，限制了重叠窗口的开始

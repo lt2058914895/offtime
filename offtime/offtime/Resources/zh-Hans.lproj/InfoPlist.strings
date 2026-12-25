@@ -1,5 +1,6 @@
 /* OffTime - 简体中文 Info.plist 本地化 */
 
 "CFBundleDisplayName" = "世界时钟";
+"NSCalendarsFullAccessUsageDescription" = "用于检查已有日历事件，以便推荐会议时间时自动避开冲突";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "用于将会议日程添加到系统日历";
 "NSPhotoLibraryAddUsageDescription" = "用于将会议日程图片保存到相册";
