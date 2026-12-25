@@ -229,6 +229,11 @@ final class MeetingViewModel: ObservableObject {
         selectedParticipants.map(\.cityEn)
     }
 
+    /// 选中城市的自定义称呼（用于保存会议记录）
+    var participantCustomNames: [String] {
+        selectedParticipants.map { $0.customName ?? "" }
+    }
+
     /// 保存最近一次成功添加会议时的参与者选中状态，下次进入会议页时自动恢复。
     func saveSelectedParticipantIDs() {
         let ids = Array(selectedIDs)
@@ -274,16 +279,13 @@ final class MeetingViewModel: ObservableObject {
             )
         ]
 
-        let localKey = CityIdentity.key(cityEn: localEn, timezoneId: localTimezoneId)
-
         for city in cities {
-            let cityKey = CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
-            if cityKey == localKey { continue }
             loaded.append(
                 MeetingParticipant(
                     id: city.id.uuidString,
                     cityName: city.cityName,
                     cityEn: city.cityEn,
+                    customName: city.customName,
                     timezoneId: city.timezoneId,
                     workStartMinutes: city.workStartMinutes,
                     workEndMinutes: city.workEndMinutes,
@@ -350,6 +352,7 @@ final class MeetingViewModel: ObservableObject {
                 id: participant.id,
                 cityName: participant.cityName,
                 cityEn: participant.cityEn,
+                customName: participant.customName,
                 isLocal: participant.isLocal,
                 timeText: formatRange(
                     start: startDate,
@@ -434,6 +437,7 @@ struct MeetingSlotRow: Identifiable {
     let id: String
     let cityName: String
     let cityEn: String
+    let customName: String?
     let isLocal: Bool
     let timeText: String
     let state: MeetingParticipantState

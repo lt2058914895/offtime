@@ -9,6 +9,7 @@
 // MARK: - Common
 "common.loading" = "Chargement…";
 "common.cancel" = "Annuler";
+"common.save" = "Enregistrer";
 "common.done" = "Terminé";
 "common.clear" = "Effacer";
 "common.delete" = "Supprimer";
@@ -48,7 +49,6 @@
 "clock.reorder.hint.suffix" = "à droite pour réorganiser";
 "clock.reorder.hint.ipad" = "Touchez et maintenez une carte de ville pour la déplacer";
 "clock.reorder.failed" = "Échec de la réorganisation";
-"clock.city.exists" = "Cette ville est déjà ajoutée";
 "clock.add.failed" = "Impossible d’ajouter la ville";
 "clock.delete.failed" = "Impossible de supprimer la ville";
 "clock.load.failed.title" = "Impossible de charger les villes";
@@ -140,7 +140,12 @@
 
 // MARK: - City Picker
 "city.picker.title" = "Ajouter une ville";
+"city.customName.placeholder" = "Ex. : Maman, bureau de Londres";
+"city.customName.edit" = "Modifier le nom affiché";
+"city.customName.saved" = "Nom affiché mis à jour";
+"city.customName.save.failed" = "Impossible d’enregistrer le nom affiché";
 "city.selector.title" = "Choisir une ville";
+"city.selector.saved" = "Villes enregistrées";
 "city.selector.use.system.timezone" = "Utiliser le fuseau de l’appareil";
 "city.search.placeholder" = "Rechercher une ville, un pays ou une région";
 "city.search.country" = "Pays";
@@ -152,8 +157,6 @@
 "city.no.results" = "Aucune ville trouvée";
 "city.hint.add" = "Ajouter cette ville";
 "city.hint.select" = "Choisir cette ville";
-"city.current.badge" = "Ville actuelle";
-"city.current.hint" = "Votre ville actuelle n’a pas besoin d’être ajoutée comme ville cible";
 "city.try.different" = "Essayez d’autres termes";
 "city.data.not.found" = "Fichier des villes introuvable";
 "city.usage.favorites" = "Favorites";

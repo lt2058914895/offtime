@@ -36,7 +36,7 @@ final class AppEnvironment: ObservableObject {
     var citySnapshotProvider: (() -> [CityRecordSnapshot])?
 
     init() {
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         let storeURL = backupService.storeURL
         do {
             _ = try backupService.createBackupIfNeeded(for: storeURL)

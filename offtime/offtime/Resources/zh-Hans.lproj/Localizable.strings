@@ -9,6 +9,7 @@
 // MARK: - Common
 "common.loading" = "加载中...";
 "common.cancel" = "取消";
+"common.save" = "保存";
 "common.done" = "完成";
 "common.clear" = "清除";
 "common.delete" = "删除";
@@ -48,7 +49,6 @@
 "clock.reorder.hint.suffix" = "拖动，可调整城市顺序";
 "clock.reorder.hint.ipad" = "按住城市卡片拖动，可调整显示顺序";
 "clock.reorder.failed" = "排序失败";
-"clock.city.exists" = "该城市已存在";
 "clock.add.failed" = "添加城市失败";
 "clock.delete.failed" = "删除城市失败";
 "clock.load.failed.title" = "时钟数据加载失败";
@@ -140,7 +140,12 @@
 
 // MARK: - City Picker
 "city.picker.title" = "添加城市";
+"city.customName.placeholder" = "例如：妈妈、伦敦办公室";
+"city.customName.edit" = "修改显示名称";
+"city.customName.saved" = "显示名称已更新";
+"city.customName.save.failed" = "显示名称保存失败";
 "city.selector.title" = "选择城市";
+"city.selector.saved" = "已保存城市";
 "city.selector.use.system.timezone" = "使用设备时区";
 "city.search.placeholder" = "搜索城市、国家或地区";
 "city.search.country" = "国家";
@@ -152,8 +157,6 @@
 "city.no.results" = "未找到城市";
 "city.hint.add" = "添加此城市";
 "city.hint.select" = "选择此城市";
-"city.current.badge" = "本地城市";
-"city.current.hint" = "本地城市无需加入目标城市列表";
 "city.try.different" = "请更换关键词";
 "city.data.not.found" = "城市数据文件未找到";
 "city.usage.favorites" = "常用城市";

@@ -10,6 +10,7 @@ struct OffTimeCityEntity: AppEntity, Hashable {
     let id: String
     let cityName: String
     let cityEn: String
+    let customName: String?
     let countryCode: String
     let timezoneId: String
     let workStartMinutes: Int
@@ -17,9 +18,19 @@ struct OffTimeCityEntity: AppEntity, Hashable {
     let isLocal: Bool
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(
-            title: "\(CityDisplay.primaryName(cityName: cityName, cityEn: cityEn))",
-            subtitle: "\(timezoneId)"
+        let primaryName = CityDisplay.primaryName(
+            cityName: cityName,
+            cityEn: cityEn,
+            customName: customName
+        )
+        let secondaryName = CityDisplay.secondaryName(
+            cityName: cityName,
+            cityEn: cityEn,
+            customName: customName
+        ) ?? timezoneId
+        return DisplayRepresentation(
+            title: "\(primaryName)",
+            subtitle: "\(secondaryName)"
         )
     }
 
@@ -27,6 +38,7 @@ struct OffTimeCityEntity: AppEntity, Hashable {
         id = city.id
         cityName = city.cityName
         cityEn = city.cityEn
+        customName = city.customName
         countryCode = city.countryCode
         timezoneId = city.timezoneId
         workStartMinutes = city.workStartMinutes
@@ -39,6 +51,7 @@ struct OffTimeCityEntity: AppEntity, Hashable {
             id: id,
             cityName: cityName,
             cityEn: cityEn,
+            customName: customName,
             countryCode: countryCode,
             timezoneId: timezoneId,
             workStartMinutes: workStartMinutes,
@@ -61,6 +74,7 @@ struct OffTimeCityQuery: EntityStringQuery {
         return try await suggestedEntities().filter {
             $0.cityName.lowercased().contains(keyword)
                 || $0.cityEn.lowercased().contains(keyword)
+                || ($0.customName?.lowercased().contains(keyword) ?? false)
                 || $0.timezoneId.lowercased().contains(keyword)
         }
     }

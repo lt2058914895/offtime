@@ -5,17 +5,23 @@ struct CitySelectorView: View {
     @Environment(\.dismiss) private var dismiss
     
     let onCitySelected: (CitySuggestion) -> Void
+    let savedCities: [CityRecordSnapshot]
+    let onSavedCitySelected: ((CityRecordSnapshot) -> Void)?
     let showsSystemTimezoneOption: Bool
     let isUsingSystemTimezone: Bool
     let onUseSystemTimezone: (() -> Void)?
 
     init(
         onCitySelected: @escaping (CitySuggestion) -> Void,
+        savedCities: [CityRecordSnapshot] = [],
+        onSavedCitySelected: ((CityRecordSnapshot) -> Void)? = nil,
         showsSystemTimezoneOption: Bool = false,
         isUsingSystemTimezone: Bool = false,
         onUseSystemTimezone: (() -> Void)? = nil
     ) {
         self.onCitySelected = onCitySelected
+        self.savedCities = savedCities
+        self.onSavedCitySelected = onSavedCitySelected
         self.showsSystemTimezoneOption = showsSystemTimezoneOption
         self.isUsingSystemTimezone = isUsingSystemTimezone
         self.onUseSystemTimezone = onUseSystemTimezone
@@ -64,11 +70,13 @@ struct CitySelectorView: View {
                 viewModel: viewModel,
                 searchText: $viewModel.searchText,
                 showAddButton: false,
+                savedCities: savedCities,
                 onCitySelected: { city in
                     viewModel.recordUsage(city)
                     onCitySelected(city)
                     dismiss()
-                }
+                },
+                onSavedCitySelected: savedCitySelectionHandler
             )
         }
         .appCentered(
@@ -100,6 +108,19 @@ struct CitySelectorView: View {
         let name = CurrentLocation.systemTimezoneName(for: timezoneId)
         let offset = CurrentLocation.utcOffsetText(for: timezoneId)
         return "\(name) · \(offset)"
+    }
+
+    private var savedCitySelectionHandler: ((CityRecordSnapshot) -> Void)? {
+        guard let onSavedCitySelected else { return nil }
+        return { city in
+            viewModel.recordUsage(
+                cityName: city.cityName,
+                cityEn: city.cityEn,
+                timezoneId: city.timezoneId
+            )
+            onSavedCitySelected(city)
+            dismiss()
+        }
     }
 }
 

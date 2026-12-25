@@ -12,16 +12,12 @@ nonisolated enum WidgetSnapshotService {
         let use24Hour = settings.use24Hour
         let themeMode = WidgetThemeMode(rawValue: settings.themeMode.rawValue)
         let widgetTheme = settings.widgetCustomTheme
-        let currentCityName = settings.currentLocation.cityNames?.name
-        let currentCityEn = settings.currentLocation.cityNames?.en
 
         Task {
             await WidgetSnapshotPublisher.shared.publish(
                 snapshots: snapshots,
                 localTimezoneId: localTimezoneId,
                 usesSystemTimezone: usesSystemTimezone,
-                currentCityName: currentCityName,
-                currentCityEn: currentCityEn,
                 use24Hour: use24Hour,
                 themeMode: themeMode,
                 widgetTheme: widgetTheme
@@ -33,28 +29,16 @@ nonisolated enum WidgetSnapshotService {
         snapshots: [CityRecordSnapshot],
         localTimezoneId: String,
         usesSystemTimezone: Bool,
-        currentCityName: String?,
-        currentCityEn: String?,
         use24Hour: Bool,
         themeMode: WidgetThemeMode?,
         widgetTheme: ThemeStyleConfiguration
     ) {
-        let widgetCities = snapshots.compactMap { city -> WidgetCitySnapshot? in
-            if let currentCityName, let currentCityEn,
-               CityIdentity.isSameCity(
-                    cityName: city.cityName,
-                    cityEn: city.cityEn,
-                    timezoneId: city.timezoneId,
-                    otherCityName: currentCityName,
-                    otherCityEn: currentCityEn,
-                    otherTimezoneId: localTimezoneId
-               ) {
-                return nil
-            }
-            return WidgetCitySnapshot(
+        let widgetCities = snapshots.map { city in
+            WidgetCitySnapshot(
                 id: city.id.uuidString,
                 cityName: city.cityName,
                 cityEn: city.cityEn,
+                customName: city.customName,
                 countryCode: city.country,
                 timezoneId: city.timezoneId,
                 workStartMinutes: city.workHours.startMinutes,
@@ -93,8 +77,6 @@ private actor WidgetSnapshotPublisher {
         snapshots: [CityRecordSnapshot],
         localTimezoneId: String,
         usesSystemTimezone: Bool,
-        currentCityName: String?,
-        currentCityEn: String?,
         use24Hour: Bool,
         themeMode: WidgetThemeMode?,
         widgetTheme: ThemeStyleConfiguration
@@ -103,8 +85,6 @@ private actor WidgetSnapshotPublisher {
             snapshots: snapshots,
             localTimezoneId: localTimezoneId,
             usesSystemTimezone: usesSystemTimezone,
-            currentCityName: currentCityName,
-            currentCityEn: currentCityEn,
             use24Hour: use24Hour,
             themeMode: themeMode,
             widgetTheme: widgetTheme

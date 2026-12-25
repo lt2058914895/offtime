@@ -8,7 +8,7 @@ final class CityRepositoryTests: XCTestCase {
     private var repository: CityRepository!
 
     override func setUpWithError() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
@@ -73,29 +73,106 @@ final class CityRepositoryTests: XCTestCase {
         XCTAssertEqual(migrated.workdayMaskRaw, Workweek.everyDay.rawValue)
     }
 
-    func testDuplicateAddDoesNotCreateAnotherRecord() async throws {
-        try await repository.addCity(
+    func testAddingSameRealCityTwiceCreatesIndependentRecords() async throws {
+        let first = try await repository.addCity(
             cityName: "上海",
             cityEn: "Shanghai",
             timezoneId: "Asia/Shanghai",
             country: "CN"
         )
 
-        do {
-            try await repository.addCity(
-                cityName: "上海市",
-                cityEn: "shanghai",
-                timezoneId: "Asia/Shanghai",
-                country: "CN"
-            )
-            XCTFail("Duplicate city must be rejected")
-        } catch {
-            XCTAssertEqual(error as? CityError, .alreadyExists)
-        }
+        let second = try await repository.addCity(
+            cityName: "上海市",
+            cityEn: "shanghai",
+            timezoneId: "Asia/Shanghai",
+            country: "CN",
+            customName: "上海办公室"
+        )
 
         let loaded = try await repository.loadSnapshot()
-        XCTAssertEqual(loaded.cities.count, 1)
-        XCTAssertEqual(loaded.cities.first?.cityName, "上海")
+        XCTAssertEqual(loaded.cities.count, 2)
+        XCTAssertNotEqual(loaded.cities[0].id, loaded.cities[1].id)
+        XCTAssertEqual(loaded.cities.map(\.sortIndex), [0, 1])
+        XCTAssertEqual(
+            CityIdentity.key(
+                cityEn: loaded.cities[0].cityEn,
+                timezoneId: loaded.cities[0].timezoneId
+            ),
+            CityIdentity.key(
+                cityEn: loaded.cities[1].cityEn,
+                timezoneId: loaded.cities[1].timezoneId
+            )
+        )
+        XCTAssertEqual(loaded.cities[1].customName, "上海办公室")
+        XCTAssertGreaterThan(second.revision, first.revision)
+    }
+
+    func testCustomNameIsNormalizedWhenAddingACity() async throws {
+        let collapsed = try await repository.addCity(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            country: "CN",
+            customName: "  上海    办公室  "
+        )
+        XCTAssertEqual(collapsed.cities.first?.customName, "上海 办公室")
+
+        let blank = try await repository.addCity(
+            cityName: "东京",
+            cityEn: "Tokyo",
+            timezoneId: "Asia/Tokyo",
+            country: "JP",
+            customName: " \n\t "
+        )
+        XCTAssertNil(blank.cities.last?.customName)
+
+        let longName = String(repeating: "城", count: 40)
+        let truncated = try await repository.addCity(
+            cityName: "伦敦",
+            cityEn: "London",
+            timezoneId: "Europe/London",
+            country: "GB",
+            customName: longName
+        )
+        XCTAssertEqual(
+            truncated.cities.last?.customName,
+            String(repeating: "城", count: CityDisplay.maxCustomNameLength)
+        )
+    }
+
+    func testUpdateCustomNamePersistsNormalizedValueAndSkipsNoOpRevision() async throws {
+        let added = try await repository.addCity(
+            cityName: "纽约",
+            cityEn: "New York",
+            timezoneId: "America/New_York",
+            country: "US"
+        )
+        let cityID = try XCTUnwrap(added.cities.first?.id)
+
+        let updated = try await repository.updateCustomName(
+            id: cityID,
+            customName: "  纽约   团队 "
+        )
+        XCTAssertEqual(updated.cities.first?.customName, "纽约 团队")
+        XCTAssertGreaterThan(updated.revision, added.revision)
+
+        let unchanged = try await repository.updateCustomName(
+            id: cityID,
+            customName: "纽约 团队"
+        )
+        XCTAssertEqual(unchanged.cities, updated.cities)
+        XCTAssertEqual(unchanged.revision, updated.revision)
+
+        let cleared = try await repository.updateCustomName(
+            id: cityID,
+            customName: "   "
+        )
+        XCTAssertNil(cleared.cities.first?.customName)
+        XCTAssertGreaterThan(cleared.revision, unchanged.revision)
+
+        let loaded = try await repository.loadSnapshot()
+        XCTAssertNil(loaded.cities.first?.customName)
+        XCTAssertEqual(loaded.revision, cleared.revision)
     }
 
     func testInvalidReorderDoesNotPartiallyChangeOrder() async throws {

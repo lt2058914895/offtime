@@ -1402,16 +1402,110 @@ final class CityReminderServiceTests: XCTestCase {
         XCTAssertNotNil(refreshedRequest.content.sound)
     }
 
+    func testRescheduleAfterCustomNameChangeUpdatesNotificationTitle() async throws {
+        let mock = MockNotificationCenter()
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container
+        )
+        let cityID = insertCity(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai"
+        )
+        _ = try await service.addReminder(
+            cityID: cityID,
+            cityName: "上海",
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 0,
+            weekdayPolicy: .everyDay,
+            targetTimezoneId: "Asia/Tokyo",
+            targetHour: 10,
+            targetMinute: 0
+        )
+
+        let city = try XCTUnwrap(
+            try context.fetch(FetchDescriptor<CityModel>())
+                .first(where: { $0.id == cityID })
+        )
+        city.customName = "妈妈"
+        try context.save()
+        await service.rescheduleReminders(
+            for: cityID,
+            notificationTitle: "妈妈"
+        )
+
+        XCTAssertEqual(mock.requests.first?.content.title, "妈妈")
+
+        city.customName = nil
+        try context.save()
+        let realCityTitle = CityDisplay.primaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn
+        )
+        await service.rescheduleReminders(
+            for: cityID,
+            notificationTitle: realCityTitle
+        )
+
+        XCTAssertEqual(mock.requests.first?.content.title, realCityTitle)
+    }
+
+    func testSynchronizeRefreshesNotificationAfterCustomNameChange() async throws {
+        let cityID = insertCity(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            customName: "妈妈"
+        )
+        let mock = MockNotificationCenter()
+        let service = CityReminderService(
+            notificationCenter: mock,
+            modelContainer: container
+        )
+        _ = try await service.addReminder(
+            cityID: cityID,
+            cityName: "上海",
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 0,
+            weekdayPolicy: .everyDay,
+            targetTimezoneId: "Asia/Tokyo",
+            targetHour: 10,
+            targetMinute: 0
+        )
+
+        let scheduledRequest = try XCTUnwrap(mock.requests.first)
+        let staleContent = try XCTUnwrap(
+            scheduledRequest.content.mutableCopy() as? UNMutableNotificationContent
+        )
+        staleContent.title = "旧标题"
+        mock.requests = [
+            UNNotificationRequest(
+                identifier: scheduledRequest.identifier,
+                content: staleContent,
+                trigger: scheduledRequest.trigger
+            )
+        ]
+
+        await service.synchronize()
+
+        XCTAssertEqual(mock.requests.first?.content.title, "妈妈")
+    }
+
     @discardableResult
     private func insertCity(
         cityName: String,
         cityEn: String,
         timezoneId: String,
+        customName: String? = nil,
         workdays: Workweek = .mondayToFriday
     ) -> UUID {
         let city = CityModel(
             cityName: cityName,
             cityEn: cityEn,
+            customName: customName,
             timezoneId: timezoneId,
             workdayMaskRaw: workdays.rawValue
         )

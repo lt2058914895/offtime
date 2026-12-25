@@ -9,6 +9,7 @@
 // MARK: - Common
 "common.loading" = "Loading…";
 "common.cancel" = "Cancel";
+"common.save" = "Save";
 "common.done" = "Done";
 "common.clear" = "Clear";
 "common.delete" = "Delete";
@@ -48,7 +49,6 @@
 "clock.reorder.hint.suffix" = "on the right to drag and reorder";
 "clock.reorder.hint.ipad" = "Touch and hold a city card to drag and reorder";
 "clock.reorder.failed" = "Reorder failed";
-"clock.city.exists" = "City already exists";
 "clock.add.failed" = "Failed to add city";
 "clock.delete.failed" = "Failed to delete city";
 "clock.load.failed.title" = "Unable to Load Cities";
@@ -140,7 +140,12 @@
 
 // MARK: - City Picker
 "city.picker.title" = "Add City";
+"city.customName.placeholder" = "e.g. Mom, London office";
+"city.customName.edit" = "Edit display name";
+"city.customName.saved" = "Display name updated";
+"city.customName.save.failed" = "Couldn’t save display name";
 "city.selector.title" = "Select City";
+"city.selector.saved" = "Saved Cities";
 "city.selector.use.system.timezone" = "Use Device Time Zone";
 "city.search.placeholder" = "Search city, country, or region";
 "city.search.country" = "Countries";
@@ -152,8 +157,6 @@
 "city.no.results" = "No cities found";
 "city.hint.add" = "Add this city";
 "city.hint.select" = "Select this city";
-"city.current.badge" = "Local city";
-"city.current.hint" = "Your local city doesn't need to be added as a target city";
 "city.try.different" = "Try different search terms";
 "city.data.not.found" = "City data file not found";
 "city.usage.favorites" = "Favorites";

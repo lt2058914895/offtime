@@ -9,6 +9,7 @@
 // MARK: - Common
 "common.loading" = "読み込み中…";
 "common.cancel" = "キャンセル";
+"common.save" = "保存";
 "common.done" = "完了";
 "common.clear" = "消去";
 "common.delete" = "削除";
@@ -48,7 +49,6 @@
 "clock.reorder.hint.suffix" = "長押ししてドラッグすると並べ替えられます";
 "clock.reorder.hint.ipad" = "都市カードを長押ししてドラッグすると並べ替えられます";
 "clock.reorder.failed" = "並べ替えに失敗しました";
-"clock.city.exists" = "この都市はすでに追加されています";
 "clock.add.failed" = "都市を追加できませんでした";
 "clock.delete.failed" = "都市を削除できませんでした";
 "clock.load.failed.title" = "都市を読み込めません";
@@ -140,7 +140,12 @@
 
 // MARK: - City Picker
 "city.picker.title" = "都市を追加";
+"city.customName.placeholder" = "例：母、ロンドンのオフィス";
+"city.customName.edit" = "表示名を編集";
+"city.customName.saved" = "表示名を更新しました";
+"city.customName.save.failed" = "表示名を保存できませんでした";
 "city.selector.title" = "都市を選択";
+"city.selector.saved" = "保存済みの都市";
 "city.selector.use.system.timezone" = "デバイスのタイムゾーンを使用";
 "city.search.placeholder" = "都市、国、地域を検索";
 "city.search.country" = "国";
@@ -152,8 +157,6 @@
 "city.no.results" = "都市が見つかりません";
 "city.hint.add" = "この都市を追加";
 "city.hint.select" = "この都市を選択";
-"city.current.badge" = "現在の都市";
-"city.current.hint" = "現在の都市を対象都市として追加する必要はありません";
 "city.try.different" = "別のキーワードをお試しください";
 "city.data.not.found" = "都市データファイルが見つかりません";
 "city.usage.favorites" = "お気に入り";

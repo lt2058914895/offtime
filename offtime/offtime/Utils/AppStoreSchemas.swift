@@ -328,9 +328,183 @@ enum AppStoreSchemaV2: VersionedSchema {
     }
 }
 
-/// 当前版本持久化结构：新增周期会议字段。
+/// 3.0 的持久化结构：周期会议字段。字段必须冻结，不能引用继续演进的运行时模型。
 enum AppStoreSchemaV3: VersionedSchema {
     static var versionIdentifier: Schema.Version { Schema.Version(3, 0, 0) }
+
+    static var models: [any PersistentModel.Type] {
+        [CityModel.self, MeetingModel.self, ReminderModel.self]
+    }
+
+    @Model
+    final class CityModel {
+        var id: UUID
+        var cityName: String
+        var cityEn: String
+        var timezoneId: String
+        var country: String = ""
+        var sortIndex: Int
+        var workStartHour: Int = 8
+        var workEndHour: Int = 22
+        var localWorkStart: Int = 8
+        var localWorkEnd: Int = 22
+        var workStartMinutes: Int?
+        var workEndMinutes: Int?
+        var localWorkStartMinutes: Int?
+        var localWorkEndMinutes: Int?
+        var workdayMaskRaw: Int?
+
+        init(
+            id: UUID = UUID(),
+            cityName: String,
+            cityEn: String,
+            timezoneId: String,
+            country: String = "",
+            sortIndex: Int = 0,
+            workStartHour: Int = 8,
+            workEndHour: Int = 22,
+            localWorkStart: Int = 8,
+            localWorkEnd: Int = 22,
+            workStartMinutes: Int? = nil,
+            workEndMinutes: Int? = nil,
+            localWorkStartMinutes: Int? = nil,
+            localWorkEndMinutes: Int? = nil,
+            workdayMaskRaw: Int? = nil
+        ) {
+            self.id = id
+            self.cityName = cityName
+            self.cityEn = cityEn
+            self.timezoneId = timezoneId
+            self.country = country
+            self.sortIndex = sortIndex
+            self.workStartHour = workStartHour
+            self.workEndHour = workEndHour
+            self.localWorkStart = localWorkStart
+            self.localWorkEnd = localWorkEnd
+            self.workStartMinutes = workStartMinutes
+            self.workEndMinutes = workEndMinutes
+            self.localWorkStartMinutes = localWorkStartMinutes
+            self.localWorkEndMinutes = localWorkEndMinutes
+            self.workdayMaskRaw = workdayMaskRaw
+        }
+    }
+
+    @Model
+    final class MeetingModel {
+        var id: UUID
+        var startDate: Date
+        var durationMinutes: Int
+        var localTimezoneId: String
+        var participantNames: [String]
+        var participantEnNames: [String]
+        var participantTimezoneIds: [String]?
+        var createdAt: Date
+        var title: String?
+        var notes: String?
+        var reminderLeadTimeMinutes: Int?
+        var scheduleSourceRaw: String?
+        var notificationIdentifier: String?
+        var calendarIntegrationKey: String?
+        var recurrenceFrequencyRaw: String?
+        var recurrenceAnchorTimezoneId: String?
+        var recurrenceEndDate: Date?
+
+        init(
+            id: UUID = UUID(),
+            startDate: Date,
+            durationMinutes: Int,
+            localTimezoneId: String,
+            participantNames: [String],
+            participantEnNames: [String] = [],
+            participantTimezoneIds: [String]? = nil,
+            createdAt: Date = Date(),
+            title: String? = nil,
+            notes: String? = nil,
+            reminderLeadTimeMinutes: Int? = nil,
+            scheduleSourceRaw: String? = "inAppReminder",
+            notificationIdentifier: String? = nil,
+            calendarIntegrationKey: String? = nil,
+            recurrenceFrequencyRaw: String? = nil,
+            recurrenceAnchorTimezoneId: String? = nil,
+            recurrenceEndDate: Date? = nil
+        ) {
+            self.id = id
+            self.startDate = startDate
+            self.durationMinutes = durationMinutes
+            self.localTimezoneId = localTimezoneId
+            self.participantNames = participantNames
+            self.participantEnNames = participantEnNames
+            self.participantTimezoneIds = participantTimezoneIds
+            self.createdAt = createdAt
+            self.title = title
+            self.notes = notes
+            self.reminderLeadTimeMinutes = reminderLeadTimeMinutes
+            self.scheduleSourceRaw = scheduleSourceRaw
+            self.notificationIdentifier = notificationIdentifier
+            self.calendarIntegrationKey = calendarIntegrationKey
+            self.recurrenceFrequencyRaw = recurrenceFrequencyRaw
+            self.recurrenceAnchorTimezoneId = recurrenceAnchorTimezoneId
+            self.recurrenceEndDate = recurrenceEndDate
+        }
+    }
+
+    @Model
+    final class ReminderModel {
+        var id: UUID
+        var cityID: UUID
+        var cityName: String
+        var timezoneId: String
+        var hour: Int
+        var minute: Int
+        var weekdaysOnly: Bool
+        var weekdayPolicyRaw: String?
+        var targetTimezoneId: String
+        var targetHour: Int
+        var targetMinute: Int
+        var isPaused: Bool = false
+        var triggerCityName: String?
+        var triggerCityEn: String?
+        var createdAt: Date
+
+        init(
+            id: UUID = UUID(),
+            cityID: UUID,
+            cityName: String,
+            timezoneId: String,
+            hour: Int,
+            minute: Int,
+            weekdaysOnly: Bool,
+            weekdayPolicyRaw: String?,
+            targetTimezoneId: String,
+            targetHour: Int,
+            targetMinute: Int,
+            isPaused: Bool = false,
+            triggerCityName: String? = nil,
+            triggerCityEn: String? = nil,
+            createdAt: Date = Date()
+        ) {
+            self.id = id
+            self.cityID = cityID
+            self.cityName = cityName
+            self.timezoneId = timezoneId
+            self.hour = hour
+            self.minute = minute
+            self.weekdaysOnly = weekdaysOnly
+            self.weekdayPolicyRaw = weekdayPolicyRaw
+            self.targetTimezoneId = targetTimezoneId
+            self.targetHour = targetHour
+            self.targetMinute = targetMinute
+            self.isPaused = isPaused
+            self.triggerCityName = triggerCityName
+            self.triggerCityEn = triggerCityEn
+            self.createdAt = createdAt
+        }
+    }
+}
+
+/// 当前版本持久化结构：新增城市自定义称呼、日程参与者称呼和本地参与者标记。
+enum AppStoreSchemaV4: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(4, 0, 0) }
 
     static var models: [any PersistentModel.Type] {
         [CityModel.self, MeetingModel.self, ReminderModel.self]
@@ -339,7 +513,12 @@ enum AppStoreSchemaV3: VersionedSchema {
 
 enum AppStoreMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AppStoreSchemaV1.self, AppStoreSchemaV2.self, AppStoreSchemaV3.self]
+        [
+            AppStoreSchemaV1.self,
+            AppStoreSchemaV2.self,
+            AppStoreSchemaV3.self,
+            AppStoreSchemaV4.self
+        ]
     }
 
     static var stages: [MigrationStage] {
@@ -351,6 +530,10 @@ enum AppStoreMigrationPlan: SchemaMigrationPlan {
             .lightweight(
                 fromVersion: AppStoreSchemaV2.self,
                 toVersion: AppStoreSchemaV3.self
+            ),
+            .lightweight(
+                fromVersion: AppStoreSchemaV3.self,
+                toVersion: AppStoreSchemaV4.self
             )
         ]
     }

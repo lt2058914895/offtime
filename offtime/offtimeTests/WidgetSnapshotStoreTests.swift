@@ -13,6 +13,7 @@ final class WidgetSnapshotStoreTests: XCTestCase {
 
     private func makeSnapshot(
         cityNames: [String],
+        customNames: [String?] = [],
         use24Hour: Bool = true,
         localTimezoneId: String = "Asia/Shanghai",
         usesSystemTimezone: Bool = false,
@@ -20,11 +21,12 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         widgetTheme: ThemeStyleConfiguration? = nil,
         updatedAt: Date = Date()
     ) -> WidgetSnapshot {
-        let cities = cityNames.map { name in
+        let cities = cityNames.enumerated().map { index, name in
             WidgetCitySnapshot(
                 id: name,
                 cityName: name,
                 cityEn: name,
+                customName: customNames.indices.contains(index) ? customNames[index] : nil,
                 countryCode: "",
                 timezoneId: "Asia/Shanghai",
                 workStartHour: 9,
@@ -85,6 +87,19 @@ final class WidgetSnapshotStoreTests: XCTestCase {
                 backgroundColor: nil
             )
         )))
+    }
+
+    func testHasSameContentDetectsCustomNameChange() {
+        let before = makeSnapshot(
+            cityNames: ["上海"],
+            customNames: ["家"]
+        )
+        let after = makeSnapshot(
+            cityNames: ["上海"],
+            customNames: ["公司"]
+        )
+
+        XCTAssertFalse(before.hasSameContent(as: after))
     }
 
     func testDecodeSupportsSnapshotsWithoutTheme() throws {
@@ -163,6 +178,20 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         let city = try XCTUnwrap(snapshot.cities.first)
         XCTAssertEqual(city.workStartMinutes, 8 * 60)
         XCTAssertEqual(city.workEndMinutes, 17 * 60)
+        XCTAssertNil(city.customName)
+    }
+
+    func testCustomNameRoundTripsThroughJSON() throws {
+        let snapshot = makeSnapshot(
+            cityNames: ["上海"],
+            customNames: ["  家  人  "]
+        )
+
+        let data = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
+
+        XCTAssertEqual(decoded.cities.first?.customName, "家 人")
+        XCTAssertTrue(decoded.hasSameContent(as: snapshot))
     }
 
     // MARK: - 文件读写

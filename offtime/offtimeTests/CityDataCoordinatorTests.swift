@@ -9,7 +9,7 @@ final class CityDataCoordinatorTests: XCTestCase {
     private var coordinator: CityDataCoordinator!
 
     override func setUpWithError() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
@@ -77,6 +77,39 @@ final class CityDataCoordinatorTests: XCTestCase {
 
         XCTAssertFalse(changed)
         XCTAssertEqual(publishedRevisionCount, 0)
+    }
+
+    func testUpdateCustomNamePublishesOnlyWhenTheNormalizedValueChanges() async throws {
+        await coordinator.loadIfNeeded()
+        try await coordinator.addCity(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            country: "CN"
+        )
+        let city = try XCTUnwrap(coordinator.cities.first)
+        let revisionBeforeUpdate = coordinator.revision
+        var publishedSnapshots: [[CityRecordSnapshot]] = []
+        coordinator.onCommitted = { publishedSnapshots.append($0) }
+
+        try await coordinator.updateCustomName(
+            id: city.id,
+            customName: "  上海   团队 "
+        )
+
+        XCTAssertEqual(coordinator.cities.first?.customName, "上海 团队")
+        XCTAssertGreaterThan(coordinator.revision, revisionBeforeUpdate)
+        XCTAssertEqual(publishedSnapshots.count, 1)
+        XCTAssertEqual(publishedSnapshots.last, coordinator.cities)
+
+        let revisionAfterUpdate = coordinator.revision
+        try await coordinator.updateCustomName(
+            id: city.id,
+            customName: "上海 团队"
+        )
+
+        XCTAssertEqual(coordinator.revision, revisionAfterUpdate)
+        XCTAssertEqual(publishedSnapshots.count, 1)
     }
 
     func testFailedInitialLoadCanRetryAfterRepositoryIsConfigured() async {

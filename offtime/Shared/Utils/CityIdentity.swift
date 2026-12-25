@@ -56,20 +56,61 @@ nonisolated enum CityIdentity {
 /// 城市名本地化显示工具：根据 App 当前语言动态选择主/副显示名。
 /// 中文环境 → cityName 为主、cityEn 为副；非中文环境 → cityEn 为主、cityName 为副。
 enum CityDisplay {
+    static let maxCustomNameLength = 30
+
     /// App 实际使用的本地化语言是否为中文。
     /// 进程内只解析一次：`preferredLocalizations` 每次都要访问 bundle，
     /// 小组件渲染大尺寸时一行会调用两次（主名 + 副名），6 行就是十几次。
     static let isChineseLocale: Bool = AppLocalization.languageIdentifier.hasPrefix("zh")
 
-    /// 主显示名：中文环境返回 cityName，非中文环境返回 cityEn
-    static func primaryName(cityName: String, cityEn: String) -> String {
-        isChineseLocale ? cityName : cityEn
+    /// 自定义称呼只保留单行文本：折叠连续空白，并限制最多 30 个字符。
+    nonisolated static func normalizedCustomName(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let collapsed = value
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        guard !collapsed.isEmpty else { return nil }
+        return String(collapsed.prefix(maxCustomNameLength))
     }
 
-    /// 副显示名：仅中文环境下返回英文名作为副名；非中文环境返回 nil（只显示英文名）
-    static func secondaryName(cityName: String, cityEn: String) -> String? {
+    /// 主显示名：有自定义称呼时以称呼为主，否则按当前语言显示真实城市名。
+    static func primaryName(
+        cityName: String,
+        cityEn: String,
+        customName: String? = nil
+    ) -> String {
+        if let customName = normalizedCustomName(customName) {
+            return customName
+        }
+        return isChineseLocale ? cityName : cityEn
+    }
+
+    /// 副显示名：有自定义称呼时展示真实城市名；否则沿用中英文环境规则。
+    static func secondaryName(
+        cityName: String,
+        cityEn: String,
+        customName: String? = nil
+    ) -> String? {
+        if let customName = normalizedCustomName(customName) {
+            let realName = isChineseLocale ? cityName : cityEn
+            return realName == customName ? nil : realName
+        }
         guard isChineseLocale, cityName != cityEn else { return nil }
         return cityEn
+    }
+
+    /// 需要同时识别记录和真实城市的场景，例如参与者、分享与导出。
+    static func combinedName(
+        cityName: String,
+        cityEn: String,
+        customName: String? = nil
+    ) -> String {
+        guard let customName = normalizedCustomName(customName) else {
+            return primaryName(cityName: cityName, cityEn: cityEn)
+        }
+        let realName = isChineseLocale ? cityName : cityEn
+        guard realName != customName else { return customName }
+        return "\(customName) · \(realName)"
     }
 }
 

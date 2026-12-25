@@ -63,14 +63,28 @@ final class CityDataCoordinator: ObservableObject {
         cityName: String,
         cityEn: String,
         timezoneId: String,
-        country: String
+        country: String,
+        customName: String? = nil
     ) async throws {
         let repository = try requireRepository()
         let batch = try await repository.addCity(
             cityName: cityName,
             cityEn: cityEn,
             timezoneId: timezoneId,
-            country: country
+            country: country,
+            customName: customName
+        )
+        applyCommitted(batch)
+    }
+
+    func updateCustomName(
+        id: UUID,
+        customName: String?
+    ) async throws {
+        let repository = try requireRepository()
+        let batch = try await repository.updateCustomName(
+            id: id,
+            customName: customName
         )
         applyCommitted(batch)
     }
@@ -107,13 +121,6 @@ final class CityDataCoordinator: ObservableObject {
         )
         applyCommitted(result.batch)
         return result.workdaysChanged
-    }
-
-    func containsCity(cityEn: String, timezoneId: String) -> Bool {
-        let key = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
-        return cities.contains {
-            CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId) == key
-        }
     }
 
     func dismissError() {

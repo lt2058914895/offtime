@@ -392,6 +392,7 @@ struct CustomThemeSettingsView: View {
                 id: city.id.uuidString,
                 cityName: city.cityName,
                 cityEn: city.cityEn,
+                customName: city.customName,
                 countryCode: city.country,
                 timezoneId: city.timezoneId,
                 workStartMinutes: workHours.startMinutes,

@@ -490,8 +490,18 @@ struct MeetingListView: View {
             return customTitle
         }
 
-        let cityNames = meeting.participantNames.filter {
-            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let cityNames = meeting.participantNames.enumerated().compactMap { index, cityName -> String? in
+            guard !cityName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            let cityEn = index < meeting.participantEnNames.count
+                ? meeting.participantEnNames[index]
+                : cityName
+            return CityDisplay.primaryName(
+                cityName: cityName,
+                cityEn: cityEn,
+                customName: meeting.participantCustomName(at: index)
+            )
         }
         if !cityNames.isEmpty {
             return cityNames.joined(
@@ -564,7 +574,13 @@ struct MeetingListView: View {
     ) -> some View {
         let cityName = CityDisplay.primaryName(
             cityName: participant.cityName,
-            cityEn: participant.cityEn
+            cityEn: participant.cityEn,
+            customName: participant.customName
+        )
+        let secondaryCityName = CityDisplay.secondaryName(
+            cityName: participant.cityName,
+            cityEn: participant.cityEn,
+            customName: participant.customName
         )
         let dateTime = participant.timezoneId.flatMap { timezoneId -> (date: String, time: String)? in
             guard TimeZone(identifier: timezoneId) != nil else { return nil }
@@ -572,12 +588,21 @@ struct MeetingListView: View {
         }
 
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(cityName)
-                .font(.subheadline.weight(.medium))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .layoutPriority(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(cityName)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let secondaryCityName {
+                    Text(secondaryCityName)
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .layoutPriority(1)
 
             Spacer(minLength: 8)
 
@@ -646,7 +671,9 @@ struct MeetingListView: View {
                     cityEn: index < meeting.participantEnNames.count
                         ? meeting.participantEnNames[index]
                         : cityName,
-                    timezoneId: storedTimezoneIds[index]
+                    timezoneId: storedTimezoneIds[index],
+                    customName: meeting.participantCustomName(at: index),
+                    isLocal: meeting.isLocalParticipant(at: index)
                 )
             }
         }
@@ -709,7 +736,9 @@ struct MeetingListView: View {
             return MeetingCalendarParticipant(
                 cityName: cityName,
                 cityEn: cityEn,
-                timezoneId: resolvedTimezoneId
+                timezoneId: resolvedTimezoneId,
+                customName: meeting.participantCustomName(at: index),
+                isLocal: meeting.isLocalParticipant(at: index)
             )
         }
     }

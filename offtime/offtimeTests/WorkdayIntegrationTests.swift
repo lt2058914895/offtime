@@ -350,8 +350,6 @@ final class WorkdayIntegrationTests: XCTestCase {
         let overlap = viewModel.getWorkingHoursOverlap(
             city: currentCity,
             localTimezoneId: "Asia/Shanghai",
-            localCityName: "上海",
-            localCityEn: "Shanghai",
             localWorkHours: WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60),
             localWorkdays: .mondayToSaturday
         )
@@ -368,8 +366,6 @@ final class WorkdayIntegrationTests: XCTestCase {
         let otherOverlap = viewModel.getWorkingHoursOverlap(
             city: otherCity,
             localTimezoneId: "Asia/Shanghai",
-            localCityName: "上海",
-            localCityEn: "Shanghai",
             localWorkHours: WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60),
             localWorkdays: .mondayToSaturday
         )
@@ -461,7 +457,7 @@ final class WorkdayIntegrationTests: XCTestCase {
             localWorkEndMinutes: 17 * 60,
             workdayMaskRaw: Workweek.mondayToFriday.rawValue
         )
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         let container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]

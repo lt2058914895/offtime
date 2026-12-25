@@ -333,7 +333,7 @@ enum CityReminderScheduler {
 
 @MainActor
 final class CityReminderService {
-    private static let scheduleVersion = 9
+    private static let scheduleVersion = 10
     /// 为会议提醒预留配额，避免城市提醒占满系统允许的待发通知。
     private static let maxCityNotificationRequests = 48
     private static let notificationQueue = SerialAsyncQueue()
@@ -617,6 +617,7 @@ final class CityReminderService {
                 fallbackHour: reminder.targetHour,
                 fallbackMinute: reminder.targetMinute
             )
+            let expectedTitle = notificationTitle(for: reminder)
             let reminderRequests = requests.filter {
                 $0.identifier.hasPrefix("\(reminder.id)-")
             }
@@ -626,6 +627,7 @@ final class CityReminderService {
                     || ($0.content.userInfo["localization"] as? String) != Self.localizationIdentifier
                     || ($0.content.userInfo["reminderSoundFingerprint"] as? String)
                         != expectedSoundFingerprint
+                    || $0.content.title != expectedTitle
                     || $0.content.body != expectedBody
             }
             if expectedIdentifiers != scheduledIdentifiers || needsContentRefresh {
@@ -643,6 +645,54 @@ final class CityReminderService {
             try await cleanupOrphanedReminders()
         } catch {
             report.failures.append(error.localizedDescription)
+        }
+        return report
+    }
+
+    /// 单条城市记录改动称呼后，仅重排该记录下启用中的提醒，确保通知标题同步更新。
+    @discardableResult
+    func rescheduleReminders(
+        for cityID: UUID,
+        notificationTitle: String
+    ) async -> ReminderSchedulingReport {
+        await serializedNonThrowing {
+            await self.rescheduleRemindersForCityTransaction(
+                cityID: cityID,
+                notificationTitle: notificationTitle
+            )
+        }
+    }
+
+    private func rescheduleRemindersForCityTransaction(
+        cityID: UUID,
+        notificationTitle: String
+    ) async -> ReminderSchedulingReport {
+        var report = ReminderSchedulingReport()
+        guard await isNotificationDeliveryAvailable() else {
+            report.skippedForAuthorization = true
+            return report
+        }
+
+        let reminders: [CityReminderGroup]
+        do {
+            reminders = try await allReminders()
+        } catch {
+            report.failures.append(error.localizedDescription)
+            return report
+        }
+
+        for reminder in reminders where reminder.cityID == cityID && !reminder.isPaused {
+            do {
+                try await schedule(
+                    reminder,
+                    notificationTitle: notificationTitle,
+                    requestAuthorization: false
+                )
+                report.scheduledCount += 1
+            } catch {
+                await cancelScheduleIfRuleInvalid(error, reminderID: reminder.id)
+                record(error, in: &report)
+            }
         }
         return report
     }
@@ -836,6 +886,7 @@ final class CityReminderService {
 
     private func schedule(
         _ reminder: CityReminderGroup,
+        notificationTitle titleOverride: String? = nil,
         requestAuthorization: Bool = true
     ) async throws {
         guard !reminder.isPaused else {
@@ -867,15 +918,7 @@ final class CityReminderService {
         let targetClock = targetClockTime(for: reminder, at: nextOccurrence)
 
         let content = UNMutableNotificationContent()
-        let city = cityModel(withID: reminder.cityID)
-        let matchedCity = CityService.matchCity(
-            cityName: reminder.cityName,
-            timezoneId: reminder.targetTimezoneId
-        )
-        content.title = CityDisplay.primaryName(
-            cityName: reminder.cityName,
-            cityEn: city?.cityEn ?? matchedCity.en
-        )
+        content.title = titleOverride ?? notificationTitle(for: reminder)
         content.body = notificationBody(
             targetTimezoneId: reminder.targetTimezoneId,
             targetDate: nextOccurrence,
@@ -1222,6 +1265,19 @@ final class CityReminderService {
         return String(
             format: String(localized: "city.reminder.contactable.body"),
             formatter.string(from: targetDate)
+        )
+    }
+
+    private func notificationTitle(for reminder: CityReminderGroup) -> String {
+        let city = cityModel(withID: reminder.cityID)
+        let matchedCity = CityService.matchCity(
+            cityName: reminder.cityName,
+            timezoneId: reminder.targetTimezoneId
+        )
+        return CityDisplay.primaryName(
+            cityName: reminder.cityName,
+            cityEn: city?.cityEn ?? matchedCity.en,
+            customName: city?.customName
         )
     }
 }

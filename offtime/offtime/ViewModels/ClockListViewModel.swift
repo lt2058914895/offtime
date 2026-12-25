@@ -25,24 +25,11 @@ final class ClockListViewModel: ObservableObject {
     
     // MARK: - 管理模式批量选择
     
-    /// 时钟列表只展示目标城市。当前城市已有记录保留在数据库中，但暂时隐藏。
+    /// 世界时钟展示全部城市记录；同一条真实城市可以按不同称呼、作息独立存在。
     func visibleCities(
-        from cities: [CityRecordSnapshot],
-        currentLocation: CurrentLocation
+        from cities: [CityRecordSnapshot]
     ) -> [CityRecordSnapshot] {
-        guard case .city(let currentName, let currentEn, let currentTimezoneId) = currentLocation else {
-            return cities
-        }
-        return cities.filter { city in
-            !CityIdentity.isSameCity(
-                cityName: city.cityName,
-                cityEn: city.cityEn,
-                timezoneId: city.timezoneId,
-                otherCityName: currentName,
-                otherCityEn: currentEn,
-                otherTimezoneId: currentTimezoneId
-            )
-        }
+        cities
     }
     
     func toggleSelection(id: UUID) {
@@ -95,22 +82,11 @@ final class ClockListViewModel: ObservableObject {
     func getWorkingHoursOverlap(
         city: CityRecordSnapshot,
         localTimezoneId: String,
-        localCityName: String? = nil,
-        localCityEn: String? = nil,
         localWorkHours: WorkHours = AppSettings.storedLocalWorkHours,
         localWorkdays: Workweek = .default
     ) -> WorkingHoursOverlap {
-        let isCurrentCity = CityIdentity.isSameCity(
-            cityName: city.cityName,
-            cityEn: city.cityEn,
-            timezoneId: city.timezoneId,
-            otherCityName: localCityName,
-            otherCityEn: localCityEn,
-            otherTimezoneId: localTimezoneId
-        )
-        // 当前城市卡片的两侧都必须使用全局作息，避免城市模型中的旧配置覆盖全局设置。
-        let targetWorkHours = isCurrentCity ? localWorkHours : city.workHours
-        let targetWorkdays = isCurrentCity ? localWorkdays : city.workdays
+        let targetWorkHours = city.workHours
+        let targetWorkdays = city.workdays
         return timezoneService.getWorkingHoursOverlap(
             timezoneId: city.timezoneId,
             date: currentDate,
@@ -128,7 +104,11 @@ final class ClockListViewModel: ObservableObject {
         let time = getLocalTime(city: city)
         let date = getLocalDate(city: city)
         let weekday = getLocalWeekday(city: city)
-        let name = CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn)
+        let name = CityDisplay.primaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: city.customName
+        )
         return [name, date, weekday, time]
             .filter { !$0.isEmpty }
             .joined(separator: " ")

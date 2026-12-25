@@ -11,6 +11,8 @@ struct CityDetailView: View {
     @State private var processingReminderSlots: Set<Int> = []
     @State private var reminderToastMessage: String?
     @State private var isTargetWorkweekExpanded = false
+    @State private var isShowingCustomNameEditor = false
+    @State private var customNameDraft = ""
 
     init(city: CityModel) {
         _viewModel = StateObject(wrappedValue: CityDetailViewModel(city: city))
@@ -32,7 +34,7 @@ struct CityDetailView: View {
             )
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(CityDisplay.primaryName(cityName: viewModel.city.cityName, cityEn: viewModel.city.cityEn))
+        .navigationTitle(viewModel.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
@@ -42,6 +44,30 @@ struct CityDetailView: View {
                     accessibilityLabel: String(localized: "common.back"),
                     action: { dismiss() }
                 )
+            }
+            AppToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(viewModel.displayName)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    if let customNameCitySubtitle {
+                        Text(customNameCitySubtitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            AppToolbarItem(placement: .navigationBarTrailing) {
+                AppNavigationIconButton(
+                    systemImage: "square.and.pencil",
+                    accessibilityLabel: String(localized: "city.customName.edit")
+                ) {
+                    presentCustomNameEditor()
+                }
             }
         }
         .toolbar(.hidden, for: .tabBar)
@@ -84,6 +110,26 @@ struct CityDetailView: View {
             }
         }
         .toast(message: $reminderToastMessage)
+        .sheet(
+            isPresented: $isShowingCustomNameEditor
+        ) {
+            CityCustomNameEditorView(
+                text: $customNameDraft,
+                title: String(localized: "city.customName.edit"),
+                cityDisplayName: CityDisplay.primaryName(
+                    cityName: viewModel.city.cityName,
+                    cityEn: viewModel.city.cityEn
+                ),
+                originalText: viewModel.customName,
+                onClear: clearCustomNameAction,
+                onCancel: {
+                    isShowingCustomNameEditor = false
+                },
+                onSave: {
+                    saveCustomName(customNameDraft)
+                }
+            )
+        }
     }
 
     private func applyLocalWorkSettings() {
@@ -108,10 +154,52 @@ struct CityDetailView: View {
     }
 
     private var targetCityDisplayName: String {
-        CityDisplay.primaryName(
+        viewModel.displayName
+    }
+
+    private var customNameCitySubtitle: String? {
+        guard CityDisplay.normalizedCustomName(viewModel.customName) != nil else {
+            return nil
+        }
+        return CityDisplay.secondaryName(
             cityName: viewModel.city.cityName,
-            cityEn: viewModel.city.cityEn
+            cityEn: viewModel.city.cityEn,
+            customName: viewModel.customName
         )
+    }
+
+    private var clearCustomNameAction: (() -> Void)? {
+        guard CityDisplay.normalizedCustomName(viewModel.customName) != nil else {
+            return nil
+        }
+        return { saveCustomName(nil) }
+    }
+
+    private func presentCustomNameEditor() {
+        customNameDraft = viewModel.customName ?? ""
+        isShowingCustomNameEditor = true
+    }
+
+    private func saveCustomName(_ value: String?) {
+        let normalizedValue = CityDisplay.normalizedCustomName(value)
+        let currentValue = CityDisplay.normalizedCustomName(viewModel.customName)
+        guard normalizedValue != currentValue else {
+            isShowingCustomNameEditor = false
+            return
+        }
+
+        isShowingCustomNameEditor = false
+        Task { @MainActor in
+            let saved = await viewModel.updateCustomName(
+                value,
+                using: cityDataCoordinator
+            )
+            reminderToastMessage = String(
+                localized: saved
+                    ? "city.customName.saved"
+                    : "city.customName.save.failed"
+            )
+        }
     }
 
     // MARK: - Target Contactable Hours
@@ -812,7 +900,8 @@ struct CityDetailView: View {
                 format: String(localized: "city.reminder.weekdays.single"),
                 CityDisplay.primaryName(
                     cityName: reminder.cityName,
-                    cityEn: viewModel.city.cityEn
+                    cityEn: viewModel.city.cityEn,
+                    customName: viewModel.customName
                 )
             )
         }

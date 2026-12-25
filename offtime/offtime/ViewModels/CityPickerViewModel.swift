@@ -378,7 +378,6 @@ final class CityPickerViewModel: ObservableObject {
     @Published var matchedCountries: [CountryMatch] = []
     @Published var selectedCountry: CountryMatch?
     @Published var selectedCountryCities: [CitySuggestion] = []
-    @Published var addedCityKeys: Set<String> = []
     @Published var viewState: ViewState = .loading
     @Published var errorMessage: String?
     @Published private(set) var isSearchPending = false
@@ -401,10 +400,6 @@ final class CityPickerViewModel: ObservableObject {
         var id: String { code }
     }
 
-    private let currentCityName: String?
-    private let currentCityEn: String?
-    private let currentTimezoneId: String?
-
     private var browseGroups: [CountryGroup] = []
     private var browseIndexLetters: [String] = []
     private var searchIndex = CitySearchIndex.empty
@@ -426,14 +421,8 @@ final class CityPickerViewModel: ObservableObject {
     }
 
     init(
-        currentCityName: String? = nil,
-        currentCityEn: String? = nil,
-        currentTimezoneId: String? = nil,
         usageStore: CityUsageStore? = nil
     ) {
-        self.currentCityName = currentCityName
-        self.currentCityEn = currentCityEn
-        self.currentTimezoneId = currentTimezoneId
         self.usageStore = usageStore ?? CityUsageStore()
     }
 
@@ -577,36 +566,6 @@ final class CityPickerViewModel: ObservableObject {
         searchText = match.name
     }
 
-
-    // MARK: - 已添加城市标记
-
-    func syncAddedCities(_ cities: [CityRecordSnapshot]) {
-        addedCityKeys = Set(cities.map {
-            CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId)
-        })
-    }
-
-    // MARK: - City Exists Check
-
-    func isCurrentCity(_ city: CitySuggestion) -> Bool {
-        guard currentCityName != nil || currentCityEn != nil else {
-            return false
-        }
-        return CityIdentity.isSameCity(
-            cityName: city.cityName,
-            cityEn: city.cityEn,
-            timezoneId: city.timezoneId,
-            otherCityName: currentCityName,
-            otherCityEn: currentCityEn,
-            otherTimezoneId: currentTimezoneId
-        )
-    }
-
-    func checkCityExists(cityEn: String, timezoneId: String) -> Bool {
-        let key = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
-        return addedCityKeys.contains(key)
-    }
-
     // MARK: - Recent & Favorite Cities
 
     func isFavorite(_ city: CitySuggestion) -> Bool {
@@ -621,6 +580,17 @@ final class CityPickerViewModel: ObservableObject {
     func recordUsage(_ city: CitySuggestion) {
         usageStore.recordUsage(city)
         refreshUsageCities()
+    }
+
+    /// 已保存城市记录可能带自定义称呼；常用/最近使用仍按真实城市身份记录。
+    func recordUsage(
+        cityName: String,
+        cityEn: String,
+        timezoneId: String
+    ) {
+        let key = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
+        guard let city = citiesByKey[key] else { return }
+        recordUsage(city)
     }
 
     private func refreshUsageCities() {

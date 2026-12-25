@@ -74,6 +74,25 @@ final class MeetingCalendarExportServiceTests: XCTestCase {
         XCTAssertFalse(summary.localizedCaseInsensitiveContains("OffTime"))
     }
 
+    func testCustomNameIsIncludedInSummary() {
+        let ics = MeetingCalendarExportService.makeICS(
+            event: event(participants: [
+                MeetingCalendarParticipant(
+                    cityName: "Shanghai",
+                    cityEn: "Shanghai",
+                    timezoneId: "Asia/Shanghai",
+                    customName: "客户"
+                )
+            ])
+        )
+        let summary = unfolded(ics)
+            .components(separatedBy: "\r\n")
+            .first { $0.hasPrefix("SUMMARY:") } ?? ""
+
+        XCTAssertTrue(summary.contains("客户"))
+        XCTAssertFalse(summary.contains("Shanghai"))
+    }
+
     func testSavedMeetingUIDRemainsStableAcrossExports() {
         let first = MeetingCalendarExportService.makeICS(event: event(uid: "stable-meeting"))
         let second = MeetingCalendarExportService.makeICS(event: event(uid: "stable-meeting"))
@@ -136,6 +155,26 @@ final class MeetingCalendarExportServiceTests: XCTestCase {
         XCTAssertFalse(description.contains("UTC+"))
         XCTAssertFalse(description.contains("UTC-"))
         XCTAssertEqual(description.components(separatedBy: "–").count, 3)
+    }
+
+    func testDescriptionIncludesCustomNameAndRealCity() {
+        let ics = MeetingCalendarExportService.makeICS(
+            event: event(participants: [
+                MeetingCalendarParticipant(
+                    cityName: "Shanghai",
+                    cityEn: "Shanghai",
+                    timezoneId: "Asia/Shanghai",
+                    customName: "客户"
+                )
+            ]),
+            locale: Locale(identifier: "zh_CN")
+        )
+        let description = unfolded(ics)
+            .components(separatedBy: "\r\n")
+            .first { $0.hasPrefix("DESCRIPTION:") } ?? ""
+
+        XCTAssertTrue(description.contains("客户 · Shanghai"))
+        XCTAssertTrue(description.contains("15:30–16:30"))
     }
 
     func testDescriptionFollowsLocaleAndTwelveHourClock() {
@@ -373,5 +412,22 @@ final class MeetingCalendarExportServiceTests: XCTestCase {
 
         XCTAssertEqual(saved.participantTimezoneIds, ["Asia/Shanghai", "Europe/London"])
         XCTAssertNil(legacy.participantTimezoneIds)
+        XCTAssertNil(legacy.participantCustomNames)
+    }
+
+    func testMeetingModelParticipantCustomNameReturnsNilForMissingIndex() {
+        let meeting = MeetingModel(
+            startDate: date("2026-11-07T07:30:00Z"),
+            durationMinutes: 60,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["Shanghai"],
+            participantEnNames: ["Shanghai"],
+            participantTimezoneIds: ["Asia/Shanghai"],
+            participantCustomNames: ["  客户  "]
+        )
+
+        XCTAssertEqual(meeting.participantCustomName(at: 0), "客户")
+        XCTAssertNil(meeting.participantCustomName(at: 1))
+        XCTAssertNil(meeting.participantCustomName(at: -1))
     }
 }

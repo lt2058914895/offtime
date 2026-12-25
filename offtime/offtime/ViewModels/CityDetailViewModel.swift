@@ -97,6 +97,7 @@ final class CityDetailViewModel: ObservableObject {
     @Published var reminders: [CityReminderGroup] = []
     @Published var reminderStatus: String?
     @Published private(set) var reminderStatusIsError = false
+    @Published private(set) var customName: String?
 
     let city: CityModel
     private let timezoneService = TimezoneService.shared
@@ -107,6 +108,7 @@ final class CityDetailViewModel: ObservableObject {
         reminderService: CityReminderService? = nil
     ) {
         self.city = city
+        self.customName = CityDisplay.normalizedCustomName(city.customName)
         self.reminderService = reminderService ?? CityReminderService(
             modelContainer: CityService.shared.modelContainer
         )
@@ -118,6 +120,14 @@ final class CityDetailViewModel: ObservableObject {
         self.localWorkEndMinutes = localWorkHours.endMinutes
         self.targetWorkdays = city.workdays
         self.localWorkdays = AppSettings.storedLocalWorkdays
+    }
+
+    var displayName: String {
+        CityDisplay.primaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: customName
+        )
     }
 
     func updateLocalSchedule(hours: WorkHours, workdays: Workweek) {
@@ -617,6 +627,44 @@ final class CityDetailViewModel: ObservableObject {
             return changed
         } catch {
             reminderStatus = String(localized: "detail.workdays.invalid")
+            reminderStatusIsError = true
+            return false
+        }
+    }
+
+    /// 保存单条城市记录的称呼；空值表示恢复真实城市名展示。
+    @discardableResult
+    func updateCustomName(
+        _ value: String?,
+        using coordinator: CityDataCoordinator
+    ) async -> Bool {
+        let normalizedName = CityDisplay.normalizedCustomName(value)
+        guard normalizedName != customName else { return true }
+        let notificationTitle = CityDisplay.primaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: normalizedName
+        )
+
+        do {
+            try await coordinator.updateCustomName(id: city.id, customName: normalizedName)
+            customName = normalizedName
+            city.customName = normalizedName
+
+            let report = await reminderService.rescheduleReminders(
+                for: city.id,
+                notificationTitle: notificationTitle
+            )
+            if let failure = report.failures.first {
+                reminderStatus = failure
+                reminderStatusIsError = true
+            } else {
+                reminderStatus = nil
+                reminderStatusIsError = false
+            }
+            return true
+        } catch {
+            reminderStatus = error.localizedDescription
             reminderStatusIsError = true
             return false
         }

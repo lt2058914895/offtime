@@ -198,7 +198,9 @@ final class MeetingLiveActivityService {
                     : cityName,
                 timezoneId: timezoneId.flatMap {
                     TimeZone(identifier: $0) != nil ? $0 : nil
-                }
+                },
+                customName: meeting.participantCustomName(at: index),
+                isLocal: meeting.isLocalParticipant(at: index)
             )
         }
 

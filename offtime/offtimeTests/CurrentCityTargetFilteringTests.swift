@@ -2,14 +2,25 @@ import XCTest
 @testable import offtime
 
 @MainActor
-final class CurrentCityTargetFilteringTests: XCTestCase {
-    func testClockListHidesCurrentCityButKeepsSameTimezoneTarget() {
+final class CityRecordPresentationTests: XCTestCase {
+    func testClockListShowsAllRecordsIncludingDuplicateRealCities() {
         let viewModel = ClockListViewModel()
-        let currentCity = CityRecordSnapshot(
+        let firstShanghai = CityRecordSnapshot(
             city: CityModel(
                 cityName: "上海",
                 cityEn: "Shanghai",
+                customName: "妈妈",
                 timezoneId: "Asia/Shanghai"
+            )
+        )
+        let secondShanghai = CityRecordSnapshot(
+            city: CityModel(
+                cityName: "上海",
+                cityEn: "Shanghai",
+                customName: "客户",
+                timezoneId: "Asia/Shanghai",
+                workStartMinutes: 20 * 60,
+                workEndMinutes: 23 * 60
             )
         )
         let sameTimezoneTarget = CityRecordSnapshot(
@@ -19,89 +30,21 @@ final class CurrentCityTargetFilteringTests: XCTestCase {
                 timezoneId: "Asia/Shanghai"
             )
         )
-        let cities = [currentCity, sameTimezoneTarget]
+        let cities = [firstShanghai, secondShanghai, sameTimezoneTarget]
 
-        let visible = viewModel.visibleCities(
-            from: cities,
-            currentLocation: .city(
-                name: "上海",
-                en: "Shanghai",
-                timezoneId: "Asia/Shanghai"
-            )
-        )
+        let visible = viewModel.visibleCities(from: cities)
 
-        XCTAssertEqual(visible.map(\.id), [sameTimezoneTarget.id])
-        XCTAssertTrue(cities.contains { $0.id == currentCity.id })
-
-        let afterSwitchingCurrentCity = viewModel.visibleCities(
-            from: cities,
-            currentLocation: .city(
-                name: "苏州",
-                en: "Suzhou",
-                timezoneId: "Asia/Shanghai"
-            )
+        XCTAssertEqual(visible.map(\.id), cities.map(\.id))
+        XCTAssertEqual(Set(visible.map(\.id)).count, 3)
+        XCTAssertEqual(visible.map(\.customName), ["妈妈", "客户", nil])
+        XCTAssertEqual(
+            visible.first?.workHours,
+            WorkHours(startMinutes: 8 * 60, endMinutes: 22 * 60)
         )
-        XCTAssertEqual(afterSwitchingCurrentCity.map(\.id), [currentCity.id])
-    }
-
-    func testClockListKeepsAllCitiesWhenUsingSystemTimezone() {
-        let viewModel = ClockListViewModel()
-        let beijing = CityRecordSnapshot(
-            city: CityModel(
-                cityName: "北京",
-                cityEn: "Beijing",
-                timezoneId: "Asia/Shanghai"
-            )
+        XCTAssertEqual(
+            visible.dropFirst().first?.workHours,
+            WorkHours(startMinutes: 20 * 60, endMinutes: 23 * 60)
         )
-        let shanghai = CityRecordSnapshot(
-            city: CityModel(
-                cityName: "上海",
-                cityEn: "Shanghai",
-                timezoneId: "Asia/Shanghai"
-            )
-        )
-
-        let visible = viewModel.visibleCities(
-            from: [beijing, shanghai],
-            currentLocation: .systemTimezone("Asia/Shanghai")
-        )
-
-        XCTAssertEqual(visible.map(\.id), [beijing.id, shanghai.id])
-    }
-
-    func testCityPickerRejectsCurrentCityByIdentityNotTimezone() {
-        let viewModel = CityPickerViewModel(
-            currentCityName: "上海",
-            currentCityEn: "Shanghai",
-            currentTimezoneId: "Asia/Shanghai"
-        )
-        let currentCity = CitySuggestion(
-            id: "shanghai",
-            cityName: "上海",
-            cityEn: "Shanghai",
-            timezoneId: "Asia/Shanghai",
-            country: "CN",
-            continent: "Asia"
-        )
-        let sameTimezoneTarget = CitySuggestion(
-            id: "suzhou",
-            cityName: "苏州",
-            cityEn: "Suzhou",
-            timezoneId: "Asia/Shanghai",
-            country: "CN",
-            continent: "Asia"
-        )
-
-        XCTAssertTrue(viewModel.isCurrentCity(currentCity))
-        XCTAssertFalse(viewModel.isCurrentCity(sameTimezoneTarget))
-
-        let systemTimezoneViewModel = CityPickerViewModel(
-            currentCityName: nil,
-            currentCityEn: nil,
-            currentTimezoneId: "Asia/Shanghai"
-        )
-        XCTAssertFalse(systemTimezoneViewModel.isCurrentCity(currentCity))
-        XCTAssertFalse(systemTimezoneViewModel.isCurrentCity(sameTimezoneTarget))
     }
 
     func testCityPickerSearchFindsCityAndRestoresBrowseState() async throws {

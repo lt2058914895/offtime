@@ -7,6 +7,8 @@ final class CityModel {
     var id: UUID
     var cityName: String
     var cityEn: String
+    /// 用户为这条城市记录设置的单行称呼；真实城市名仍用于城市身份与时区。
+    var customName: String?
     var timezoneId: String
     var country: String = ""
     var sortIndex: Int
@@ -27,6 +29,7 @@ final class CityModel {
         id: UUID = UUID(),
         cityName: String,
         cityEn: String,
+        customName: String? = nil,
         timezoneId: String,
         country: String = "",
         sortIndex: Int = 0,
@@ -59,6 +62,7 @@ final class CityModel {
         self.id = id
         self.cityName = cityName
         self.cityEn = cityEn
+        self.customName = CityDisplay.normalizedCustomName(customName)
         self.timezoneId = timezoneId
         self.country = country
         self.sortIndex = sortIndex
@@ -181,6 +185,10 @@ final class MeetingModel {
     var participantNames: [String]
     var participantEnNames: [String]
     var participantTimezoneIds: [String]?
+    /// 与参与者数组一一对应的自定义称呼；nil 或缺失项表示使用真实城市名。
+    var participantCustomNames: [String]?
+    /// 与参与者数组一一对应的本地城市标记；旧记录缺失时按首位参与者兼容推断。
+    var participantLocalFlags: [Bool]?
     var createdAt: Date
     var title: String?
     var notes: String?
@@ -203,6 +211,8 @@ final class MeetingModel {
         participantNames: [String],
         participantEnNames: [String] = [],
         participantTimezoneIds: [String]? = nil,
+        participantCustomNames: [String]? = nil,
+        participantLocalFlags: [Bool]? = nil,
         createdAt: Date = Date(),
         title: String? = nil,
         notes: String? = nil,
@@ -219,6 +229,8 @@ final class MeetingModel {
         self.participantNames = participantNames
         self.participantEnNames = participantEnNames
         self.participantTimezoneIds = participantTimezoneIds
+        self.participantCustomNames = participantCustomNames
+        self.participantLocalFlags = participantLocalFlags
         self.createdAt = createdAt
         self.title = title
         self.notes = notes
@@ -264,6 +276,24 @@ final class MeetingModel {
             recurrenceAnchorTimezoneId = normalized?.anchorTimezoneId
             recurrenceEndDate = normalized?.endDate
         }
+    }
+
+    func participantCustomName(at index: Int) -> String? {
+        guard let participantCustomNames,
+              participantCustomNames.indices.contains(index) else {
+            return nil
+        }
+        return CityDisplay.normalizedCustomName(participantCustomNames[index])
+    }
+
+    func isLocalParticipant(at index: Int) -> Bool {
+        guard participantNames.indices.contains(index) else { return false }
+        if let participantLocalFlags,
+           participantLocalFlags.count == participantNames.count {
+            return participantLocalFlags[index]
+        }
+        return index == 0 &&
+            participantTimezoneIds?.first == localTimezoneId
     }
 
     func nextOccurrence(after date: Date) -> Date? {

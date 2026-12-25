@@ -32,6 +32,7 @@ actor CityRepository {
         cityEn: String,
         timezoneId: String,
         country: String,
+        customName: String? = nil,
         workdays: Workweek? = nil
     ) async throws -> CitySnapshotBatch {
         let context = modelExecutor.modelContext
@@ -45,17 +46,11 @@ actor CityRepository {
             }
 
             let cities = try fetchCities(in: context)
-            let identityKey = CityIdentity.key(cityEn: cityEn, timezoneId: timezoneId)
-            guard !cities.contains(where: {
-                CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId) == identityKey
-            }) else {
-                throw CityError.alreadyExists
-            }
-
             let nextSortIndex = (cities.map(\.sortIndex).max() ?? -1) + 1
             let city = CityModel(
                 cityName: cityName,
                 cityEn: cityEn,
+                customName: customName,
                 timezoneId: timezoneId,
                 country: country,
                 sortIndex: nextSortIndex,
@@ -65,6 +60,33 @@ actor CityRepository {
             try commit(context)
             revision &+= 1
             return makeBatch(from: cities + [city])
+        } catch {
+            context.rollback()
+            throw Self.map(error)
+        }
+    }
+
+    @discardableResult
+    func updateCustomName(
+        id: UUID,
+        customName: String?
+    ) async throws -> CitySnapshotBatch {
+        let context = modelExecutor.modelContext
+        do {
+            let cities = try fetchCities(in: context)
+            guard let city = cities.first(where: { $0.id == id }) else {
+                throw CityError.notFound
+            }
+
+            let normalizedName = CityDisplay.normalizedCustomName(customName)
+            guard city.customName != normalizedName else {
+                return makeBatch(from: cities)
+            }
+
+            city.customName = normalizedName
+            try commit(context)
+            revision &+= 1
+            return makeBatch(from: cities)
         } catch {
             context.rollback()
             throw Self.map(error)

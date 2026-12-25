@@ -4,6 +4,22 @@ struct MeetingCalendarParticipant: Hashable {
     let cityName: String
     let cityEn: String
     let timezoneId: String?
+    let customName: String?
+    let isLocal: Bool
+
+    init(
+        cityName: String,
+        cityEn: String,
+        timezoneId: String?,
+        customName: String? = nil,
+        isLocal: Bool = false
+    ) {
+        self.cityName = cityName
+        self.cityEn = cityEn
+        self.timezoneId = timezoneId
+        self.customName = CityDisplay.normalizedCustomName(customName)
+        self.isLocal = isLocal
+    }
 }
 
 struct MeetingCityTimezoneCandidate: Hashable {
@@ -92,7 +108,9 @@ extension MeetingModel {
                         : cityName,
                     timezoneId: index < timezoneIds.count
                         ? timezoneIds[index]
-                        : nil
+                        : nil,
+                    customName: participantCustomName(at: index),
+                    isLocal: isLocalParticipant(at: index)
                 )
             },
             recurrence: recurrence
@@ -207,7 +225,11 @@ enum MeetingCalendarExportService {
 
     static func summary(for event: MeetingCalendarEvent) -> String {
         let names = event.participants.map {
-            CityDisplay.primaryName(cityName: $0.cityName, cityEn: $0.cityEn)
+            CityDisplay.primaryName(
+                cityName: $0.cityName,
+                cityEn: $0.cityEn,
+                customName: $0.customName
+            )
         }
         guard !names.isEmpty else {
             return String(localized: "meeting.ics.summary.empty")
@@ -233,9 +255,10 @@ enum MeetingCalendarExportService {
 
         var unresolvedNames: [String] = []
         for participant in event.participants {
-            let name = CityDisplay.primaryName(
+            let name = CityDisplay.combinedName(
                 cityName: participant.cityName,
-                cityEn: participant.cityEn
+                cityEn: participant.cityEn,
+                customName: participant.customName
             )
             guard let timezoneId = participant.timezoneId,
                   let timezone = TimeZone(identifier: timezoneId) else {

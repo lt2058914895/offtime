@@ -225,7 +225,16 @@ struct MeetingScheduleSheet: View {
         case .inAppReminder(let meeting):
             let title = meeting.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let displayTitle = title.isEmpty
-                ? meeting.participantNames.joined(
+                ? meeting.participantNames.enumerated().map { index, cityName in
+                    let cityEn = index < meeting.participantEnNames.count
+                        ? meeting.participantEnNames[index]
+                        : cityName
+                    return CityDisplay.primaryName(
+                        cityName: cityName,
+                        cityEn: cityEn,
+                        customName: meeting.participantCustomName(at: index)
+                    )
+                }.joined(
                     separator: String(localized: "meeting.slots.constraints.join")
                 )
                 : title
@@ -377,6 +386,11 @@ struct MeetingScheduleSheet: View {
         editingMeeting.reminderLeadTimeMinutes = candidate.reminderLeadTimeMinutes
         editingMeeting.notificationIdentifier = identifier
         editingMeeting.recurrence = candidate.recurrence
+        editingMeeting.participantNames = candidate.participantNames
+        editingMeeting.participantEnNames = candidate.participantEnNames
+        editingMeeting.participantTimezoneIds = candidate.participantTimezoneIds
+        editingMeeting.participantCustomNames = candidate.participantCustomNames
+        editingMeeting.participantLocalFlags = candidate.participantLocalFlags
 
         do {
             try modelContext.save()
@@ -427,9 +441,11 @@ struct MeetingScheduleSheet: View {
             startDate: meeting.startDate,
             durationMinutes: meeting.durationMinutes,
             localTimezoneId: meeting.localTimezoneId,
-            participantNames: meeting.participantNames,
-            participantEnNames: meeting.participantEnNames,
-            participantTimezoneIds: meeting.participantTimezoneIds,
+            participantNames: event.participants.map(\.cityName),
+            participantEnNames: event.participants.map(\.cityEn),
+            participantTimezoneIds: event.participants.map { $0.timezoneId ?? "" },
+            participantCustomNames: event.participants.map { $0.customName ?? "" },
+            participantLocalFlags: event.participants.map(\.isLocal),
             createdAt: meeting.createdAt,
             title: title,
             notes: notes.isEmpty ? nil : notes,
@@ -493,6 +509,8 @@ struct MeetingScheduleSheet: View {
             participantNames: event.participants.map(\.cityName),
             participantEnNames: event.participants.map(\.cityEn),
             participantTimezoneIds: event.participants.map { $0.timezoneId ?? "" },
+            participantCustomNames: event.participants.map { $0.customName ?? "" },
+            participantLocalFlags: event.participants.map(\.isLocal),
             title: title,
             notes: draft.notes.isEmpty ? nil : draft.notes,
             reminderLeadTimeMinutes: draft.leadTimeMinutes,
@@ -698,7 +716,8 @@ struct MeetingScheduleSheet: View {
         }) {
             return CityDisplay.primaryName(
                 cityName: participant.cityName,
-                cityEn: participant.cityEn
+                cityEn: participant.cityEn,
+                customName: participant.customName
             )
         }
         return CurrentLocation.systemTimezoneName(for: timezoneId)

@@ -480,8 +480,16 @@ struct ReminderListView: View {
             )
         }
         return (
-            CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn),
-            CityDisplay.secondaryName(cityName: city.cityName, cityEn: city.cityEn)
+            CityDisplay.primaryName(
+                cityName: city.cityName,
+                cityEn: city.cityEn,
+                customName: city.customName
+            ),
+            CityDisplay.secondaryName(
+                cityName: city.cityName,
+                cityEn: city.cityEn,
+                customName: city.customName
+            )
         )
     }
 
@@ -625,21 +633,21 @@ struct ReminderListView: View {
     }
 
     private func cityTitle(primary: String, secondary: String?) -> some View {
-        HStack(alignment: .center, spacing: 4) {
+        VStack(alignment: .trailing, spacing: 2) {
             Text(primary)
                 .font(.title2.weight(.bold))
                 .fontDesign(.rounded)
                 .foregroundColor(.primary)
-                .lineLimit(1)
-                .allowsTightening(true)
-                .minimumScaleFactor(0.75)
-                .layoutPriority(1)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.trailing)
 
             if let secondary {
                 Text(secondary)
                     .font(.caption)
                     .foregroundColor(.secondary)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.trailing)
             }
         }
     }

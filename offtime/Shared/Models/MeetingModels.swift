@@ -4,6 +4,7 @@ nonisolated struct MeetingParticipant: Identifiable, Hashable, Sendable {
     let id: String
     let cityName: String
     let cityEn: String
+    let customName: String?
     let timezoneId: String
     let workStartMinutes: Int
     let workEndMinutes: Int
@@ -17,6 +18,7 @@ nonisolated struct MeetingParticipant: Identifiable, Hashable, Sendable {
         id: String,
         cityName: String,
         cityEn: String,
+        customName: String? = nil,
         timezoneId: String,
         workStartMinutes: Int,
         workEndMinutes: Int,
@@ -30,6 +32,7 @@ nonisolated struct MeetingParticipant: Identifiable, Hashable, Sendable {
         self.id = id
         self.cityName = cityName
         self.cityEn = cityEn
+        self.customName = CityDisplay.normalizedCustomName(customName)
         self.timezoneId = timezoneId
         self.workStartMinutes = hours.start
         self.workEndMinutes = hours.end
@@ -42,6 +45,7 @@ nonisolated struct MeetingParticipant: Identifiable, Hashable, Sendable {
         id: String,
         cityName: String,
         cityEn: String,
+        customName: String? = nil,
         timezoneId: String,
         workStartHour: Int,
         workEndHour: Int,
@@ -52,6 +56,7 @@ nonisolated struct MeetingParticipant: Identifiable, Hashable, Sendable {
             id: id,
             cityName: cityName,
             cityEn: cityEn,
+            customName: customName,
             timezoneId: timezoneId,
             workStartMinutes: workStartHour * MinuteTime.minutesPerHour,
             workEndMinutes: workEndHour * MinuteTime.minutesPerHour,

@@ -3,16 +3,51 @@ import Combine
 import SwiftData
 
 struct ConverterCitySnapshot: Codable, Equatable {
+    let id: UUID?
     let cityName: String
     let cityEn: String
+    let customName: String?
     let timezoneId: String
     let country: String
 
     init(city: CityModel) {
+        id = city.id
         cityName = city.cityName
         cityEn = city.cityEn
+        customName = CityDisplay.normalizedCustomName(city.customName)
         timezoneId = city.timezoneId
         country = city.country
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case cityName
+        case cityEn
+        case customName
+        case timezoneId
+        case country
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id)
+        cityName = try container.decode(String.self, forKey: .cityName)
+        cityEn = try container.decode(String.self, forKey: .cityEn)
+        customName = CityDisplay.normalizedCustomName(
+            try container.decodeIfPresent(String.self, forKey: .customName)
+        )
+        timezoneId = try container.decode(String.self, forKey: .timezoneId)
+        country = try container.decodeIfPresent(String.self, forKey: .country) ?? ""
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(id, forKey: .id)
+        try container.encode(cityName, forKey: .cityName)
+        try container.encode(cityEn, forKey: .cityEn)
+        try container.encodeIfPresent(customName, forKey: .customName)
+        try container.encode(timezoneId, forKey: .timezoneId)
+        try container.encode(country, forKey: .country)
     }
 }
 
@@ -40,6 +75,7 @@ struct ConvertedTimeResult: Identifiable, Equatable {
     let id: UUID
     let cityName: String
     let cityEn: String
+    let customName: String?
     let countryFlag: String
     let countryName: String
     let utcText: String
@@ -67,7 +103,8 @@ enum ConverterShareTextBuilder {
         for result in results {
             let name = CityDisplay.primaryName(
                 cityName: result.cityName,
-                cityEn: result.cityEn
+                cityEn: result.cityEn,
+                customName: result.customName
             )
             var line = "• \(name) \(result.dateText)"
             if !result.weekdayText.isEmpty {
@@ -127,6 +164,7 @@ final class ConverterViewModel: ObservableObject {
     func loadCities(from snapshots: [CityRecordSnapshot]) {
         availableCities = snapshots.map { $0.makeModel() }
         hasLoadedCities = true
+        refreshExistingCityReferences()
     }
 
     func loadCitiesIfNeeded(from snapshots: [CityRecordSnapshot]) {
@@ -144,18 +182,34 @@ final class ConverterViewModel: ObservableObject {
     }
 
     private func makeCity(from snapshot: ConverterCitySnapshot) -> CityModel {
-        if let match = availableCities.first(where: {
+        if let id = snapshot.id {
+            if let match = availableCities.first(where: { $0.id == id }) {
+                return match
+            }
+        } else if let match = availableCities.first(where: {
             CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId)
                 == CityIdentity.key(cityEn: snapshot.cityEn, timezoneId: snapshot.timezoneId)
         }) {
             return match
         }
         return CityModel(
+            id: snapshot.id ?? UUID(),
             cityName: snapshot.cityName,
             cityEn: snapshot.cityEn,
+            customName: snapshot.customName,
             timezoneId: snapshot.timezoneId,
             country: snapshot.country
         )
+    }
+
+    private func refreshExistingCityReferences() {
+        if let sourceCity,
+           let refreshedSource = availableCities.first(where: { $0.id == sourceCity.id }) {
+            self.sourceCity = refreshedSource
+        }
+        targetCities = targetCities.map { target in
+            availableCities.first(where: { $0.id == target.id }) ?? target
+        }
     }
 
     func restoreSavedCities(currentCity: CityModel?) {
@@ -242,6 +296,7 @@ final class ConverterViewModel: ObservableObject {
                 id: target.id,
                 cityName: target.cityName,
                 cityEn: target.cityEn,
+                customName: target.customName,
                 countryFlag: CountryDisplay.flagEmoji(for: target.country),
                 countryName: CountryDisplay.name(for: target.country),
                 utcText: timezoneService.getUTCText(timezoneId: target.timezoneId) ?? "",
@@ -305,14 +360,8 @@ final class ConverterViewModel: ObservableObject {
     }
 
     func addTarget(_ city: CityModel) {
-        let cityKey = CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
-        let sourceKey = sourceCity.map {
-            CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId)
-        }
-        guard cityKey != sourceKey,
-              !targetCities.contains(where: {
-                  CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId) == cityKey
-              }) else {
+        guard city.id != sourceCity?.id,
+              !targetCities.contains(where: { $0.id == city.id }) else {
             return
         }
         targetCities.append(city)
@@ -320,11 +369,8 @@ final class ConverterViewModel: ObservableObject {
     }
 
     func setSource(_ city: CityModel) {
-        let cityKey = CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
         sourceCity = city
-        targetCities.removeAll {
-            CityIdentity.key(cityEn: $0.cityEn, timezoneId: $0.timezoneId) == cityKey
-        }
+        targetCities.removeAll { $0.id == city.id }
         saveSourceSnapshot()
         saveTargetSnapshots()
     }
@@ -355,14 +401,12 @@ final class ConverterViewModel: ObservableObject {
         coordinator: CityDataCoordinator
     ) async {
         do {
-            if !coordinator.containsCity(cityEn: cityEn, timezoneId: timezoneId) {
-                try await coordinator.addCity(
-                    cityName: cityName,
-                    cityEn: cityEn,
-                    timezoneId: timezoneId,
-                    country: country
-                )
-            }
+            try await coordinator.addCity(
+                cityName: cityName,
+                cityEn: cityEn,
+                timezoneId: timezoneId,
+                country: country
+            )
             loadCities(from: coordinator.cities)
         } catch {
             errorMessage = String(localized: "converter.add.city.failed")

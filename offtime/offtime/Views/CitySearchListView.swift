@@ -5,8 +5,26 @@ struct CitySearchListView: View {
     @ObservedObject var viewModel: CityPickerViewModel
     @Binding var searchText: String
     let showAddButton: Bool
+    let savedCities: [CityRecordSnapshot]
     let onCitySelected: (CitySuggestion) -> Void
+    let onSavedCitySelected: ((CityRecordSnapshot) -> Void)?
     @State private var isFarFromTop = false
+
+    init(
+        viewModel: CityPickerViewModel,
+        searchText: Binding<String>,
+        showAddButton: Bool,
+        savedCities: [CityRecordSnapshot] = [],
+        onCitySelected: @escaping (CitySuggestion) -> Void,
+        onSavedCitySelected: ((CityRecordSnapshot) -> Void)? = nil
+    ) {
+        self.viewModel = viewModel
+        self._searchText = searchText
+        self.showAddButton = showAddButton
+        self.savedCities = savedCities
+        self.onCitySelected = onCitySelected
+        self.onSavedCitySelected = onSavedCitySelected
+    }
 
     var body: some View {
         AppAdaptiveWidth { widthClass in
@@ -53,7 +71,7 @@ struct CitySearchListView: View {
                         if showBackToTop {
                             Button {
                                 withAnimation(.easeInOut(duration: 0.3)) {
-                                    if let firstSectionID = viewModel.firstBrowseSectionID {
+                                    if let firstSectionID = firstBrowseSectionID {
                                         proxy.scrollTo(firstSectionID, anchor: .top)
                                     }
                                 }
@@ -89,10 +107,47 @@ struct CitySearchListView: View {
             && isFarFromTop
     }
 
+    private var firstBrowseSectionID: String? {
+        shouldShowSavedCities ? "city-usage-saved" : viewModel.firstBrowseSectionID
+    }
+
+    private var shouldShowSavedCities: Bool {
+        onSavedCitySelected != nil && !savedCities.isEmpty
+    }
+
+    private var filteredSavedCities: [CityRecordSnapshot] {
+        guard onSavedCitySelected != nil else { return [] }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return savedCities }
+
+        return savedCities.filter { city in
+            let searchableValues = [
+                CityDisplay.primaryName(
+                    cityName: city.cityName,
+                    cityEn: city.cityEn,
+                    customName: city.customName
+                ),
+                CityDisplay.secondaryName(
+                    cityName: city.cityName,
+                    cityEn: city.cityEn,
+                    customName: city.customName
+                ),
+                city.cityName,
+                city.cityEn,
+                city.customName
+            ]
+            return searchableValues
+                .compactMap { $0 }
+                .contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+    }
+
     // MARK: - 浏览（按国家分组）
 
     @ViewBuilder
     private var browseContent: some View {
+        savedCitiesContent
+
         if !viewModel.favoriteCities.isEmpty {
             Section(header: usageHeader(
                 title: String(localized: "city.usage.favorites"),
@@ -136,10 +191,27 @@ struct CitySearchListView: View {
         }
     }
 
+    @ViewBuilder
+    private var savedCitiesContent: some View {
+        if !filteredSavedCities.isEmpty {
+            Section(header: usageHeader(
+                title: String(localized: "city.selector.saved"),
+                systemImage: "bookmark.fill"
+            )) {
+                ForEach(filteredSavedCities) { city in
+                    savedCityRow(city)
+                }
+            }
+            .id("city-usage-saved")
+        }
+    }
+
     // MARK: - 搜索（扁平结果）
 
     @ViewBuilder
     private var searchContent: some View {
+        savedCitiesContent
+
         if viewModel.selectedCountry != nil {
             ForEach(viewModel.selectedCountryCities) { city in
                 cityRow(city, countryName: nil)
@@ -154,7 +226,9 @@ struct CitySearchListView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-        } else if viewModel.searchResults.isEmpty && viewModel.matchedCountries.isEmpty {
+        } else if viewModel.searchResults.isEmpty
+                    && viewModel.matchedCountries.isEmpty
+                    && filteredSavedCities.isEmpty {
             noResultsSection
         } else {
             if !viewModel.matchedCountries.isEmpty {
@@ -233,7 +307,7 @@ struct CitySearchListView: View {
             ForEach(letters, id: \.self) { letter in
                 Button {
                     let target = letter == "★"
-                        ? viewModel.firstBrowseSectionID
+                        ? firstBrowseSectionID
                         : viewModel.cityGroups.first(where: { $0.indexLetter == letter })?.code
                     if let target {
                         onSelect(target)
@@ -320,22 +394,66 @@ struct CitySearchListView: View {
 
     // MARK: - 城市行
 
+    private func savedCityRow(_ city: CityRecordSnapshot) -> some View {
+        let primaryName = CityDisplay.primaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: city.customName
+        )
+        let secondaryName = CityDisplay.secondaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: city.customName
+        )
+
+        return Button {
+            onSavedCitySelected?(city)
+        } label: {
+            HStack(spacing: 12) {
+                Text(flagEmoji(for: city.country))
+                    .font(.system(size: 26))
+                    .frame(width: 36)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(primaryName)
+                        .font(.body.weight(.medium))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let secondaryName, !secondaryName.isEmpty {
+                        Text(secondaryName)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Text(utcOffsetText(for: city.timezoneId))
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+            }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(onSavedCitySelected == nil)
+        .accessibilityHint(String(localized: "city.hint.select"))
+        .listRowBackground(Color(.secondarySystemGroupedBackground))
+    }
+
     private func cityRow(
         _ city: CitySuggestion,
         countryName: String?,
         regionName: String? = nil
     ) -> some View {
-        let isCurrent = showAddButton && viewModel.isCurrentCity(city)
-        let isAdded = showAddButton
-            && viewModel.addedCityKeys.contains(
-                CityIdentity.key(cityEn: city.cityEn, timezoneId: city.timezoneId)
-            )
-        let isDisabled = isCurrent || isAdded
         let isFavorite = viewModel.isFavorite(city)
 
         return HStack(spacing: 6) {
             Button(action: {
-                guard !isDisabled else { return }
                 onCitySelected(city)
             }) {
                 HStack(spacing: 12) {
@@ -372,25 +490,11 @@ struct CitySearchListView: View {
                         .monospacedDigit()
 
                     if showAddButton {
-                        if isCurrent {
-                            Text(String(localized: "city.current.badge"))
-                                .font(.caption2.weight(.semibold))
-                                .foregroundColor(.accentColor)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(0.12))
-                                .clipShape(Capsule())
-                        } else if isAdded {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.title3)
-                                .foregroundColor(.green)
-                        } else {
-                            Image(systemName: "plus")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(.white)
-                                .frame(width: 26, height: 26)
-                                .background(Circle().fill(Color.accentColor))
-                        }
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(Color.accentColor))
                     }
                 }
                 .padding(.vertical, 4)
@@ -398,11 +502,7 @@ struct CitySearchListView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(isDisabled)
-            .opacity(isDisabled ? 0.65 : 1)
-            .accessibilityHint(isCurrent
-                ? String(localized: "city.current.hint")
-                : String(localized: showAddButton ? "city.hint.add" : "city.hint.select"))
+            .accessibilityHint(String(localized: showAddButton ? "city.hint.add" : "city.hint.select"))
 
             Button {
                 viewModel.toggleFavorite(city)

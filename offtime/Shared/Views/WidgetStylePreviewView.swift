@@ -53,7 +53,13 @@ struct WidgetStylePreviewView: View {
     }
 
     private func widgetTitleRow(for city: WidgetCitySnapshot) -> some View {
-        Text(CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn))
+        Text(
+            CityDisplay.primaryName(
+                cityName: city.cityName,
+                cityEn: city.cityEn,
+                customName: city.customName
+            )
+        )
             .font(.title3)
             .fontWeight(.semibold)
             .lineLimit(2)

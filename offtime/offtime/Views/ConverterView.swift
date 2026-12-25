@@ -180,26 +180,36 @@ struct ConverterView: View {
         }
         .sheet(isPresented: $showCitySelector) {
             NavigationStack {
-                CitySelectorView(onCitySelected: { city in
-                    let model = CityModel(
-                        cityName: city.cityName,
-                        cityEn: city.cityEn,
-                        timezoneId: city.timezoneId,
-                        country: city.country
-                    )
-                    if isSelectingSource {
-                        viewModel.setSource(model)
-                    } else {
-                        viewModel.addTarget(model)
+                CitySelectorView(
+                    onCitySelected: { city in
+                        let model = CityModel(
+                            cityName: city.cityName,
+                            cityEn: city.cityEn,
+                            timezoneId: city.timezoneId,
+                            country: city.country
+                        )
+                        selectConverterCity(model)
+                    },
+                    savedCities: cityDataCoordinator.cities,
+                    onSavedCitySelected: { city in
+                        selectConverterCity(city.makeModel())
                     }
-                    showCitySelector = false
-                })
+                )
                 .appCentered(
                     maxWidth: AppPageWidth.content,
                     iphoneMaxWidth: 760
                 )
             }
         }
+    }
+
+    private func selectConverterCity(_ city: CityModel) {
+        if isSelectingSource {
+            viewModel.setSource(city)
+        } else {
+            viewModel.addTarget(city)
+        }
+        showCitySelector = false
     }
 
     private var flowIndicator: some View {
@@ -261,13 +271,24 @@ struct ConverterView: View {
 
     private func targetResultRow(_ result: ConvertedTimeResult) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 HStack(spacing: 4) {
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 4) {
-                            Text(CityDisplay.primaryName(cityName: result.cityName, cityEn: result.cityEn))
+                        HStack(alignment: .top, spacing: 4) {
+                            Text(CityDisplay.primaryName(
+                                cityName: result.cityName,
+                                cityEn: result.cityEn,
+                                customName: result.customName
+                            ))
                                 .font(.body.weight(.semibold))
-                            if let secondary = CityDisplay.secondaryName(cityName: result.cityName, cityEn: result.cityEn) {
+                                .lineLimit(nil)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if CityDisplay.normalizedCustomName(result.customName) == nil,
+                               let secondary = CityDisplay.secondaryName(
+                                   cityName: result.cityName,
+                                   cityEn: result.cityEn,
+                                   customName: result.customName
+                               ) {
                                 Text(secondary)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
@@ -281,6 +302,17 @@ struct ConverterView: View {
                                     .foregroundColor(.blue)
                                     .cornerRadius(3)
                             }
+                        }
+
+                        if let secondary = CityDisplay.secondaryName(
+                            cityName: result.cityName,
+                            cityEn: result.cityEn,
+                            customName: result.customName
+                        ), CityDisplay.normalizedCustomName(result.customName) != nil {
+                            Text(secondary)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         HStack(spacing: 6) {
@@ -371,7 +403,33 @@ struct ConverterView: View {
             Button(action: action) {
                 HStack(alignment: .center) {
                     if let city {
-                        if let secondary = CityDisplay.secondaryName(cityName: city.cityName, cityEn: city.cityEn) {
+                        if CityDisplay.normalizedCustomName(city.customName) != nil {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(CityDisplay.primaryName(
+                                    cityName: city.cityName,
+                                    cityEn: city.cityEn,
+                                    customName: city.customName
+                                ))
+                                    .font(.headline)
+                                    .foregroundColor(Color(.label))
+                                    .lineLimit(nil)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let secondary = CityDisplay.secondaryName(
+                                    cityName: city.cityName,
+                                    cityEn: city.cityEn,
+                                    customName: city.customName
+                                ) {
+                                    Text(secondary)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        } else if let secondary = CityDisplay.secondaryName(
+                            cityName: city.cityName,
+                            cityEn: city.cityEn,
+                            customName: city.customName
+                        ) {
                             Text("\(CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn)) (\(secondary))")
                                 .font(.headline)
                                 .foregroundColor(Color(.label))
@@ -427,7 +485,11 @@ struct ConverterView: View {
 
     private var conversionShareText: String {
         guard let sourceCity = viewModel.sourceCity else { return "" }
-        let sourceName = CityDisplay.primaryName(cityName: sourceCity.cityName, cityEn: sourceCity.cityEn)
+        let sourceName = CityDisplay.primaryName(
+            cityName: sourceCity.cityName,
+            cityEn: sourceCity.cityEn,
+            customName: sourceCity.customName
+        )
         let sourceTime = sourceTimeFormatter.string(from: viewModel.sourceDate)
         return ConverterShareTextBuilder.make(
             sourceName: sourceName,

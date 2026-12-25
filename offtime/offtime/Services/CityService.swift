@@ -95,7 +95,6 @@ final class CityService {
 }
 
 enum CityError: Error, Equatable {
-    case alreadyExists
     case notFound
     case invalidOrder
     case invalidWorkweek

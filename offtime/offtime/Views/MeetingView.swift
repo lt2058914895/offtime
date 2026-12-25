@@ -525,7 +525,9 @@ struct MeetingView: View {
                 MeetingCalendarParticipant(
                     cityName: $0.cityName,
                     cityEn: $0.cityEn,
-                    timezoneId: $0.timezoneId
+                    timezoneId: $0.timezoneId,
+                    customName: $0.customName,
+                    isLocal: $0.isLocal
                 )
             },
             makeDetail: { startDate, durationMinutes in
@@ -656,9 +658,29 @@ struct MeetingView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .center, spacing: 6) {
-                        Text(CityDisplay.primaryName(cityName: participant.cityName, cityEn: participant.cityEn))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(
+                                CityDisplay.primaryName(
+                                    cityName: participant.cityName,
+                                    cityEn: participant.cityEn,
+                                    customName: participant.customName
+                                )
+                            )
                             .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                            if let secondary = CityDisplay.secondaryName(
+                                cityName: participant.cityName,
+                                cityEn: participant.cityEn,
+                                customName: participant.customName
+                            ) {
+                                Text(secondary)
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
 
                         if participant.isLocal {
                             Text(String(localized: "meeting.local.badge"))
@@ -1435,10 +1457,17 @@ private struct MeetingWindowDetailSheet: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(CityDisplay.primaryName(cityName: row.cityName, cityEn: row.cityEn))
+                    Text(
+                        CityDisplay.primaryName(
+                            cityName: row.cityName,
+                            cityEn: row.cityEn,
+                            customName: row.customName
+                        )
+                    )
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     if row.isLocal {
                         Text(String(localized: "meeting.local.badge"))
                             .font(.caption2.weight(.semibold))
@@ -1448,11 +1477,16 @@ private struct MeetingWindowDetailSheet: View {
                             .clipShape(Capsule())
                     }
                 }
-                if let secondary = CityDisplay.secondaryName(cityName: row.cityName, cityEn: row.cityEn) {
+                if let secondary = CityDisplay.secondaryName(
+                    cityName: row.cityName,
+                    cityEn: row.cityEn,
+                    customName: row.customName
+                ) {
                     Text(secondary)
                         .font(.caption)
                         .foregroundColor(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 

@@ -11,6 +11,7 @@ nonisolated struct WidgetCitySnapshot: Hashable, Identifiable {
     let id: String
     let cityName: String
     let cityEn: String
+    let customName: String?
     let countryCode: String
     let timezoneId: String
     let workStartMinutes: Int
@@ -24,6 +25,7 @@ nonisolated struct WidgetCitySnapshot: Hashable, Identifiable {
         id: String,
         cityName: String,
         cityEn: String,
+        customName: String? = nil,
         countryCode: String,
         timezoneId: String,
         workStartMinutes: Int,
@@ -37,6 +39,7 @@ nonisolated struct WidgetCitySnapshot: Hashable, Identifiable {
         self.id = id
         self.cityName = cityName
         self.cityEn = cityEn
+        self.customName = CityDisplay.normalizedCustomName(customName)
         self.countryCode = countryCode
         self.timezoneId = timezoneId
         self.workStartMinutes = hours.start
@@ -49,6 +52,7 @@ nonisolated struct WidgetCitySnapshot: Hashable, Identifiable {
         id: String,
         cityName: String,
         cityEn: String,
+        customName: String? = nil,
         countryCode: String,
         timezoneId: String,
         workStartHour: Int,
@@ -59,6 +63,7 @@ nonisolated struct WidgetCitySnapshot: Hashable, Identifiable {
             id: id,
             cityName: cityName,
             cityEn: cityEn,
+            customName: customName,
             countryCode: countryCode,
             timezoneId: timezoneId,
             workStartMinutes: workStartHour * MinuteTime.minutesPerHour,
@@ -70,7 +75,7 @@ nonisolated struct WidgetCitySnapshot: Hashable, Identifiable {
 
 extension WidgetCitySnapshot: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, cityName, cityEn, countryCode, timezoneId, isLocal
+        case id, cityName, cityEn, customName, countryCode, timezoneId, isLocal
         case workStartMinutes, workEndMinutes
         case workStartHour, workEndHour
     }
@@ -80,6 +85,7 @@ extension WidgetCitySnapshot: Codable {
         let id = try c.decode(String.self, forKey: .id)
         let cityName = try c.decode(String.self, forKey: .cityName)
         let cityEn = try c.decode(String.self, forKey: .cityEn)
+        let customName = try c.decodeIfPresent(String.self, forKey: .customName)
         let countryCode = try c.decode(String.self, forKey: .countryCode)
         let timezoneId = try c.decode(String.self, forKey: .timezoneId)
         let isLocal = try c.decode(Bool.self, forKey: .isLocal)
@@ -94,6 +100,7 @@ extension WidgetCitySnapshot: Codable {
             id: id,
             cityName: cityName,
             cityEn: cityEn,
+            customName: customName,
             countryCode: countryCode,
             timezoneId: timezoneId,
             workStartMinutes: startMinutes,
@@ -107,6 +114,7 @@ extension WidgetCitySnapshot: Codable {
         try c.encode(id, forKey: .id)
         try c.encode(cityName, forKey: .cityName)
         try c.encode(cityEn, forKey: .cityEn)
+        try c.encodeIfPresent(customName, forKey: .customName)
         try c.encode(countryCode, forKey: .countryCode)
         try c.encode(timezoneId, forKey: .timezoneId)
         try c.encode(isLocal, forKey: .isLocal)

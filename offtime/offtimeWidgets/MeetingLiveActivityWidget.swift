@@ -55,7 +55,7 @@ struct MeetingLiveActivityWidget: Widget {
 
                         ForEach(
                             Array(
-                                context.attributes.participants.prefix(2).enumerated()
+                                context.attributes.participants.nonLocalPrefix(2).enumerated()
                             ),
                             id: \.offset
                         ) { _, participant in
@@ -65,14 +65,16 @@ struct MeetingLiveActivityWidget: Widget {
                             ) {
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(
-                                        CityDisplay.primaryName(
+                                        CityDisplay.combinedName(
                                             cityName: participant.cityName,
-                                            cityEn: participant.cityEn
+                                            cityEn: participant.cityEn,
+                                            customName: participant.customName
                                         )
                                     )
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
 
                                     Text(text)
                                         .font(.caption2.weight(.medium).monospacedDigit())
@@ -177,7 +179,7 @@ private struct MeetingLiveActivityLockScreenView: View {
                 }
             }
 
-            let participants = Array(context.attributes.participants.prefix(3))
+            let participants = context.attributes.participants.nonLocalPrefix(3)
             if !participants.isEmpty {
                 Divider()
 
@@ -191,12 +193,25 @@ private struct MeetingLiveActivityLockScreenView: View {
                                 Text(
                                     CityDisplay.primaryName(
                                         cityName: participant.cityName,
-                                        cityEn: participant.cityEn
+                                        cityEn: participant.cityEn,
+                                        customName: participant.customName
                                     )
                                 )
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                                if let secondary = CityDisplay.secondaryName(
+                                    cityName: participant.cityName,
+                                    cityEn: participant.cityEn,
+                                    customName: participant.customName
+                                ) {
+                                    Text(secondary)
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                        .lineLimit(1)
+                                }
 
                                 Text(timeText)
                                     .font(.caption.weight(.medium).monospacedDigit())

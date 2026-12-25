@@ -24,16 +24,21 @@ final class StoreMigrationTests: XCTestCase {
         storeURL = nil
     }
 
-    func testLegacyV1StoreMigratesToV3AndPreservesUserData() throws {
+    func testLegacyV1StoreMigratesToV4AndPreservesUserData() throws {
         try createLegacyStore()
         try migrateAndVerifyStore()
         try reopenMigratedStoreAndVerifyPersistence()
     }
 
-    func testV2StoreMigratesToV3AndSupportsRecurringMeetings() throws {
+    func testV2StoreMigratesToV4AndSupportsRecurringMeetings() throws {
         try createV2Store()
         try migrateV2StoreAndPersistRecurrence()
-        try reopenV3StoreAndVerifyRecurrence()
+        try reopenV4StoreAndVerifyRecurrence()
+    }
+
+    func testV3StoreMigratesToV4AndPreservesRecurringMeetings() throws {
+        try createV3Store()
+        try migrateV3StoreAndVerifyDefaults()
     }
 
     private func createLegacyStore() throws {
@@ -89,7 +94,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func migrateAndVerifyStore() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -107,6 +112,7 @@ final class StoreMigrationTests: XCTestCase {
         XCTAssertEqual(city.localWorkHours, WorkHours(startMinutes: 10 * 60, endMinutes: 19 * 60))
         XCTAssertNil(city.workdayMaskRaw)
         XCTAssertEqual(city.workdays, .everyDay)
+        XCTAssertNil(city.customName)
 
         XCTAssertTrue(city.migrateLegacyWorkHoursIfNeeded())
         XCTAssertTrue(city.migrateLegacyWorkdaysIfNeeded())
@@ -123,6 +129,8 @@ final class StoreMigrationTests: XCTestCase {
         XCTAssertEqual(meeting.title, "旧版本会议")
         XCTAssertEqual(meeting.notes, "应完整保留")
         XCTAssertNil(meeting.recurrence)
+        XCTAssertNil(meeting.participantCustomNames)
+        XCTAssertNil(meeting.participantLocalFlags)
 
         let reminders = try context.fetch(FetchDescriptor<ReminderModel>())
         let reminder = try XCTUnwrap(reminders.first)
@@ -135,7 +143,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func reopenMigratedStoreAndVerifyPersistence() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -176,7 +184,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func migrateV2StoreAndPersistRecurrence() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -191,6 +199,8 @@ final class StoreMigrationTests: XCTestCase {
         XCTAssertEqual(meeting.id, meetingID)
         XCTAssertEqual(meeting.title, "2.0 会议")
         XCTAssertNil(meeting.recurrence)
+        XCTAssertNil(meeting.participantCustomNames)
+        XCTAssertNil(meeting.participantLocalFlags)
 
         meeting.recurrence = MeetingRecurrence(
             frequency: .biweekly,
@@ -200,8 +210,8 @@ final class StoreMigrationTests: XCTestCase {
         try context.save()
     }
 
-    private func reopenV3StoreAndVerifyRecurrence() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+    private func reopenV4StoreAndVerifyRecurrence() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -219,6 +229,102 @@ final class StoreMigrationTests: XCTestCase {
             meeting.recurrence?.endDate,
             legacyDate.addingTimeInterval(30 * 24 * 60 * 60)
         )
+        XCTAssertNil(meeting.participantCustomNames)
+    }
+
+    private func createV3Store() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(for: schema, configurations: [configuration])
+        let context = container.mainContext
+
+        let city = AppStoreSchemaV3.CityModel(
+            id: cityID,
+            cityName: "伦敦",
+            cityEn: "London",
+            timezoneId: "Europe/London",
+            country: "GB",
+            sortIndex: 0,
+            workStartMinutes: 9 * 60,
+            workEndMinutes: 18 * 60,
+            localWorkStartMinutes: 8 * 60,
+            localWorkEndMinutes: 22 * 60,
+            workdayMaskRaw: Workweek.mondayToFriday.rawValue
+        )
+        let meeting = AppStoreSchemaV3.MeetingModel(
+            id: meetingID,
+            startDate: legacyDate,
+            durationMinutes: 45,
+            localTimezoneId: "Asia/Shanghai",
+            participantNames: ["上海", "伦敦"],
+            participantEnNames: ["Shanghai", "London"],
+            participantTimezoneIds: ["Asia/Shanghai", "Europe/London"],
+            title: "3.0 周期会议",
+            notes: "迁移后保留",
+            reminderLeadTimeMinutes: 10,
+            scheduleSourceRaw: MeetingScheduleSource.inAppReminder.rawValue,
+            recurrenceFrequencyRaw: MeetingRecurrenceFrequency.weekly.rawValue,
+            recurrenceAnchorTimezoneId: "Europe/London",
+            recurrenceEndDate: legacyDate.addingTimeInterval(14 * 24 * 60 * 60)
+        )
+        let reminder = AppStoreSchemaV3.ReminderModel(
+            id: reminderID,
+            cityID: cityID,
+            cityName: "伦敦",
+            timezoneId: "Asia/Shanghai",
+            hour: 9,
+            minute: 30,
+            weekdaysOnly: true,
+            weekdayPolicyRaw: CityReminderWeekdayPolicy.bothCities.rawValue,
+            targetTimezoneId: "Europe/London",
+            targetHour: 20,
+            targetMinute: 30,
+            createdAt: legacyDate.addingTimeInterval(120)
+        )
+
+        context.insert(city)
+        context.insert(meeting)
+        context.insert(reminder)
+        try context.save()
+    }
+
+    private func migrateV3StoreAndVerifyDefaults() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(
+            for: schema,
+            migrationPlan: AppStoreMigrationPlan.self,
+            configurations: [configuration]
+        )
+        let context = container.mainContext
+
+        let city = try XCTUnwrap(try context.fetch(FetchDescriptor<CityModel>()).first)
+        XCTAssertEqual(city.id, cityID)
+        XCTAssertEqual(city.cityName, "伦敦")
+        XCTAssertEqual(city.workHours, WorkHours(startMinutes: 9 * 60, endMinutes: 18 * 60))
+        XCTAssertEqual(city.localWorkHours, WorkHours(startMinutes: 8 * 60, endMinutes: 22 * 60))
+        XCTAssertEqual(city.workdays, .mondayToFriday)
+        XCTAssertNil(city.customName)
+
+        let meeting = try XCTUnwrap(try context.fetch(FetchDescriptor<MeetingModel>()).first)
+        XCTAssertEqual(meeting.id, meetingID)
+        XCTAssertEqual(meeting.title, "3.0 周期会议")
+        XCTAssertEqual(meeting.notes, "迁移后保留")
+        XCTAssertEqual(meeting.participantTimezoneIds, ["Asia/Shanghai", "Europe/London"])
+        XCTAssertNil(meeting.participantCustomNames)
+        XCTAssertNil(meeting.participantLocalFlags)
+        XCTAssertEqual(meeting.recurrence?.frequency, .weekly)
+        XCTAssertEqual(meeting.recurrence?.anchorTimezoneId, "Europe/London")
+        XCTAssertEqual(
+            meeting.recurrence?.endDate,
+            legacyDate.addingTimeInterval(14 * 24 * 60 * 60)
+        )
+
+        let reminder = try XCTUnwrap(try context.fetch(FetchDescriptor<ReminderModel>()).first)
+        XCTAssertEqual(reminder.id, reminderID)
+        XCTAssertEqual(reminder.cityID, cityID)
+        XCTAssertEqual(reminder.weekdayPolicy, .bothCities)
+        XCTAssertEqual(reminder.targetTimezoneId, "Europe/London")
     }
 
     private var legacyDate: Date {

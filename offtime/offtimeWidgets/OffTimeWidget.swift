@@ -371,7 +371,13 @@ struct OffTimeWidgetView: View {
     /// 城市行只保留城市名。
     /// 「与本地城市的关系」统一由日期行承载，三个尺寸位置一致。
     private func titleRow(for city: WidgetCitySnapshot, font: Font = .title3) -> some View {
-        Text(CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn))
+        Text(
+            CityDisplay.primaryName(
+                cityName: city.cityName,
+                cityEn: city.cityEn,
+                customName: city.customName
+            )
+        )
             .font(font)
             .fontWeight(.semibold)
             .lineLimit(2)
@@ -554,7 +560,11 @@ struct OffTimeWidgetView: View {
     // MARK: - Formatting
 
     private func displayName(for city: WidgetCitySnapshot) -> String {
-        CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn)
+        CityDisplay.primaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: city.customName
+        )
     }
 
     private func timeText(for city: WidgetCitySnapshot) -> String {

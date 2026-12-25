@@ -14,12 +14,14 @@ final class ShareTextFormattingTests: XCTestCase {
             city: CityModel(
                 cityName: "上海",
                 cityEn: "Shanghai",
+                customName: "家",
                 timezoneId: "Asia/Shanghai"
             )
         )
 
         let text = viewModel.copyTimeText(city: city)
 
+        XCTAssertTrue(text.hasPrefix("家 "))
         XCTAssertTrue(text.contains("2026/09/16 周三"))
         XCTAssertTrue(text.contains("10:00"))
     }
@@ -32,6 +34,7 @@ final class ShareTextFormattingTests: XCTestCase {
             id: UUID(),
             cityName: "伦敦",
             cityEn: "London",
+            customName: "客户",
             countryFlag: "🇬🇧",
             countryName: "United Kingdom",
             utcText: "UTC+1",
@@ -55,8 +58,10 @@ final class ShareTextFormattingTests: XCTestCase {
         XCTAssertTrue(text.contains("Shanghai 2026/09/16 周三 10:00"))
         let targetName = CityDisplay.primaryName(
             cityName: result.cityName,
-            cityEn: result.cityEn
+            cityEn: result.cityEn,
+            customName: result.customName
         )
+        XCTAssertEqual(targetName, "客户")
         XCTAssertTrue(text.contains("\(targetName) 2026/09/16 周三 03:00"))
     }
 }

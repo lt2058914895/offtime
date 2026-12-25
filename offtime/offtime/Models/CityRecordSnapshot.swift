@@ -5,6 +5,7 @@ nonisolated struct CityRecordSnapshot: Sendable, Identifiable, Equatable {
     let id: UUID
     let cityName: String
     let cityEn: String
+    let customName: String?
     let timezoneId: String
     let country: String
     let sortIndex: Int
@@ -20,6 +21,7 @@ nonisolated struct CityRecordSnapshot: Sendable, Identifiable, Equatable {
         id = city.id
         cityName = city.cityName
         cityEn = city.cityEn
+        customName = CityDisplay.normalizedCustomName(city.customName)
         timezoneId = city.timezoneId
         country = city.country
         sortIndex = city.sortIndex
@@ -54,6 +56,7 @@ nonisolated struct CityRecordSnapshot: Sendable, Identifiable, Equatable {
             id: id,
             cityName: cityName,
             cityEn: cityEn,
+            customName: customName,
             timezoneId: timezoneId,
             country: country,
             sortIndex: sortIndex,

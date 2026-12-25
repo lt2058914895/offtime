@@ -45,7 +45,7 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let manifest = try decoder.decode(StoreBackupManifest.self, from: manifestData)
-        XCTAssertEqual(manifest.schemaVersion, AppStoreSchemaV3.versionIdentifier.description)
+        XCTAssertEqual(manifest.schemaVersion, AppStoreSchemaV4.versionIdentifier.description)
         XCTAssertFalse(
             try FileManager.default.contentsOfDirectory(
                 atPath: service.backupDirectory(for: storeURL).path
@@ -201,7 +201,7 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
 
     @MainActor
     func testBackupFromLiveSwiftDataStoreCanBeOpened() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV3.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
         do {
             let container = try ModelContainer(
                 for: schema,
@@ -246,13 +246,15 @@ final class PersistentStoreBackupServiceTests: XCTestCase {
             [
                 ObjectIdentifier(AppStoreSchemaV1.self),
                 ObjectIdentifier(AppStoreSchemaV2.self),
-                ObjectIdentifier(AppStoreSchemaV3.self)
+                ObjectIdentifier(AppStoreSchemaV3.self),
+                ObjectIdentifier(AppStoreSchemaV4.self)
             ]
         )
-        XCTAssertEqual(AppStoreMigrationPlan.stages.count, 2)
+        XCTAssertEqual(AppStoreMigrationPlan.stages.count, 3)
         XCTAssertEqual(AppStoreSchemaV1.models.count, 3)
         XCTAssertEqual(AppStoreSchemaV2.models.count, 3)
         XCTAssertEqual(AppStoreSchemaV3.models.count, 3)
+        XCTAssertEqual(AppStoreSchemaV4.models.count, 3)
     }
 
     private func writeStore(value: String) throws {

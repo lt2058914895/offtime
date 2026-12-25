@@ -78,7 +78,7 @@ struct PersistentStoreBackupService {
 
             let manifest = StoreBackupManifest(
                 createdAt: date,
-                schemaVersion: AppStoreSchemaV3.versionIdentifier.description
+                schemaVersion: AppStoreSchemaV4.versionIdentifier.description
             )
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601

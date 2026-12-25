@@ -35,12 +35,9 @@ struct ClockListView: View {
         appEnvironment.settings.currentLocation.cityNames?.en
     }
 
-    /// 本地城市不作为目标城市展示；数据库记录保留，以便切换后恢复。
+    /// 所有城市记录都展示；同城记录拥有各自的 UUID、称呼与作息。
     private var visibleCities: [CityRecordSnapshot] {
-        viewModel.visibleCities(
-            from: cityDataCoordinator.cities,
-            currentLocation: appEnvironment.settings.currentLocation
-        )
+        viewModel.visibleCities(from: cityDataCoordinator.cities)
     }
 
     private var visibleCityIDs: Set<UUID> {
@@ -61,7 +58,11 @@ struct ClockListView: View {
             return deleteMessage(for: city)
         }
         let names = selectedCitiesForDeletion.map {
-            CityDisplay.primaryName(cityName: $0.cityName, cityEn: $0.cityEn)
+            CityDisplay.primaryName(
+                cityName: $0.cityName,
+                cityEn: $0.cityEn,
+                customName: $0.customName
+            )
         }
         let previewNames = Array(names.prefix(5))
         let preview = ListFormatter.localizedString(byJoining: previewNames)
@@ -167,19 +168,12 @@ struct ClockListView: View {
                                 )
                                 Haptics.success()
                                 path.removeLast()
-                            } catch CityError.alreadyExists {
-                                viewModel.errorMessage = String(localized: "clock.city.exists")
-                                Haptics.warning()
                             } catch {
                                 viewModel.errorMessage = String(localized: "clock.add.failed")
                                 Haptics.error()
                             }
                         }
-                    },
-                    currentCityName: localCityName,
-                    currentCityEn: localCityEn,
-                    currentTimezoneId: localTimezoneId
-                    )
+                    })
                 case .contactPage:
                     ContactView()
                 case .citySelector:
@@ -381,8 +375,6 @@ struct ClockListView: View {
             workingHoursOverlap: viewModel.getWorkingHoursOverlap(
                 city: city,
                 localTimezoneId: localTimezoneId,
-                localCityName: localCityName,
-                localCityEn: localCityEn,
                 localWorkHours: appEnvironment.settings.localWorkHours,
                 localWorkdays: appEnvironment.settings.localWorkdays
             ),
@@ -445,8 +437,6 @@ struct ClockListView: View {
                         workingHoursOverlap: viewModel.getWorkingHoursOverlap(
                             city: city,
                             localTimezoneId: localTimezoneId,
-                            localCityName: localCityName,
-                            localCityEn: localCityEn,
                             localWorkHours: appEnvironment.settings.localWorkHours,
                             localWorkdays: appEnvironment.settings.localWorkdays
                         ),
@@ -520,14 +510,16 @@ struct ClockListView: View {
         guard let city else {
             return String(localized: "clock.confirm.delete.message.generic")
         }
-        let name = CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn)
+        let name = CityDisplay.primaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: city.customName
+        )
         return String(format: String(localized: "clock.confirm.delete.message"), name)
     }
 
     private func persistReorder(_ visible: [CityRecordSnapshot]) {
-        let visibleIDs = Set(visible.map(\.id))
-        let hidden = cityDataCoordinator.cities.filter { !visibleIDs.contains($0.id) }
-        let orderedIDs = (visible + hidden).map(\.id)
+        let orderedIDs = visible.map(\.id)
         Task {
             do {
                 try await cityDataCoordinator.reorderCities(orderedIDs: orderedIDs)
@@ -603,33 +595,11 @@ struct ClockListCell: View {
             }
             
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Text(CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn))
-                        .font(.body)
-                        .fontWeight(.semibold)
-                    if let secondary = CityDisplay.secondaryName(cityName: city.cityName, cityEn: city.cityEn) {
-                        Text(secondary)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    if isLocal {
-                        Text(String(localized: "meeting.local.badge"))
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Color.accentColor.opacity(0.15))
-                            .cornerRadius(4)
-                    }
-                    if let dstStatus = dstStatus {
-                        Text(dstStatus)
-                            .font(.caption2)
-                            .padding(.horizontal, 3)
-                            .padding(.vertical, 1)
-                            .background(Color.blue.opacity(0.15))
-                            .foregroundColor(.blue)
-                            .cornerRadius(3)
-                    }
-                }
+                ClockCityHeading(
+                    city: city,
+                    isLocal: isLocal,
+                    dstStatus: dstStatus
+                )
 
                 if !countryCode.isEmpty {
                     HStack(spacing: 6) {
@@ -755,33 +725,11 @@ struct ClockGridCell: View {
             // 顶部：城市名 + 国家信息 + 管理模式勾选圆圈
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(CityDisplay.primaryName(cityName: city.cityName, cityEn: city.cityEn))
-                            .font(.body)
-                            .fontWeight(.semibold)
-                        if let secondary = CityDisplay.secondaryName(cityName: city.cityName, cityEn: city.cityEn) {
-                            Text(secondary)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        if isLocal {
-                            Text(String(localized: "meeting.local.badge"))
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1)
-                                .background(Color.accentColor.opacity(0.15))
-                                .cornerRadius(4)
-                        }
-                    }
-                    if let dstStatus = dstStatus {
-                        Text(dstStatus)
-                            .font(.caption2)
-                            .padding(.horizontal, 3)
-                            .padding(.vertical, 1)
-                            .background(Color.blue.opacity(0.15))
-                            .foregroundColor(.blue)
-                            .cornerRadius(3)
-                    }
+                    ClockCityHeading(
+                        city: city,
+                        isLocal: isLocal,
+                        dstStatus: dstStatus
+                    )
                     if !countryCode.isEmpty {
                         HStack(spacing: 6) {
                             Text(flagEmoji(for: countryCode))
@@ -886,6 +834,97 @@ struct ClockGridCell: View {
         let offset = timeDifference.offset
         if offset == "0h" { return .secondary }
         return offset.hasPrefix("+") ? .green : .red
+    }
+}
+
+private struct ClockCityHeading: View {
+    let city: CityRecordSnapshot
+    let isLocal: Bool
+    let dstStatus: String?
+
+    private var hasCustomName: Bool {
+        CityDisplay.normalizedCustomName(city.customName) != nil
+    }
+
+    private var primaryName: String {
+        CityDisplay.primaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: city.customName
+        )
+    }
+
+    private var secondaryName: String? {
+        CityDisplay.secondaryName(
+            cityName: city.cityName,
+            cityEn: city.cityEn,
+            customName: city.customName
+        )
+    }
+
+    var body: some View {
+        if hasCustomName {
+            VStack(alignment: .leading, spacing: 3) {
+                primaryTitle
+                secondaryAndBadges
+            }
+        } else {
+            HStack(spacing: 4) {
+                primaryTitle
+                if let secondaryName {
+                    secondaryTitle(secondaryName)
+                }
+                badges
+            }
+        }
+    }
+
+    private var primaryTitle: some View {
+        Text(primaryName)
+            .font(.body)
+            .fontWeight(.semibold)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
+    }
+
+    private var secondaryAndBadges: some View {
+        HStack(spacing: 4) {
+            if let secondaryName {
+                secondaryTitle(secondaryName)
+            }
+            badges
+        }
+    }
+
+    private func secondaryTitle(_ name: String) -> some View {
+        Text(name)
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var badges: some View {
+        if isLocal {
+            Text(String(localized: "meeting.local.badge"))
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(Color.accentColor.opacity(0.15))
+                .cornerRadius(4)
+                .fixedSize()
+        }
+        if let dstStatus {
+            Text(dstStatus)
+                .font(.caption2)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 1)
+                .background(Color.blue.opacity(0.15))
+                .foregroundColor(.blue)
+                .cornerRadius(3)
+                .fixedSize()
+        }
     }
 }
 

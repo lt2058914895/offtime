@@ -524,7 +524,11 @@ private struct MeetingShareCardView: View {
 
     private var cityTitle: String {
         let names = event.participants.map {
-            CityDisplay.primaryName(cityName: $0.cityName, cityEn: $0.cityEn)
+            CityDisplay.primaryName(
+                cityName: $0.cityName,
+                cityEn: $0.cityEn,
+                customName: $0.customName
+            )
         }
         guard !names.isEmpty else {
             return String(localized: "meeting.ics.summary.empty")
@@ -557,7 +561,13 @@ private struct MeetingShareCardView: View {
                 id: index,
                 cityName: CityDisplay.primaryName(
                     cityName: participant.cityName,
-                    cityEn: participant.cityEn
+                    cityEn: participant.cityEn,
+                    customName: participant.customName
+                ),
+                secondaryCityName: CityDisplay.secondaryName(
+                    cityName: participant.cityName,
+                    cityEn: participant.cityEn,
+                    customName: participant.customName
                 ),
                 dateText: timezone.map {
                     DateDisplayFormat.dateWithWeekday(event.startDate, timezone: $0)
@@ -647,13 +657,22 @@ private struct MeetingShareCardView: View {
     }
 
     private func cityRow(_ row: MeetingShareCityRow) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(row.cityName)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color(white: 0.42))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .layoutPriority(1)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.cityName)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color(white: 0.42))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let secondaryCityName = row.secondaryCityName {
+                    Text(secondaryCityName)
+                        .font(.caption2)
+                        .foregroundStyle(Color(white: 0.52))
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Spacer(minLength: 8)
 
@@ -702,6 +721,7 @@ private struct MeetingShareCardView: View {
 private struct MeetingShareCityRow: Identifiable {
     let id: Int
     let cityName: String
+    let secondaryCityName: String?
     let dateText: String?
     let timeText: String?
 }
