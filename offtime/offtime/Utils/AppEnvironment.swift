@@ -12,6 +12,8 @@ final class AppEnvironment: ObservableObject {
     let modelContainer: ModelContainer?
     /// 城市数据唯一仓储；主线程只持有引用，不直接访问 CityModel。
     let cityRepository: CityRepository?
+    /// 常用参与者组合的数据仓储。
+    let meetingParticipantGroupRepository: MeetingParticipantGroupRepository?
     /// 持久化数据库无法打开时禁止继续使用临时内存库，避免新增数据静默丢失。
     let isUsingEphemeralStore: Bool
     
@@ -36,7 +38,7 @@ final class AppEnvironment: ObservableObject {
     var citySnapshotProvider: (() -> [CityRecordSnapshot])?
 
     init() {
-        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
         let storeURL = backupService.storeURL
         do {
             _ = try backupService.createBackupIfNeeded(for: storeURL)
@@ -109,8 +111,11 @@ final class AppEnvironment: ObservableObject {
         modelContainer = resolvedContainer
         if let resolvedContainer, !usesEphemeralStore {
             cityRepository = CityRepository(modelContainer: resolvedContainer)
+            meetingParticipantGroupRepository =
+                MeetingParticipantGroupRepository(modelContainer: resolvedContainer)
         } else {
             cityRepository = nil
+            meetingParticipantGroupRepository = nil
         }
         isUsingEphemeralStore = usesEphemeralStore
         storageRecoveryMessage = recoveredStoreAfterFailure

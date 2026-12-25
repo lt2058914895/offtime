@@ -10,6 +10,8 @@ struct MeetingView: View {
     @Query private var meetingRecords: [MeetingModel]
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
+    @EnvironmentObject private var participantGroupCoordinator:
+        MeetingParticipantGroupCoordinator
     @EnvironmentObject private var proAccessService: ProAccessService
     @EnvironmentObject private var avoidanceService: MeetingAvoidanceService
     @Environment(\.scenePhase) private var scenePhase
@@ -18,6 +20,7 @@ struct MeetingView: View {
     @State private var selectedWindow: MeetingAvailabilityWindow?
     @State private var toastMessage: String?
     @State private var showMeetingRecords = false
+    @State private var isShowingParticipantGroups = false
     @State private var highlightedMeetingID: UUID?
     @State private var isAppeared = false
     @State private var inAppBusyIntervals: [MeetingBusyInterval] = []
@@ -88,6 +91,14 @@ struct MeetingView: View {
             localWorkdays: appEnvironment.settings.localWorkdays,
             cities: cityDataCoordinator.cities
         )
+        do {
+            try await participantGroupCoordinator.loadIfNeeded()
+            viewModel.reconcileAppliedGroup(
+                with: participantGroupCoordinator.groups
+            )
+        } catch {
+            // 组合不可用不应阻塞多城联系的核心计算。
+        }
         lastSeenCitiesRevision = appEnvironment.citiesRevision
         syncBusyIntervalsToViewModel()
     }
@@ -448,6 +459,9 @@ struct MeetingView: View {
         .onChange(of: appEnvironment.settings.localWorkHours) { _, _ in
             Task { await loadParticipants() }
         }
+        .onChange(of: participantGroupCoordinator.groups) { _, groups in
+            viewModel.reconcileAppliedGroup(with: groups)
+        }
         .onChange(of: notificationNavigation.pendingMeetingID) { _, _ in
             routeMeetingNotificationIfNeeded()
         }
@@ -480,6 +494,12 @@ struct MeetingView: View {
         content
         .sheet(item: $selectedWindow) { window in
             meetingWindowDetailSheet(window)
+        }
+        .sheet(isPresented: $isShowingParticipantGroups) {
+            MeetingParticipantGroupSheet(
+                viewModel: viewModel,
+                coordinator: participantGroupCoordinator
+            )
         }
         .sheet(
             isPresented: $avoidanceController.showProPaywall,
@@ -567,9 +587,26 @@ struct MeetingView: View {
     private var participantOverlapCard: some View {
         CardView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
                     Text(String(localized: "meeting.participants.title"))
                         .font(.headline)
+
+                    Spacer(minLength: 8)
+
+                    Button {
+                        isShowingParticipantGroups = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(String(localized: "meeting.groups.entry"))
+                            ProBadge(showsText: false)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("meeting.participantGroups.entry")
                 }
                 Text(String(localized: "meeting.participants.subtitle"))
                     .font(.caption)
@@ -1892,6 +1929,7 @@ private struct CardView<Content: View>: View {
     MeetingView()
         .environmentObject(AppEnvironment())
         .environmentObject(CityDataCoordinator())
+        .environmentObject(MeetingParticipantGroupCoordinator())
         .environmentObject(ProAccessService())
         .environmentObject(MeetingAvoidanceService.shared)
 }

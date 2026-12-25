@@ -457,7 +457,7 @@ final class WorkdayIntegrationTests: XCTestCase {
             localWorkEndMinutes: 17 * 60,
             workdayMaskRaw: Workweek.mondayToFriday.rawValue
         )
-        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
         let container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
@@ -492,7 +492,13 @@ final class WorkdayIntegrationTests: XCTestCase {
 
     @MainActor
     func testMeetingLocalParticipantUsesGlobalWorkHours() async {
-        let viewModel = MeetingViewModel()
+        let suiteName = "offtime-meeting-participant-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let viewModel = MeetingViewModel(defaults: defaults)
         await viewModel.loadParticipants(
             localTimezoneId: "Asia/Shanghai",
             localCityName: "上海",

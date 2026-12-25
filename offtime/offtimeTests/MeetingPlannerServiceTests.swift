@@ -1317,7 +1317,13 @@ final class MeetingPlannerServiceTests: XCTestCase {
             workEndHour: 18,
             isLocal: false
         )
-        let viewModel = MeetingViewModel()
+        let suiteName = "offtime-meeting-slot-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let viewModel = MeetingViewModel(defaults: defaults)
         viewModel.participants = [beijing, calgary, seoul]
         viewModel.selectedIDs = ["bj", "yyc", "sel"]
         viewModel.localTimezoneId = "Asia/Shanghai"
@@ -1356,7 +1362,13 @@ final class MeetingPlannerServiceTests: XCTestCase {
             workdays: .sundayToThursday,
             isLocal: false
         )
-        let viewModel = MeetingViewModel()
+        let suiteName = "offtime-meeting-date-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let viewModel = MeetingViewModel(defaults: defaults)
         let fridayNoon = date(hour: 12, timezoneId: "Asia/Shanghai")
         viewModel.localTimezoneId = "Asia/Shanghai"
         viewModel.currentDate = fridayNoon
@@ -1382,7 +1394,13 @@ final class MeetingPlannerServiceTests: XCTestCase {
 
     @MainActor
     func testMeetingDateWindowIncludesFourteenNaturalDays() {
-        let viewModel = MeetingViewModel()
+        let suiteName = "offtime-meeting-window-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let viewModel = MeetingViewModel(defaults: defaults)
         viewModel.localTimezoneId = "Asia/Shanghai"
         viewModel.currentDate = date(hour: 12, timezoneId: "Asia/Shanghai")
 

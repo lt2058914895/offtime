@@ -51,6 +51,8 @@
 "clock.reorder.failed" = "Échec de la réorganisation";
 "clock.add.failed" = "Impossible d’ajouter la ville";
 "clock.delete.failed" = "Impossible de supprimer la ville";
+"clock.delete.groupsUpdated.one" = "1 groupe de participants enregistré doit être mis à jour après cette suppression";
+"clock.delete.groupsUpdated.many" = "%d groupes de participants enregistrés doivent être mis à jour après cette suppression";
 "clock.load.failed.title" = "Impossible de charger les villes";
 
 // MARK: - Contactable Hours
@@ -328,6 +330,54 @@
 "meeting.liveActivity.error.disabled" = "Autorisez les activités en direct dans Réglages.";
 "meeting.liveActivity.error.noUpcoming" = "Aucune occurrence à venir à afficher.";
 "meeting.liveActivity.error.failed" = "Impossible de mettre à jour le compte à rebours. Réessayez.";
+// MARK: - Participant Groups
+"meeting.groups.title" = "Groupes de participants";
+"meeting.groups.reorder" = "Réorganiser";
+"meeting.groups.load.failed" = "Impossible de charger les groupes de participants";
+"meeting.groups.currentSelection.title" = "Sélection actuelle";
+"meeting.groups.currentSelection.empty" = "Aucune ville sélectionnée";
+"meeting.groups.currentSelection.insufficient" = "Sélectionnez au moins 2 villes pour créer un groupe";
+"meeting.groups.currentSelection.clear" = "Effacer la sélection";
+"meeting.groups.create" = "Créer un groupe de participants";
+"meeting.groups.freeLimit" = "L’offre gratuite comprend 1 groupe de participants. Passez à Pro pour en créer autant que vous voulez.";
+"meeting.groups.empty" = "Aucun groupe de participants pour le moment";
+"meeting.groups.saved.title" = "Groupes enregistrés";
+"meeting.groups.members.noneAvailable" = "Aucune ville membre n’est disponible";
+"meeting.groups.members.needsUpdate" = "Moins de 2 membres sont disponibles. Mettez à jour les membres pour continuer à utiliser ce groupe.";
+"meeting.groups.members.partiallyUnavailable" = "Certaines villes membres ne figurent plus dans votre liste.";
+"meeting.groups.members.invalid" = "Ces membres ne sont pas valides. Mettez à jour les membres du groupe.";
+"meeting.groups.members.separator" = ", ";
+"meeting.groups.action.apply" = "Appliquer";
+"meeting.groups.action.rename" = "Renommer";
+"meeting.groups.action.updateMembers" = "Mettre à jour les membres";
+"meeting.groups.status.needsUpdate" = "À mettre à jour";
+"meeting.groups.status.modified" = "Modifié";
+"meeting.groups.status.applied" = "Appliqué";
+"meeting.groups.status.notApplied" = "Non appliqué";
+"meeting.groups.create.success" = "« %@ » créé";
+"meeting.groups.rename.success" = "Nom du groupe modifié";
+"meeting.groups.update.success" = "Membres du groupe mis à jour";
+"meeting.groups.apply.needsUpdate" = "Mettez d’abord à jour les membres de ce groupe";
+"meeting.groups.apply.success" = "« %@ » appliqué";
+"meeting.groups.delete.success" = "« %@ » supprimé";
+"meeting.groups.reorder.failed" = "Impossible de réorganiser les groupes. Réessayez.";
+"meeting.groups.notFound" = "Ce groupe n’existe plus";
+"meeting.groups.operation.failed" = "Impossible de terminer l’opération. Réessayez.";
+"meeting.groups.confirm.update.title" = "Mettre à jour les membres ?";
+"meeting.groups.confirm.update.message" = "Remplacer les membres de « %@ » par les %d villes actuellement sélectionnées ?";
+"meeting.groups.confirm.update.action" = "Mettre à jour";
+"meeting.groups.confirm.delete.title" = "Supprimer le groupe de participants ?";
+"meeting.groups.confirm.delete.message" = "La suppression de « %@ » ne modifiera pas votre sélection actuelle de villes.";
+"meeting.groups.name.placeholder" = "Ex. : Équipe projet, Famille";
+"meeting.groups.name.empty" = "Saisissez un nom de groupe";
+"meeting.groups.name.newline" = "Le nom du groupe ne peut pas contenir de saut de ligne";
+"meeting.groups.name.tooLong" = "Le nom du groupe ne peut pas dépasser 20 caractères";
+"meeting.groups.name.duplicate" = "Un groupe portant ce nom existe déjà";
+"meeting.groups.editor.create.title" = "Créer un groupe de participants";
+"meeting.groups.editor.create.subtitle" = "Enregistrez les %d villes sélectionnées pour les réutiliser";
+"meeting.groups.editor.rename.title" = "Renommer le groupe de participants";
+"meeting.groups.editor.rename.subtitle" = "Saisissez un nouveau nom pour « %@ »";
+"meeting.groups.entry" = "Groupes";
 
 // MARK: - Converter
 "converter.source.city" = "Ville d’origine";
@@ -466,6 +516,8 @@
 "pro.feature.sounds.detail" = "Des sons clairs et distincts pour ne manquer aucun rappel.";
 "pro.feature.avoidExisting.title" = "Éviter les événements existants";
 "pro.feature.avoidExisting.detail" = "Lors de la recherche d’un créneau, évitez les événements de l’app et ceux du calendrier système qui occupent du temps.";
+"pro.feature.groups.title" = "Groupes de participants";
+"pro.feature.groups.detail" = "Enregistrez vos groupes de villes fréquents et passez de l’un à l’autre en un geste.";
 "pro.feature.upcoming" = "D’autres fonctionnalités arrivent bientôt";
 "pro.purchase" = "Acheter";
 "pro.purchase.processing" = "Traitement…";

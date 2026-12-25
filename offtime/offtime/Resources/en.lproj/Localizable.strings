@@ -51,6 +51,8 @@
 "clock.reorder.failed" = "Reorder failed";
 "clock.add.failed" = "Failed to add city";
 "clock.delete.failed" = "Failed to delete city";
+"clock.delete.groupsUpdated.one" = "1 saved participant group needs updating after this deletion";
+"clock.delete.groupsUpdated.many" = "%d saved participant groups need updating after this deletion";
 "clock.load.failed.title" = "Unable to Load Cities";
 
 // MARK: - Contactable Hours
@@ -328,6 +330,54 @@
 "meeting.liveActivity.error.disabled" = "Allow Live Activities in Settings.";
 "meeting.liveActivity.error.noUpcoming" = "There is no upcoming occurrence to count down to.";
 "meeting.liveActivity.error.failed" = "Couldn’t update the Lock Screen countdown. Please try again.";
+// MARK: - Participant Groups
+"meeting.groups.title" = "Participant Groups";
+"meeting.groups.reorder" = "Reorder";
+"meeting.groups.load.failed" = "Couldn’t load participant groups";
+"meeting.groups.currentSelection.title" = "Current Selection";
+"meeting.groups.currentSelection.empty" = "No cities selected";
+"meeting.groups.currentSelection.insufficient" = "Select at least 2 cities to create a group";
+"meeting.groups.currentSelection.clear" = "Clear Selection";
+"meeting.groups.create" = "Create Participant Group";
+"meeting.groups.freeLimit" = "The free plan includes 1 participant group. Upgrade to Pro for unlimited groups.";
+"meeting.groups.empty" = "No participant groups yet";
+"meeting.groups.saved.title" = "Saved Groups";
+"meeting.groups.members.noneAvailable" = "No member cities are available";
+"meeting.groups.members.needsUpdate" = "Fewer than 2 members are available. Update the members to keep using this group.";
+"meeting.groups.members.partiallyUnavailable" = "Some member cities are no longer in your list.";
+"meeting.groups.members.invalid" = "These members are invalid. Update the group members.";
+"meeting.groups.members.separator" = ", ";
+"meeting.groups.action.apply" = "Apply";
+"meeting.groups.action.rename" = "Rename";
+"meeting.groups.action.updateMembers" = "Update Members";
+"meeting.groups.status.needsUpdate" = "Needs Update";
+"meeting.groups.status.modified" = "Modified";
+"meeting.groups.status.applied" = "Applied";
+"meeting.groups.status.notApplied" = "Not Applied";
+"meeting.groups.create.success" = "Created “%@”";
+"meeting.groups.rename.success" = "Group renamed";
+"meeting.groups.update.success" = "Group members updated";
+"meeting.groups.apply.needsUpdate" = "Update this group’s members before applying it";
+"meeting.groups.apply.success" = "Applied “%@”";
+"meeting.groups.delete.success" = "Deleted “%@”";
+"meeting.groups.reorder.failed" = "Couldn’t reorder groups. Please try again.";
+"meeting.groups.notFound" = "This group no longer exists";
+"meeting.groups.operation.failed" = "Couldn’t complete the operation. Please try again.";
+"meeting.groups.confirm.update.title" = "Update Group Members?";
+"meeting.groups.confirm.update.message" = "Replace the members of “%@” with the %d cities currently selected?";
+"meeting.groups.confirm.update.action" = "Update Members";
+"meeting.groups.confirm.delete.title" = "Delete Participant Group?";
+"meeting.groups.confirm.delete.message" = "Deleting “%@” won’t change your current city selection.";
+"meeting.groups.name.placeholder" = "e.g. Project Team, Family";
+"meeting.groups.name.empty" = "Enter a group name";
+"meeting.groups.name.newline" = "Group names can’t contain line breaks";
+"meeting.groups.name.tooLong" = "Group names can have up to 20 characters";
+"meeting.groups.name.duplicate" = "A group with this name already exists";
+"meeting.groups.editor.create.title" = "Create Participant Group";
+"meeting.groups.editor.create.subtitle" = "Save the %d selected cities as a group you can reuse";
+"meeting.groups.editor.rename.title" = "Rename Participant Group";
+"meeting.groups.editor.rename.subtitle" = "Enter a new name for “%@”";
+"meeting.groups.entry" = "Groups";
 
 // MARK: - Converter
 "converter.source.city" = "Source City";
@@ -466,6 +516,8 @@
 "pro.feature.sounds.detail" = "Clear, distinct sounds so you never miss a reminder.";
 "pro.feature.avoidExisting.title" = "Avoid Existing Schedules";
 "pro.feature.avoidExisting.detail" = "Avoid in-app schedules and events that occupy time in the system calendar when finding meeting times.";
+"pro.feature.groups.title" = "Participant Groups";
+"pro.feature.groups.detail" = "Save frequently used groups of cities and switch between them in one tap.";
 "pro.feature.upcoming" = "More great features are coming soon";
 "pro.purchase" = "Purchase";
 "pro.purchase.processing" = "Processing…";

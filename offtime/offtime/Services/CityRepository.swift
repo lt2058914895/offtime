@@ -6,8 +6,8 @@ nonisolated struct CitySnapshotBatch: Sendable, Equatable {
     let revision: UInt64
 }
 
-/// 城市数据的唯一写者。所有查询和修改都在同一个 ModelActor context 中串行执行，
-/// 返回已提交后的不可变快照，调用方不得直接访问 CityModel。
+/// 城市数据的串行写入口。所有查询和修改都在同一个 ModelActor context 中执行，
+/// 删除城市时会与常用组合的成员清理在同一事务中提交。
 @ModelActor
 actor CityRepository {
     private var revision: UInt64 = 0
@@ -15,6 +15,7 @@ actor CityRepository {
     func loadSnapshot() throws -> CitySnapshotBatch {
         let context = modelExecutor.modelContext
         do {
+            refreshContext(context)
             let cities = try fetchCities(in: context)
             if migrateLegacyFieldsIfNeeded(in: cities) {
                 try commit(context)
@@ -37,6 +38,7 @@ actor CityRepository {
     ) async throws -> CitySnapshotBatch {
         let context = modelExecutor.modelContext
         do {
+            refreshContext(context)
             let resolvedWorkdays = workdays ?? CityService.defaultWorkdays(
                 cityEn: cityEn,
                 timezoneId: timezoneId
@@ -73,6 +75,7 @@ actor CityRepository {
     ) async throws -> CitySnapshotBatch {
         let context = modelExecutor.modelContext
         do {
+            refreshContext(context)
             let cities = try fetchCities(in: context)
             guard let city = cities.first(where: { $0.id == id }) else {
                 throw CityError.notFound
@@ -102,6 +105,7 @@ actor CityRepository {
     func deleteCities(ids: [UUID]) async throws -> CitySnapshotBatch {
         let context = modelExecutor.modelContext
         do {
+            refreshContext(context)
             let uniqueIDs = Set(ids)
             guard !uniqueIDs.isEmpty else {
                 return makeBatch(from: try fetchCities(in: context))
@@ -114,6 +118,22 @@ actor CityRepository {
             }
 
             let remainingCities = cities.filter { !uniqueIDs.contains($0.id) }
+            let groups = try context.fetch(
+                FetchDescriptor<MeetingParticipantGroupModel>()
+            )
+            let now = Date()
+            for group in groups {
+                let filteredMemberIDs = group.memberIDs.filter { memberID in
+                    guard let cityID = UUID(uuidString: memberID) else {
+                        return true
+                    }
+                    return !uniqueIDs.contains(cityID)
+                }
+                guard filteredMemberIDs != group.memberIDs else { continue }
+                group.memberIDs = filteredMemberIDs
+                group.updatedAt = now
+            }
+
             for id in uniqueIDs {
                 guard let city = byID[id] else { throw CityError.notFound }
                 context.delete(city)
@@ -131,6 +151,7 @@ actor CityRepository {
     func reorderCities(orderedIDs: [UUID]) async throws -> CitySnapshotBatch {
         let context = modelExecutor.modelContext
         do {
+            refreshContext(context)
             let cities = try fetchCities(in: context)
             let existingIDs = Set(cities.map(\.id))
             guard orderedIDs.count == existingIDs.count,
@@ -166,6 +187,7 @@ actor CityRepository {
     ) async throws -> (batch: CitySnapshotBatch, workdaysChanged: Bool) {
         let context = modelExecutor.modelContext
         do {
+            refreshContext(context)
             guard Workweek.isValidStoredRawValue(workdays.rawValue) else {
                 throw CityError.invalidWorkweek
             }
@@ -219,6 +241,11 @@ actor CityRepository {
 
     private func commit(_ context: ModelContext) throws {
         try context.save()
+    }
+
+    /// 组合仓储也会在独立上下文中写入组合；清理缓存可避免删除城市时覆盖最新组合数据。
+    private func refreshContext(_ context: ModelContext) {
+        context.rollback()
     }
 
     /// 兼容旧版本字段的读取回退仍然保留；写回只在这里发生，且不占用主线程。

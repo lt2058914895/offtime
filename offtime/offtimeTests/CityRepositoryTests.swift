@@ -8,7 +8,7 @@ final class CityRepositoryTests: XCTestCase {
     private var repository: CityRepository!
 
     override func setUpWithError() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV4.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
         container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
@@ -230,6 +230,130 @@ final class CityRepositoryTests: XCTestCase {
         XCTAssertEqual(loaded.cities, second.cities)
     }
 
+    func testDeletingCityRemovesItFromParticipantGroupsAndUpdatesTimestamp() async throws {
+        let first = try await repository.addCity(
+            cityName: "上海",
+            cityEn: "Shanghai",
+            timezoneId: "Asia/Shanghai",
+            country: "CN"
+        )
+        let second = try await repository.addCity(
+            cityName: "东京",
+            cityEn: "Tokyo",
+            timezoneId: "Asia/Tokyo",
+            country: "JP"
+        )
+        let firstCityID = try XCTUnwrap(first.cities.first?.id)
+        let secondCityID = try XCTUnwrap(second.cities.last?.id)
+        let originalDate = Date(timeIntervalSince1970: 1_700_000_000)
+        _ = try insertParticipantGroup(
+            memberIDs: [
+                firstCityID.uuidString,
+                secondCityID.uuidString
+            ],
+            updatedAt: originalDate
+        )
+
+        _ = try await repository.deleteCity(id: firstCityID)
+
+        let groupRepository = MeetingParticipantGroupRepository(
+            modelContainer: container
+        )
+        let batch = try await groupRepository.loadSnapshot()
+        let group = try XCTUnwrap(batch.groups.first)
+        XCTAssertEqual(group.memberIDs, [secondCityID.uuidString])
+        XCTAssertGreaterThan(group.updatedAt, originalDate)
+    }
+
+    func testBatchDeleteMissingCityDoesNotChangeParticipantGroups() async throws {
+        let first = try await repository.addCity(
+            cityName: "伦敦",
+            cityEn: "London",
+            timezoneId: "Europe/London",
+            country: "GB"
+        )
+        let second = try await repository.addCity(
+            cityName: "巴黎",
+            cityEn: "Paris",
+            timezoneId: "Europe/Paris",
+            country: "FR"
+        )
+        let firstCityID = try XCTUnwrap(first.cities.first?.id)
+        let secondCityID = try XCTUnwrap(second.cities.last?.id)
+        let originalDate = Date(timeIntervalSince1970: 1_700_000_000)
+        _ = try insertParticipantGroup(
+            memberIDs: [
+                firstCityID.uuidString,
+                secondCityID.uuidString
+            ],
+            updatedAt: originalDate
+        )
+        let groupRepository = MeetingParticipantGroupRepository(
+            modelContainer: container
+        )
+        let originalGroups = try await groupRepository.loadSnapshot().groups
+
+        do {
+            _ = try await repository.deleteCities(
+                ids: [firstCityID, UUID()]
+            )
+            XCTFail("A batch containing an unknown ID must be rejected")
+        } catch {
+            XCTAssertEqual(error as? CityError, .notFound)
+        }
+
+        let cities = try await repository.loadSnapshot()
+        let groups = try await groupRepository.loadSnapshot()
+        XCTAssertEqual(cities.cities.map(\.id), [firstCityID, secondCityID])
+        XCTAssertEqual(groups.groups, originalGroups)
+        XCTAssertEqual(groups.groups.first?.updatedAt, originalDate)
+    }
+
+    func testDeletingUnrelatedCityDoesNotChangeParticipantGroups() async throws {
+        let first = try await repository.addCity(
+            cityName: "纽约",
+            cityEn: "New York",
+            timezoneId: "America/New_York",
+            country: "US"
+        )
+        let second = try await repository.addCity(
+            cityName: "洛杉矶",
+            cityEn: "Los Angeles",
+            timezoneId: "America/Los_Angeles",
+            country: "US"
+        )
+        let unrelated = try await repository.addCity(
+            cityName: "首尔",
+            cityEn: "Seoul",
+            timezoneId: "Asia/Seoul",
+            country: "KR"
+        )
+        let firstCityID = try XCTUnwrap(first.cities.first?.id)
+        let secondCityID = try XCTUnwrap(second.cities.last?.id)
+        let unrelatedCityID = try XCTUnwrap(unrelated.cities.last?.id)
+        let originalDate = Date(timeIntervalSince1970: 1_700_000_000)
+        _ = try insertParticipantGroup(
+            memberIDs: [
+                firstCityID.uuidString,
+                secondCityID.uuidString
+            ],
+            updatedAt: originalDate
+        )
+
+        _ = try await repository.deleteCity(id: unrelatedCityID)
+
+        let groupRepository = MeetingParticipantGroupRepository(
+            modelContainer: container
+        )
+        let batch = try await groupRepository.loadSnapshot()
+        let group = try XCTUnwrap(batch.groups.first)
+        XCTAssertEqual(
+            group.memberIDs,
+            [firstCityID.uuidString, secondCityID.uuidString]
+        )
+        XCTAssertEqual(group.updatedAt, originalDate)
+    }
+
     func testWorkHoursAndWorkdaysCommitTogether() async throws {
         let added = try await repository.addCity(
             cityName: "纽约",
@@ -280,5 +404,21 @@ final class CityRepositoryTests: XCTestCase {
 
         XCTAssertEqual(Set(loaded.cities.map(\.cityEn)), ["Shanghai", "Tokyo"])
         XCTAssertEqual(loaded.cities.map(\.sortIndex), [0, 1])
+    }
+
+    @discardableResult
+    private func insertParticipantGroup(
+        memberIDs: [String],
+        updatedAt: Date
+    ) throws -> UUID {
+        let group = MeetingParticipantGroupModel(
+            name: "测试组合",
+            memberIDs: memberIDs,
+            createdAt: updatedAt,
+            updatedAt: updatedAt
+        )
+        container.mainContext.insert(group)
+        try container.mainContext.save()
+        return group.id
     }
 }

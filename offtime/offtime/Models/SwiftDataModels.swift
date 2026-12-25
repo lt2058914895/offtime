@@ -428,6 +428,34 @@ extension ReminderModel {
     }
 }
 
+/// SwiftData 持久化模型：多城联系页保存的常用参与者组合。
+/// 只保存名称、成员 ID 与排序；日期、计算结果和日程均在使用时生成。
+@Model
+final class MeetingParticipantGroupModel {
+    var id: UUID
+    var name: String
+    var memberIDs: [String]
+    var sortIndex: Int
+    var createdAt: Date
+    var updatedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        memberIDs: [String],
+        sortIndex: Int = 0,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date()
+    ) {
+        self.id = id
+        self.name = name
+        self.memberIDs = memberIDs
+        self.sortIndex = sortIndex
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
 // MARK: - 其他值类型（与 SwiftData 无关，保持不变）
 
 enum ViewState: Equatable {

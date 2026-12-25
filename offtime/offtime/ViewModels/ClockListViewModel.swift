@@ -7,6 +7,7 @@ import os
 @MainActor
 final class ClockListViewModel: ObservableObject {
     @Published var errorMessage: String?
+    @Published var toastMessage: String?
     @Published var use24Hour: Bool = AppSettings.defaults.use24Hour
     @Published var currentDate: Date = Date()
 

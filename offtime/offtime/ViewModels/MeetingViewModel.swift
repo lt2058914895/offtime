@@ -33,10 +33,18 @@ enum MeetingCurrentContactStatus: Equatable {
     case unavailable
 }
 
+struct MeetingParticipantGroupEvaluation: Equatable {
+    let validMemberIDs: [String]
+    let needsUpdate: Bool
+    let isApplied: Bool
+    let isModified: Bool
+}
+
 @MainActor
 final class MeetingViewModel: ObservableObject {
     @Published var participants: [MeetingParticipant] = []
     @Published var selectedIDs: Set<String> = []
+    @Published private(set) var appliedGroupID: UUID?
     @Published var localTimezoneId: String = TimeZone.autoupdatingCurrent.identifier
     @Published var currentDate: Date = Date()
     /// 会议日期（本地自然日）
@@ -45,8 +53,12 @@ final class MeetingViewModel: ObservableObject {
     @Published var busyIntervals: [MeetingBusyInterval] = []
 
     private let timezoneService: TimezoneService
+    private let defaults: UserDefaults
+    private var hasLoadedParticipantSelection = false
 
-    private static let lastSelectedIDsKey = "meeting_lastSelectedParticipantIDs"
+    private static let selectedIDsKey = "meeting_selectedParticipantIDs"
+    private static let legacySelectedIDsKey = "meeting_lastSelectedParticipantIDs"
+    private static let appliedGroupIDKey = "meeting_appliedParticipantGroupID"
 
     private struct DateAvailabilitySourceKey: Equatable {
         let localTimezoneId: String
@@ -63,8 +75,12 @@ final class MeetingViewModel: ObservableObject {
 
     private var cachedDateAvailability: DateAvailabilityCache?
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
         self.timezoneService = .shared
+        self.defaults = defaults
+        self.appliedGroupID = defaults
+            .string(forKey: Self.appliedGroupIDKey)
+            .flatMap(UUID.init(uuidString:))
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
@@ -234,19 +250,91 @@ final class MeetingViewModel: ObservableObject {
         selectedParticipants.map { $0.customName ?? "" }
     }
 
-    /// 保存最近一次成功添加会议时的参与者选中状态，下次进入会议页时自动恢复。
+    /// 保留日程创建回调使用的入口；成员选择本身现在会即时持久化。
     func saveSelectedParticipantIDs() {
-        let ids = Array(selectedIDs)
-        UserDefaults.standard.set(ids, forKey: Self.lastSelectedIDsKey)
+        persistSelectedParticipantIDs()
     }
 
-    /// 加载上次保存的参与者选中 ID（仅在添加过会议后才有值）。
-    private func loadLastSelectedParticipantIDs() -> Set<String>? {
-        guard let ids = UserDefaults.standard.stringArray(forKey: Self.lastSelectedIDsKey),
-              !ids.isEmpty else {
-            return nil
+    private func restoredSelectedIDs(validIDs: Set<String>) -> Set<String>? {
+        if defaults.object(forKey: Self.selectedIDsKey) != nil {
+            let ids = defaults.stringArray(forKey: Self.selectedIDsKey) ?? []
+            return Set(ids).intersection(validIDs)
         }
-        return Set(ids)
+        if let legacyIDs = defaults.stringArray(
+            forKey: Self.legacySelectedIDsKey
+        ),
+           !legacyIDs.isEmpty {
+            let restoredIDs = Set(legacyIDs).intersection(validIDs)
+            return restoredIDs.isEmpty ? nil : restoredIDs
+        }
+        return nil
+    }
+
+    private func persistSelectedParticipantIDs() {
+        let orderedIDs = participants.map(\.id).filter(selectedIDs.contains)
+        let orderedSet = Set(orderedIDs)
+        let remainingIDs = selectedIDs.subtracting(orderedSet).sorted()
+        defaults.set(
+            orderedIDs + remainingIDs,
+            forKey: Self.selectedIDsKey
+        )
+    }
+
+    private func persistAppliedGroupID() {
+        if let appliedGroupID {
+            defaults.set(
+                appliedGroupID.uuidString,
+                forKey: Self.appliedGroupIDKey
+            )
+        } else {
+            defaults.removeObject(forKey: Self.appliedGroupIDKey)
+        }
+    }
+
+    func evaluateParticipantGroup(
+        _ group: MeetingParticipantGroupSnapshot
+    ) -> MeetingParticipantGroupEvaluation {
+        let storedMemberIDs = Set(
+            group.memberIDs.map(MeetingParticipantGroupRules.canonicalMemberID)
+        )
+        let validMemberIDs = participants
+            .filter { storedMemberIDs.contains($0.id) }
+            .map(\.id)
+        let validMemberIDSet = Set(validMemberIDs)
+        let isApplied = appliedGroupID == group.id
+        return MeetingParticipantGroupEvaluation(
+            validMemberIDs: validMemberIDs,
+            needsUpdate: validMemberIDs.count < MeetingParticipantGroupRules.minimumMemberCount,
+            isApplied: isApplied,
+            isModified: isApplied && validMemberIDSet != selectedIDs
+        )
+    }
+
+    @discardableResult
+    func applyParticipantGroup(
+        _ group: MeetingParticipantGroupSnapshot
+    ) -> Bool {
+        let evaluation = evaluateParticipantGroup(group)
+        guard !evaluation.needsUpdate else {
+            return false
+        }
+
+        selectedIDs = Set(evaluation.validMemberIDs)
+        appliedGroupID = group.id
+        persistSelectedParticipantIDs()
+        persistAppliedGroupID()
+        return true
+    }
+
+    func reconcileAppliedGroup(
+        with groups: [MeetingParticipantGroupSnapshot]
+    ) {
+        guard let appliedGroupID,
+              !groups.contains(where: { $0.id == appliedGroupID }) else {
+            return
+        }
+        self.appliedGroupID = nil
+        persistAppliedGroupID()
     }
 
     func loadParticipants(
@@ -295,22 +383,25 @@ final class MeetingViewModel: ObservableObject {
             )
         }
 
-        // 保持已有勾选（按 id 稳定），并确保默认选中前 3 个
         let validIDs = Set(loaded.map(\.id))
-        selectedIDs.formIntersection(validIDs)
-        if selectedIDs.isEmpty {
-            // 优先恢复上次添加会议时保存的选中状态
-            if let savedIDs = loadLastSelectedParticipantIDs() {
-                selectedIDs = savedIDs.intersection(validIDs)
-            }
-            // 如果没有保存记录或保存的 ID 已失效，则默认选中前 3 个
-            if selectedIDs.isEmpty {
+        participants = loaded
+        if !hasLoadedParticipantSelection {
+            let restoredIDs = restoredSelectedIDs(validIDs: validIDs)
+            if let restoredIDs {
+                selectedIDs = restoredIDs
+            } else {
                 let defaultCount = min(loaded.count, 3)
                 selectedIDs = Set(loaded.prefix(defaultCount).map(\.id))
             }
+            persistSelectedParticipantIDs()
+            hasLoadedParticipantSelection = true
+        } else {
+            let previousIDs = selectedIDs
+            selectedIDs.formIntersection(validIDs)
+            if selectedIDs != previousIDs {
+                persistSelectedParticipantIDs()
+            }
         }
-
-        participants = loaded
     }
 
     /// 会议日期默认从「今天」开始；跨天后自动把已过日期校正到今天。
@@ -332,6 +423,12 @@ final class MeetingViewModel: ObservableObject {
         } else {
             selectedIDs.insert(participant.id)
         }
+        persistSelectedParticipantIDs()
+    }
+
+    func clearSelectedParticipants() {
+        selectedIDs.removeAll()
+        persistSelectedParticipantIDs()
     }
 
     var localParticipant: MeetingParticipant? {

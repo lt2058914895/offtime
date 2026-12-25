@@ -6,6 +6,8 @@ struct ClockListView: View {
     @StateObject private var viewModel = ClockListViewModel()
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @EnvironmentObject private var cityDataCoordinator: CityDataCoordinator
+    @EnvironmentObject private var meetingParticipantGroupCoordinator:
+        MeetingParticipantGroupCoordinator
     @Environment(\.scenePhase) private var scenePhase
     /// 当前选中的 Tab（由 MainTabView 传入），用于「仅时钟 Tab 才运行 Timer」
     @Binding var activeTab: AppTab
@@ -197,6 +199,7 @@ struct ClockListView: View {
                 }
             }
             .toast(message: $viewModel.errorMessage)
+            .toast(message: $viewModel.toastMessage)
             .onReceive(appEnvironment.$currentDate) { newValue in
                 viewModel.currentDate = newValue
             }
@@ -217,7 +220,9 @@ struct ClockListView: View {
                 updateTimer()
             }
             .task {
-                await cityDataCoordinator.loadIfNeeded()
+                async let cityLoad: Void = cityDataCoordinator.loadIfNeeded()
+                async let groupLoad: Void = loadParticipantGroupsIfNeeded()
+                _ = await (cityLoad, groupLoad)
             }
             .onChange(of: shouldRunTimer) {
                 // Timer 仅在「前台 + 时钟 Tab」运行：切到其它 Tab 或进后台时暂停，
@@ -230,9 +235,15 @@ struct ClockListView: View {
                     if let city = cityToDelete {
                         Task {
                             do {
+                                let needsUpdateGroupCount = groupsNeedingUpdateCount(
+                                    for: [city.id]
+                                )
                                 try await cityDataCoordinator.deleteCity(id: city.id)
                                 Haptics.medium()
                                 await cleanupReminders(for: [city.id])
+                                showGroupNeedsUpdateToastIfNeeded(
+                                    groupCount: needsUpdateGroupCount
+                                )
                             } catch {
                                 viewModel.errorMessage = String(localized: "clock.delete.failed")
                                 Haptics.error()
@@ -249,10 +260,16 @@ struct ClockListView: View {
                     let ids = Array(viewModel.selectedCityIds)
                     Task {
                         do {
+                            let needsUpdateGroupCount = groupsNeedingUpdateCount(
+                                for: ids
+                            )
                             try await cityDataCoordinator.deleteCities(ids: ids)
                             viewModel.clearSelection()
                             Haptics.medium()
                             await cleanupReminders(for: ids)
+                            showGroupNeedsUpdateToastIfNeeded(
+                                groupCount: needsUpdateGroupCount
+                            )
                         } catch {
                             viewModel.errorMessage = String(localized: "clock.delete.failed")
                             Haptics.error()
@@ -534,6 +551,47 @@ struct ClockListView: View {
         guard let modelContainer = appEnvironment.modelContainer else { return }
         let service = CityReminderService(modelContainer: modelContainer)
         try? await service.deleteReminders(cityIDs: cityIDs)
+    }
+
+    private func loadParticipantGroupsIfNeeded() async {
+        try? await meetingParticipantGroupCoordinator.loadIfNeeded()
+    }
+
+    private func groupsNeedingUpdateCount(for cityIDs: [UUID]) -> Int {
+        let deletedMemberIDs = Set(
+            cityIDs.map {
+                MeetingParticipantGroupRules.canonicalMemberID($0.uuidString)
+            }
+        )
+        return meetingParticipantGroupCoordinator.groups.filter { group in
+            let canonicalMemberIDs = group.memberIDs.map {
+                MeetingParticipantGroupRules.canonicalMemberID($0)
+            }
+            let referencesDeletedCity = canonicalMemberIDs.contains { memberID in
+                memberID != MeetingParticipantGroupRules.localMemberID
+                    && deletedMemberIDs.contains(memberID)
+            }
+            guard referencesDeletedCity else { return false }
+
+            let remainingMemberCount = Set(
+                canonicalMemberIDs.filter { memberID in
+                    memberID == MeetingParticipantGroupRules.localMemberID
+                        || !deletedMemberIDs.contains(memberID)
+                }
+            ).count
+            return remainingMemberCount < MeetingParticipantGroupRules.minimumMemberCount
+        }.count
+    }
+
+    private func showGroupNeedsUpdateToastIfNeeded(groupCount: Int) {
+        guard groupCount > 0 else { return }
+        let key = groupCount == 1
+            ? "clock.delete.groupsUpdated.one"
+            : "clock.delete.groupsUpdated.many"
+        let format = String(localized: String.LocalizationValue(key))
+        viewModel.toastMessage = groupCount == 1
+            ? format
+            : String(format: format, groupCount)
     }
     
     /// 切换管理模式；退出时清空勾选，避免残留选中状态
@@ -1070,4 +1128,5 @@ private func utcText(for timezoneId: String) -> String {
     ClockListView(activeTab: .constant(.clock))
         .environmentObject(AppEnvironment())
         .environmentObject(CityDataCoordinator())
+        .environmentObject(MeetingParticipantGroupCoordinator())
 }

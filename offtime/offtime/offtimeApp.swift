@@ -9,6 +9,8 @@ struct offtimeApp: App {
     @StateObject private var proAccessService = ProAccessService.shared
     @StateObject private var meetingAvoidanceService = MeetingAvoidanceService.shared
     @StateObject private var cityDataCoordinator = CityDataCoordinator()
+    @StateObject private var meetingParticipantGroupCoordinator =
+        MeetingParticipantGroupCoordinator()
     @Environment(\.scenePhase) private var scenePhase
     @State private var isRunningPostOnboardingSync = false
 
@@ -47,6 +49,7 @@ struct offtimeApp: App {
             .environmentObject(proAccessService)
             .environmentObject(meetingAvoidanceService)
             .environmentObject(cityDataCoordinator)
+            .environmentObject(meetingParticipantGroupCoordinator)
             .preferredColorScheme(appEnvironment.colorScheme)
             .toast(message: Binding(
                 get: { appEnvironment.reminderSyncMessage },
@@ -68,13 +71,18 @@ struct offtimeApp: App {
             .task {
                 appEnvironment.setup()
                 cityDataCoordinator.configure(repository: appEnvironment.cityRepository)
+                meetingParticipantGroupCoordinator.configure(
+                    repository: appEnvironment.meetingParticipantGroupRepository
+                )
                 appEnvironment.citySnapshotProvider =
                     cityDataCoordinator.makeSnapshotProvider()
                 cityDataCoordinator.onCommitted = { snapshots in
                     appEnvironment.citiesRevision += 1
                     appEnvironment.publishWidgetSnapshot(snapshots: snapshots)
+                    try? await meetingParticipantGroupCoordinator.refresh()
                 }
                 await cityDataCoordinator.loadIfNeeded()
+                try? await meetingParticipantGroupCoordinator.loadIfNeeded()
                 appEnvironment.publishWidgetSnapshot(snapshots: cityDataCoordinator.cities)
                 Task.detached(priority: .utility) {
                     MeetingCalendarExportService.cleanupExpiredTemporaryFiles()
@@ -329,5 +337,6 @@ struct MainTabView: View {
         .environmentObject(ProAccessService())
         .environmentObject(MeetingAvoidanceService.shared)
         .environmentObject(CityDataCoordinator())
+        .environmentObject(MeetingParticipantGroupCoordinator())
         .modelContainer(for: CityModel.self, inMemory: true)
 }

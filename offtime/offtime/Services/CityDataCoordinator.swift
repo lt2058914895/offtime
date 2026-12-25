@@ -10,7 +10,7 @@ final class CityDataCoordinator: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     /// 城市数据提交成功后的统一发布点，用于 Widget、设置版本等派生状态。
-    var onCommitted: (([CityRecordSnapshot]) -> Void)?
+    var onCommitted: (@MainActor ([CityRecordSnapshot]) async -> Void)?
 
     private var repository: CityRepository?
     private var loadTask: Task<Void, Never>?
@@ -74,7 +74,7 @@ final class CityDataCoordinator: ObservableObject {
             country: country,
             customName: customName
         )
-        applyCommitted(batch)
+        await applyCommitted(batch)
     }
 
     func updateCustomName(
@@ -86,25 +86,25 @@ final class CityDataCoordinator: ObservableObject {
             id: id,
             customName: customName
         )
-        applyCommitted(batch)
+        await applyCommitted(batch)
     }
 
     func deleteCity(id: UUID) async throws {
         let repository = try requireRepository()
         let batch = try await repository.deleteCity(id: id)
-        applyCommitted(batch)
+        await applyCommitted(batch)
     }
 
     func deleteCities(ids: [UUID]) async throws {
         let repository = try requireRepository()
         let batch = try await repository.deleteCities(ids: ids)
-        applyCommitted(batch)
+        await applyCommitted(batch)
     }
 
     func reorderCities(orderedIDs: [UUID]) async throws {
         let repository = try requireRepository()
         let batch = try await repository.reorderCities(orderedIDs: orderedIDs)
-        applyCommitted(batch)
+        await applyCommitted(batch)
     }
 
     @discardableResult
@@ -119,7 +119,7 @@ final class CityDataCoordinator: ObservableObject {
             workHours: workHours,
             workdays: workdays
         )
-        applyCommitted(result.batch)
+        await applyCommitted(result.batch)
         return result.workdaysChanged
     }
 
@@ -127,12 +127,12 @@ final class CityDataCoordinator: ObservableObject {
         errorMessage = nil
     }
 
-    private func applyCommitted(_ batch: CitySnapshotBatch) {
+    private func applyCommitted(_ batch: CitySnapshotBatch) async {
         let previousRevision = revision
         apply(batch)
         hasLoaded = true
         if batch.revision > previousRevision {
-            onCommitted?(batch.cities)
+            await onCommitted?(batch.cities)
         }
     }
 
