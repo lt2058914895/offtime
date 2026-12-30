@@ -498,7 +498,13 @@ struct MeetingView: View {
         .sheet(isPresented: $isShowingParticipantGroups) {
             MeetingParticipantGroupSheet(
                 viewModel: viewModel,
-                coordinator: participantGroupCoordinator
+                coordinator: participantGroupCoordinator,
+                onApplied: { groupName in
+                    toastMessage = String(
+                        format: String(localized: "meeting.groups.apply.success"),
+                        groupName
+                    )
+                }
             )
         }
         .sheet(

@@ -426,11 +426,6 @@ final class MeetingViewModel: ObservableObject {
         persistSelectedParticipantIDs()
     }
 
-    func clearSelectedParticipants() {
-        selectedIDs.removeAll()
-        persistSelectedParticipantIDs()
-    }
-
     var localParticipant: MeetingParticipant? {
         participants.first { $0.isLocal }
     }

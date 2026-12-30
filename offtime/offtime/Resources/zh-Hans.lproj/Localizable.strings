@@ -51,8 +51,8 @@
 "clock.reorder.failed" = "排序失败";
 "clock.add.failed" = "添加城市失败";
 "clock.delete.failed" = "删除城市失败";
-"clock.delete.groupsUpdated.one" = "已删除城市，1 组常用参与组合需要更新";
-"clock.delete.groupsUpdated.many" = "已删除城市，%d 组常用参与组合需要更新";
+"clock.delete.groupsUpdated.one" = "已删除城市，1 组常用组合需要更新";
+"clock.delete.groupsUpdated.many" = "已删除城市，%d 组常用组合需要更新";
 "clock.load.failed.title" = "时钟数据加载失败";
 
 // MARK: - Contactable Hours
@@ -331,16 +331,15 @@
 "meeting.liveActivity.error.noUpcoming" = "没有可倒计时的未结束场次。";
 "meeting.liveActivity.error.failed" = "锁屏倒计时更新失败，请稍后重试。";
 // MARK: - Participant Groups
-"meeting.groups.title" = "常用参与组合";
+"meeting.groups.title" = "常用组合";
 "meeting.groups.reorder" = "排序";
-"meeting.groups.load.failed" = "常用参与组合加载失败";
+"meeting.groups.load.failed" = "常用组合加载失败";
 "meeting.groups.currentSelection.title" = "当前选择";
 "meeting.groups.currentSelection.empty" = "尚未选择城市";
 "meeting.groups.currentSelection.insufficient" = "至少选择 2 个城市才能创建组合";
-"meeting.groups.currentSelection.clear" = "清空当前选择";
-"meeting.groups.create" = "创建常用参与组合";
-"meeting.groups.freeLimit" = "免费版可保存 1 组常用参与组合，升级 Pro 后不限数量";
-"meeting.groups.empty" = "还没有常用参与组合";
+"meeting.groups.create" = "创建常用组合";
+"meeting.groups.freeLimit" = "已用完 1 组免费额度，升级 Pro 可继续添加";
+"meeting.groups.empty" = "还没有常用组合";
 "meeting.groups.saved.title" = "已保存的组合";
 "meeting.groups.members.noneAvailable" = "成员城市均不可用";
 "meeting.groups.members.needsUpdate" = "有效成员不足 2 个，更新成员后才能继续使用";
@@ -366,18 +365,18 @@
 "meeting.groups.confirm.update.title" = "更新组合成员？";
 "meeting.groups.confirm.update.message" = "将「%@」的成员更新为当前选择的 %d 个城市？";
 "meeting.groups.confirm.update.action" = "更新成员";
-"meeting.groups.confirm.delete.title" = "删除常用参与组合？";
+"meeting.groups.confirm.delete.title" = "删除常用组合？";
 "meeting.groups.confirm.delete.message" = "删除「%@」不会改变当前选择的城市。";
 "meeting.groups.name.placeholder" = "例如：项目组、家人";
 "meeting.groups.name.empty" = "请输入组合名称";
 "meeting.groups.name.newline" = "组合名称不能换行";
 "meeting.groups.name.tooLong" = "组合名称最多 20 个字符";
 "meeting.groups.name.duplicate" = "已存在同名组合";
-"meeting.groups.editor.create.title" = "创建常用参与组合";
+"meeting.groups.editor.create.title" = "创建常用组合";
 "meeting.groups.editor.create.subtitle" = "将当前选择的 %d 个城市保存为常用组合";
-"meeting.groups.editor.rename.title" = "重命名常用参与组合";
+"meeting.groups.editor.rename.title" = "重命名常用组合";
 "meeting.groups.editor.rename.subtitle" = "为「%@」输入新的组合名称";
-"meeting.groups.entry" = "常用参与组合";
+"meeting.groups.entry" = "常用组合";
 
 // MARK: - Converter
 "converter.source.city" = "起点城市";
@@ -516,8 +515,8 @@
 "pro.feature.sounds.detail" = "清晰可辨，提醒不遗漏";
 "pro.feature.avoidExisting.title" = "自动避开已有日程";
 "pro.feature.avoidExisting.detail" = "多城联系时，同时避开应用内日程和系统日历中占用时间的事件";
-"pro.feature.groups.title" = "常用参与组合";
-"pro.feature.groups.detail" = "保存常用的城市组合，一键切换参与城市，减少重复选择";
+"pro.feature.groups.title" = "常用组合不限数量";
+"pro.feature.groups.detail" = "免费版可保存 1 组，升级 Pro 后可保存任意数量的城市组合，一键切换参与城市";
 "pro.feature.upcoming" = "更多精彩功能，敬请期待";
 "pro.purchase" = "购买";
 "pro.purchase.processing" = "处理中…";

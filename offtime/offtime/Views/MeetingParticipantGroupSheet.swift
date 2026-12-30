@@ -12,6 +12,7 @@ struct MeetingParticipantGroupSheet: View {
     @ObservedObject private var coordinator: MeetingParticipantGroupCoordinator
     @EnvironmentObject private var proAccessService: ProAccessService
     @Environment(\.dismiss) private var dismiss
+    private let onApplied: (String) -> Void
 
     @State private var orderedGroups: [MeetingParticipantGroupSnapshot] = []
     @State private var nameEditorContext: ParticipantGroupNameEditorContext?
@@ -23,10 +24,12 @@ struct MeetingParticipantGroupSheet: View {
 
     init(
         viewModel: MeetingViewModel,
-        coordinator: MeetingParticipantGroupCoordinator
+        coordinator: MeetingParticipantGroupCoordinator,
+        onApplied: @escaping (String) -> Void
     ) {
         self.viewModel = viewModel
         self.coordinator = coordinator
+        self.onApplied = onApplied
         _orderedGroups = State(initialValue: coordinator.groups)
     }
 
@@ -164,19 +167,6 @@ struct MeetingParticipantGroupSheet: View {
                 .frame(minHeight: 32)
             }
             .disabled(!hasEnoughSelectedParticipants || isBusy || isReordering)
-
-            Button(role: .destructive) {
-                viewModel.clearSelectedParticipants()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "xmark.circle")
-                    Text(String(localized: "meeting.groups.currentSelection.clear"))
-                }
-                .font(.body.weight(.medium))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(minHeight: 32)
-            }
-            .disabled(selectedParticipants.isEmpty || isBusy || isReordering)
 
             if shouldShowFreeLimitHint {
                 Text(String(localized: "meeting.groups.freeLimit"))
@@ -563,10 +553,8 @@ struct MeetingParticipantGroupSheet: View {
             toastMessage = String(localized: "meeting.groups.apply.needsUpdate")
             return
         }
-        toastMessage = String(
-            format: String(localized: "meeting.groups.apply.success"),
-            group.name
-        )
+        onApplied(group.name)
+        dismiss()
     }
 
     private func delete(_ group: MeetingParticipantGroupSnapshot) {

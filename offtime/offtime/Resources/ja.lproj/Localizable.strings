@@ -51,8 +51,8 @@
 "clock.reorder.failed" = "並べ替えに失敗しました";
 "clock.add.failed" = "都市を追加できませんでした";
 "clock.delete.failed" = "都市を削除できませんでした";
-"clock.delete.groupsUpdated.one" = "都市を削除しました。1件のよく使う参加グループを更新してください";
-"clock.delete.groupsUpdated.many" = "都市を削除しました。%d件のよく使う参加グループを更新してください";
+"clock.delete.groupsUpdated.one" = "都市を削除しました。1件の保存済みグループを更新してください";
+"clock.delete.groupsUpdated.many" = "都市を削除しました。%d件の保存済みグループを更新してください";
 "clock.load.failed.title" = "都市を読み込めません";
 
 // MARK: - Contactable Hours
@@ -331,16 +331,15 @@
 "meeting.liveActivity.error.noUpcoming" = "カウントダウンできる今後の予定がありません。";
 "meeting.liveActivity.error.failed" = "ロック画面のカウントダウンを更新できませんでした。もう一度お試しください。";
 // MARK: - Participant Groups
-"meeting.groups.title" = "よく使う参加グループ";
+"meeting.groups.title" = "保存済みグループ";
 "meeting.groups.reorder" = "並べ替え";
-"meeting.groups.load.failed" = "よく使う参加グループを読み込めませんでした";
+"meeting.groups.load.failed" = "保存済みグループを読み込めませんでした";
 "meeting.groups.currentSelection.title" = "現在の選択";
 "meeting.groups.currentSelection.empty" = "都市が選択されていません";
 "meeting.groups.currentSelection.insufficient" = "グループを作成するには2都市以上を選択してください";
-"meeting.groups.currentSelection.clear" = "選択をクリア";
-"meeting.groups.create" = "よく使う参加グループを作成";
-"meeting.groups.freeLimit" = "無料版では1グループまで保存できます。Proなら無制限です。";
-"meeting.groups.empty" = "まだよく使う参加グループはありません";
+"meeting.groups.create" = "保存済みグループを作成";
+"meeting.groups.freeLimit" = "無料版の1グループを使い切りました。Proなら追加できます。";
+"meeting.groups.empty" = "まだ保存済みグループはありません";
 "meeting.groups.saved.title" = "保存済みのグループ";
 "meeting.groups.members.noneAvailable" = "利用できるメンバー都市がありません";
 "meeting.groups.members.needsUpdate" = "有効なメンバーが2都市未満です。メンバーを更新してください。";
@@ -366,18 +365,18 @@
 "meeting.groups.confirm.update.title" = "グループのメンバーを更新しますか？";
 "meeting.groups.confirm.update.message" = "「%@」のメンバーを、現在選択中の%d都市に置き換えますか？";
 "meeting.groups.confirm.update.action" = "メンバーを更新";
-"meeting.groups.confirm.delete.title" = "よく使う参加グループを削除しますか？";
+"meeting.groups.confirm.delete.title" = "保存済みグループを削除しますか？";
 "meeting.groups.confirm.delete.message" = "「%@」を削除しても、現在選択中の都市は変わりません。";
 "meeting.groups.name.placeholder" = "例：プロジェクト、家族";
 "meeting.groups.name.empty" = "グループ名を入力してください";
 "meeting.groups.name.newline" = "グループ名に改行は使用できません";
 "meeting.groups.name.tooLong" = "グループ名は20文字以内で入力してください";
 "meeting.groups.name.duplicate" = "同じ名前のグループがすでにあります";
-"meeting.groups.editor.create.title" = "よく使う参加グループを作成";
+"meeting.groups.editor.create.title" = "保存済みグループを作成";
 "meeting.groups.editor.create.subtitle" = "現在選択中の%d都市を、再利用できるグループとして保存します";
-"meeting.groups.editor.rename.title" = "よく使う参加グループの名前を変更";
+"meeting.groups.editor.rename.title" = "保存済みグループの名前を変更";
 "meeting.groups.editor.rename.subtitle" = "「%@」の新しいグループ名を入力してください";
-"meeting.groups.entry" = "よく使う参加グループ";
+"meeting.groups.entry" = "保存済みグループ";
 
 // MARK: - Converter
 "converter.source.city" = "基準都市";
@@ -516,8 +515,8 @@
 "pro.feature.sounds.detail" = "明瞭で聞き分けやすい音で、リマインダーを見逃しません。";
 "pro.feature.avoidExisting.title" = "既存の予定を自動で回避";
 "pro.feature.avoidExisting.detail" = "会議時間を探すとき、アプリ内予定とシステムカレンダーで時間を占有する予定を避けます。";
-"pro.feature.groups.title" = "よく使う参加グループ";
-"pro.feature.groups.detail" = "よく使う都市の組み合わせを保存し、ワンタップで選択を切り替えられます。";
+"pro.feature.groups.title" = "保存済みグループを無制限に";
+"pro.feature.groups.detail" = "無料版では1グループまで保存できます。Proなら都市の組み合わせを無制限に保存し、ワンタップで切り替えられます。";
 "pro.feature.upcoming" = "さらに便利な機能を準備中です";
 "pro.purchase" = "購入";
 "pro.purchase.processing" = "処理中…";

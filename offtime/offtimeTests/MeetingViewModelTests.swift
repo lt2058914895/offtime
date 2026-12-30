@@ -130,7 +130,7 @@ final class MeetingViewModelTests: XCTestCase {
         )
     }
 
-    func testToggleAndClearPersistImmediately() async {
+    func testTogglePersistsImmediately() async {
         let cities = [
             citySnapshot(cityName: "东京"),
             citySnapshot(cityName: "伦敦"),
@@ -160,13 +160,6 @@ final class MeetingViewModelTests: XCTestCase {
         let restored = MeetingViewModel(defaults: defaults)
         await load(restored, cities: reloadedCities)
         XCTAssertEqual(restored.selectedIDs, viewModel.selectedIDs)
-
-        restored.clearSelectedParticipants()
-        XCTAssertTrue(restored.selectedIDs.isEmpty)
-        XCTAssertEqual(
-            defaults.stringArray(forKey: DefaultsKey.selectedIDs),
-            []
-        )
     }
 
     func testReloadingCitiesRemovesAndPersistsInvalidSelectedIDs() async {
