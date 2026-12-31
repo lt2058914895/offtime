@@ -11,8 +11,11 @@ struct offtimeApp: App {
     @StateObject private var cityDataCoordinator = CityDataCoordinator()
     @StateObject private var meetingParticipantGroupCoordinator =
         MeetingParticipantGroupCoordinator()
+    @StateObject private var cloudSyncStatusService =
+        CloudSyncStatusService.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var isRunningPostOnboardingSync = false
+    @State private var cloudChangeReconciliationTask: Task<Void, Never>?
 
     init() {
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
@@ -50,6 +53,7 @@ struct offtimeApp: App {
             .environmentObject(meetingAvoidanceService)
             .environmentObject(cityDataCoordinator)
             .environmentObject(meetingParticipantGroupCoordinator)
+            .environmentObject(cloudSyncStatusService)
             .preferredColorScheme(appEnvironment.colorScheme)
             .toast(message: Binding(
                 get: { appEnvironment.reminderSyncMessage },
@@ -122,10 +126,8 @@ struct offtimeApp: App {
                     guard appEnvironment.onboardingCompleted else { break }
                     Task {
                         await proAccessService.refreshEntitlements()
-                        await appEnvironment.synchronizeLiveActivities()
-                        await appEnvironment.synchronizeReminders(
-                            isProUnlocked: proAccessService.isUnlocked
-                        )
+                        await appEnvironment.synchronizeCloudData()
+                        await refreshCloudBackedData()
                     }
                 case .background:
                     // 进入后台前补一次发布：改城市时那次刷新请求若被系统合并/丢弃，
@@ -137,6 +139,13 @@ struct offtimeApp: App {
                 default:
                     break
                 }
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: .cloudDataDidChange
+                )
+            ) { _ in
+                scheduleCloudDataReconciliation()
             }
         }
     }
@@ -162,6 +171,37 @@ struct offtimeApp: App {
         await appEnvironment.synchronizeReminders(
             isProUnlocked: proAccessService.isUnlocked
         )
+    }
+
+    private func scheduleCloudDataReconciliation() {
+        cloudChangeReconciliationTask?.cancel()
+        cloudChangeReconciliationTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .milliseconds(600))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            await refreshCloudBackedData()
+        }
+    }
+
+    private func refreshCloudBackedData() async {
+        guard appEnvironment.onboardingCompleted,
+              appEnvironment.modelContainer != nil,
+              cityDataCoordinator.isConfigured else {
+            return
+        }
+        await cityDataCoordinator.refresh()
+        appEnvironment.citiesRevision += 1
+        try? await meetingParticipantGroupCoordinator.refresh()
+        appEnvironment.publishWidgetSnapshot(
+            snapshots: cityDataCoordinator.cities
+        )
+        _ = await appEnvironment.synchronizeReminders(
+            isProUnlocked: proAccessService.isUnlocked
+        )
+        await appEnvironment.synchronizeLiveActivities()
     }
 }
 
@@ -338,5 +378,6 @@ struct MainTabView: View {
         .environmentObject(MeetingAvoidanceService.shared)
         .environmentObject(CityDataCoordinator())
         .environmentObject(MeetingParticipantGroupCoordinator())
+        .environmentObject(CloudSyncStatusService())
         .modelContainer(for: CityModel.self, inMemory: true)
 }

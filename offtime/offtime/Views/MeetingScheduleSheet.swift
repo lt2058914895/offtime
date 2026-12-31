@@ -362,10 +362,11 @@ struct MeetingScheduleSheet: View {
             from: editingMeeting,
             event: event
         )
-        let identifier: String?
 
         do {
-            identifier = try await MeetingReminderService.shared.schedule(for: candidate)
+            _ = try await MeetingReminderService.shared.schedule(
+                for: candidate
+            )
         } catch let error as MeetingReminderServiceError {
             alert = MeetingScheduleAlert(
                 title: String(localized: "meeting.schedule.saveFailed.title"),
@@ -384,16 +385,21 @@ struct MeetingScheduleSheet: View {
         editingMeeting.title = candidate.title
         editingMeeting.notes = candidate.notes
         editingMeeting.reminderLeadTimeMinutes = candidate.reminderLeadTimeMinutes
-        editingMeeting.notificationIdentifier = identifier
+        editingMeeting.notificationIdentifier = nil
         editingMeeting.recurrence = candidate.recurrence
         editingMeeting.participantNames = candidate.participantNames
         editingMeeting.participantEnNames = candidate.participantEnNames
         editingMeeting.participantTimezoneIds = candidate.participantTimezoneIds
         editingMeeting.participantCustomNames = candidate.participantCustomNames
         editingMeeting.participantLocalFlags = candidate.participantLocalFlags
+        editingMeeting.updatedAt = Date()
 
         do {
             try modelContext.save()
+            CloudDataSyncInvalidation.post(
+                .meeting,
+                ids: [editingMeeting.id]
+            )
             await MeetingLiveActivityService.shared.updateIfActive(for: editingMeeting)
             finish()
         } catch {
@@ -463,17 +469,20 @@ struct MeetingScheduleSheet: View {
         Task { @MainActor in
             defer { isSaving = false }
 
-            let meeting = makeMeeting(
-                event: event,
-                notificationIdentifier: nil
-            )
+            let meeting = makeMeeting(event: event)
+            var didScheduleNotification = false
 
             do {
-                meeting.notificationIdentifier = try await MeetingReminderService.shared.schedule(
+                _ = try await MeetingReminderService.shared.schedule(
                     for: meeting
                 )
+                didScheduleNotification = true
                 modelContext.insert(meeting)
                 try modelContext.save()
+                CloudDataSyncInvalidation.post(
+                    .meeting,
+                    ids: [meeting.id]
+                )
                 finish()
             } catch let error as MeetingReminderServiceError {
                 alert = MeetingScheduleAlert(
@@ -482,7 +491,7 @@ struct MeetingScheduleSheet: View {
                     showsSettingsAction: error.requiresSettingsAction
                 )
             } catch {
-                if meeting.notificationIdentifier != nil {
+                if didScheduleNotification {
                     await MeetingReminderService.shared.cancel(for: meeting.id)
                 }
                 modelContext.rollback()
@@ -495,8 +504,7 @@ struct MeetingScheduleSheet: View {
     }
 
     private func makeMeeting(
-        event: MeetingCalendarEvent,
-        notificationIdentifier: String?
+        event: MeetingCalendarEvent
     ) -> MeetingModel {
         let trimmedTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmedTitle.isEmpty
@@ -515,7 +523,7 @@ struct MeetingScheduleSheet: View {
             notes: draft.notes.isEmpty ? nil : draft.notes,
             reminderLeadTimeMinutes: draft.leadTimeMinutes,
             scheduleSource: .inAppReminder,
-            notificationIdentifier: notificationIdentifier,
+            notificationIdentifier: nil,
             calendarIntegrationKey: nil,
             recurrence: event.recurrence
         )

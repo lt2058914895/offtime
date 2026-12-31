@@ -149,6 +149,11 @@ enum ReminderSoundPreferences {
         let accessible = accessibleSound(for: stored, isProUnlocked: isProUnlocked)
         if storedRawValue != accessible.rawValue {
             defaults.set(accessible.rawValue, forKey: defaultSoundKey)
+            if defaults === UserDefaults.standard {
+                Task { @MainActor in
+                    CloudSettingsSynchronizer.shared.pushCurrentValues()
+                }
+            }
         }
         return accessible
     }
@@ -162,6 +167,11 @@ enum ReminderSoundPreferences {
     ) -> ReminderSound {
         let accessible = accessibleSound(for: sound, isProUnlocked: isProUnlocked)
         defaults.set(accessible.rawValue, forKey: defaultSoundKey)
+        if defaults === UserDefaults.standard {
+            Task { @MainActor in
+                CloudSettingsSynchronizer.shared.pushCurrentValues()
+            }
+        }
         return accessible
     }
 }

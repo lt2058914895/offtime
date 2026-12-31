@@ -249,8 +249,13 @@ final class MeetingReminderService {
         }
 
         var didChange = false
-        for meeting in meetings where meeting.scheduleSource == .systemCalendar {
-            await cancel(for: meeting.id)
+        await cancelOrphanedMeetingNotifications(
+            existingMeetingIDs: Set(meetings.map(\.id))
+        )
+        for meeting in meetings {
+            if meeting.scheduleSource == .systemCalendar {
+                await cancel(for: meeting.id)
+            }
             if meeting.notificationIdentifier != nil {
                 meeting.notificationIdentifier = nil
                 didChange = true
@@ -281,13 +286,13 @@ final class MeetingReminderService {
                 leadTimeMinutes: leadTimeMinutes,
                 now: now
             ) else {
+                await cancel(for: meeting.id)
                 continue
             }
 
             do {
-                meeting.notificationIdentifier = try await schedule(for: meeting)
+                _ = try await schedule(for: meeting)
                 report.scheduledCount += 1
-                didChange = true
             } catch let error as MeetingReminderServiceError {
                 if error != .reminderDatePassed {
                     report.failures.append(error.localizedDescription)
@@ -297,10 +302,30 @@ final class MeetingReminderService {
             }
         }
 
-        if didChange {
-            try? context.save()
-        }
         return report
+    }
+
+    private func cancelOrphanedMeetingNotifications(
+        existingMeetingIDs: Set<UUID>
+    ) async {
+        let prefix = "meeting-reminder-"
+        let pending = await center.pendingNotificationRequests()
+        let orphanedIDs = pending.map(\.identifier).filter { identifier in
+            guard identifier.hasPrefix(prefix) else { return false }
+            let remainder = identifier.dropFirst(prefix.count)
+            let uuidString = String(remainder.prefix(36))
+            guard let meetingID = UUID(uuidString: uuidString) else {
+                return false
+            }
+            return !existingMeetingIDs.contains(meetingID)
+        }
+        guard !orphanedIDs.isEmpty else { return }
+        await center.removePendingNotificationRequests(
+            withIdentifiers: orphanedIDs
+        )
+        await center.removeDeliveredNotifications(
+            withIdentifiers: orphanedIDs
+        )
     }
 
     private func reminderOccurrences(

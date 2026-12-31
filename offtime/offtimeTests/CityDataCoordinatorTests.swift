@@ -9,7 +9,7 @@ final class CityDataCoordinatorTests: XCTestCase {
     private var coordinator: CityDataCoordinator!
 
     override func setUpWithError() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]

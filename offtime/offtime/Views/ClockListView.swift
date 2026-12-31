@@ -180,6 +180,8 @@ struct ClockListView: View {
                     ContactView()
                 case .citySelector:
                     EmptyView()
+                case .icloudSync:
+                    EmptyView()
                 case .cityDetail(let cityId):
                     if let snapshot = visibleCities.first(where: { $0.id == cityId }) {
                         CityDetailView(city: snapshot.makeModel())

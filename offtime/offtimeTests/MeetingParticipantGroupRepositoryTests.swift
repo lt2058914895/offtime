@@ -8,7 +8,7 @@ final class MeetingParticipantGroupRepositoryTests: XCTestCase {
     private var repository: MeetingParticipantGroupRepository!
 
     override func setUpWithError() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
@@ -98,10 +98,8 @@ final class MeetingParticipantGroupRepositoryTests: XCTestCase {
             memberIDs: [firstCityID.uuidString, secondCityID.uuidString],
             expected: .freeLimitReached
         )
-        XCTAssertEqual(
-            try await repository.loadSnapshot().groups,
-            first.groups
-        )
+        let loadedGroups = try await repository.loadSnapshot().groups
+        XCTAssertEqual(loadedGroups, first.groups)
 
         let second = try await repository.create(
             name: "Pro 第二组",
@@ -332,10 +330,13 @@ final class MeetingParticipantGroupRepositoryTests: XCTestCase {
             memberIDs: memberIDs,
             isProUnlocked: true
         )
-        _ = try await repository.create(
+        let third = try await repository.create(
             name: "三",
             memberIDs: memberIDs,
             isProUnlocked: true
+        )
+        let thirdUpdatedAt = try XCTUnwrap(
+            third.groups.first(where: { $0.name == "三" })?.updatedAt
         )
         let middleID = try XCTUnwrap(
             second.groups.first(where: { $0.name == "二" })?.id
@@ -345,6 +346,13 @@ final class MeetingParticipantGroupRepositoryTests: XCTestCase {
 
         XCTAssertEqual(deleted.groups.map(\.name), ["一", "三"])
         XCTAssertEqual(deleted.groups.map(\.sortIndex), [0, 1])
+        let thirdUpdatedAtAfterDelete = try XCTUnwrap(
+            deleted.groups.first(where: { $0.name == "三" })?.updatedAt
+        )
+        XCTAssertGreaterThan(
+            thirdUpdatedAtAfterDelete,
+            thirdUpdatedAt
+        )
     }
 
     func testUnknownGroupWritesFailWithoutChangingStoredGroups() async throws {

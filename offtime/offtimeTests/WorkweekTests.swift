@@ -110,7 +110,7 @@ final class WorkweekTests: XCTestCase {
 
     @MainActor
     func testCityRepositoryRejectsEmptyWorkweek() async throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]

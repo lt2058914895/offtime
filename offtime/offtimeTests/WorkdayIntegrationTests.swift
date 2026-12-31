@@ -457,7 +457,7 @@ final class WorkdayIntegrationTests: XCTestCase {
             localWorkEndMinutes: 17 * 60,
             workdayMaskRaw: Workweek.mondayToFriday.rawValue
         )
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let container = try ModelContainer(
             for: schema,
             configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]

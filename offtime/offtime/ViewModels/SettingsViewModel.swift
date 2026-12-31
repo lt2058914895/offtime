@@ -31,16 +31,16 @@ final class SettingsViewModel: ObservableObject {
         let themeRaw = UserDefaults.standard.integer(forKey: "settings_themeMode")
         themeMode = ThemeMode(rawValue: themeRaw) ?? .system
     }
+
+    func reloadSettings() {
+        loadSettings()
+    }
     
     private func saveSettings() {
         UserDefaults.standard.set(use24Hour, forKey: "settings_use24Hour")
         UserDefaults.standard.set(themeMode.rawValue, forKey: "settings_themeMode")
     }
     
-    func toggle24Hour() {
-        saveSettings()
-    }
-
     @discardableResult
     func applyDefaultReminderSound(_ sound: ReminderSound) async -> ReminderSound {
         let appliedSound = ReminderSoundPreferences.saveDefault(

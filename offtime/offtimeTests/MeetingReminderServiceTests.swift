@@ -336,7 +336,11 @@ final class MeetingReminderServiceTests: XCTestCase {
         let report = await service.rescheduleAll(in: container)
         XCTAssertEqual(report.scheduledCount, 1)
         XCTAssertEqual(center.requests.count, 1)
-        XCTAssertEqual(center.requests.first?.identifier, upcoming.notificationIdentifier)
+        XCTAssertEqual(
+            center.requests.first?.identifier,
+            MeetingReminderService.notificationIdentifier(for: upcoming.id)
+        )
+        XCTAssertNil(upcoming.notificationIdentifier)
         XCTAssertEqual(soundProvider.requestedSounds, [.alarm])
     }
 
@@ -425,7 +429,33 @@ final class MeetingReminderServiceTests: XCTestCase {
             center.requests.count,
             MeetingReminderService.recurringNotificationCount
         )
-        XCTAssertNotNil(meeting.notificationIdentifier)
+        XCTAssertNil(meeting.notificationIdentifier)
+    }
+
+    func testRescheduleAllRemovesNotificationsForDeletedMeetings() async throws {
+        let container = try ModelContainer(
+            for: MeetingModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let center = MeetingNotificationCenterMock()
+        let service = MeetingReminderService(
+            center: center,
+            resolvedSound: { .system }
+        )
+        let deletedMeetingID = UUID()
+        center.requests = [
+            UNNotificationRequest(
+                identifier: MeetingReminderService.notificationIdentifier(
+                    for: deletedMeetingID
+                ),
+                content: UNMutableNotificationContent(),
+                trigger: nil
+            )
+        ]
+
+        _ = await service.rescheduleAll(in: container)
+
+        XCTAssertTrue(center.requests.isEmpty)
     }
 
 }

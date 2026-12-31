@@ -26,27 +26,37 @@ final class StoreMigrationTests: XCTestCase {
         storeURL = nil
     }
 
-    func testLegacyV1StoreMigratesToV5AndPreservesUserData() throws {
+    func testLegacyV1StoreMigratesToV7AndPreservesUserData() throws {
         try createLegacyStore()
         try migrateAndVerifyStore()
         try reopenMigratedStoreAndVerifyPersistence()
     }
 
-    func testV2StoreMigratesToV5AndSupportsRecurringMeetings() throws {
+    func testV2StoreMigratesToV7AndSupportsRecurringMeetings() throws {
         try createV2Store()
         try migrateV2StoreAndPersistRecurrence()
-        try reopenV5StoreAndVerifyRecurrence()
+        try reopenV7StoreAndVerifyRecurrence()
     }
 
-    func testV3StoreMigratesToV5AndPreservesRecurringMeetings() throws {
+    func testV3StoreMigratesToV7AndPreservesRecurringMeetings() throws {
         try createV3Store()
         try migrateV3StoreAndVerifyDefaults()
     }
 
-    func testV4StoreMigratesToV5AndPersistsParticipantGroups() throws {
+    func testV4StoreMigratesToV7AndPersistsParticipantGroups() throws {
         try createV4Store()
         try migrateV4StoreAndPersistParticipantGroup()
-        try reopenV5StoreAndVerifyParticipantGroup()
+        try reopenV7StoreAndVerifyParticipantGroup()
+    }
+
+    func testV5StoreMigratesToV7AndPreservesData() throws {
+        try createV5Store()
+        try migrateV5StoreAndVerifyDefaults()
+    }
+
+    func testV6StoreMigratesToV7AndPreservesData() throws {
+        try createV6Store()
+        try migrateV6StoreAndVerifyDefaults()
     }
 
     private func createLegacyStore() throws {
@@ -102,7 +112,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func migrateAndVerifyStore() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -157,7 +167,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func reopenMigratedStoreAndVerifyPersistence() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -204,7 +214,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func migrateV2StoreAndPersistRecurrence() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -236,8 +246,8 @@ final class StoreMigrationTests: XCTestCase {
         try context.save()
     }
 
-    private func reopenV5StoreAndVerifyRecurrence() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+    private func reopenV7StoreAndVerifyRecurrence() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -315,7 +325,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func migrateV3StoreAndVerifyDefaults() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -422,7 +432,7 @@ final class StoreMigrationTests: XCTestCase {
     }
 
     private func migrateV4StoreAndPersistParticipantGroup() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -478,8 +488,8 @@ final class StoreMigrationTests: XCTestCase {
         try context.save()
     }
 
-    private func reopenV5StoreAndVerifyParticipantGroup() throws {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+    private func reopenV7StoreAndVerifyParticipantGroup() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let configuration = ModelConfiguration(schema: schema, url: storeURL)
         let container = try ModelContainer(
             for: schema,
@@ -499,6 +509,113 @@ final class StoreMigrationTests: XCTestCase {
         XCTAssertEqual(group.sortIndex, 2)
         XCTAssertEqual(group.createdAt, legacyDate)
         XCTAssertEqual(group.updatedAt, legacyDate.addingTimeInterval(60))
+    }
+
+    private func createV5Store() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [configuration]
+        )
+        let context = container.mainContext
+        context.insert(
+            AppStoreSchemaV5.CityModel(
+                id: cityID,
+                cityName: "巴黎",
+                cityEn: "Paris",
+                customName: "巴黎办公室",
+                timezoneId: "Europe/Paris",
+                country: "FR",
+                sortIndex: 1,
+                workStartMinutes: 9 * 60,
+                workEndMinutes: 18 * 60,
+                localWorkStartMinutes: 8 * 60,
+                localWorkEndMinutes: 22 * 60,
+                workdayMaskRaw: Workweek.mondayToFriday.rawValue
+            )
+        )
+        context.insert(
+            AppStoreSchemaV5.MeetingParticipantGroupModel(
+                id: participantGroupID,
+                name: "巴黎项目组",
+                memberIDs: ["local", cityID.uuidString],
+                sortIndex: 1,
+                createdAt: legacyDate,
+                updatedAt: legacyDate
+            )
+        )
+        try context.save()
+    }
+
+    private func migrateV5StoreAndVerifyDefaults() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(
+            for: schema,
+            migrationPlan: AppStoreMigrationPlan.self,
+            configurations: [configuration]
+        )
+        let context = container.mainContext
+        let city = try XCTUnwrap(
+            try context.fetch(FetchDescriptor<CityModel>()).first
+        )
+        XCTAssertEqual(city.id, cityID)
+        XCTAssertEqual(city.cityName, "巴黎")
+        XCTAssertEqual(city.customName, "巴黎办公室")
+
+        let group = try XCTUnwrap(
+            try context.fetch(
+                FetchDescriptor<MeetingParticipantGroupModel>()
+            ).first
+        )
+        XCTAssertEqual(group.id, participantGroupID)
+        XCTAssertEqual(group.name, "巴黎项目组")
+        XCTAssertEqual(group.memberIDs, ["local", cityID.uuidString])
+    }
+
+    private func createV6Store() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV6.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [configuration]
+        )
+        let context = container.mainContext
+        context.insert(
+            AppStoreSchemaV6.CityModel(
+                id: cityID,
+                cityName: "东京",
+                cityEn: "Tokyo",
+                customName: "东京办公室",
+                timezoneId: "Asia/Tokyo",
+                country: "JP",
+                sortIndex: 0
+            )
+        )
+        try context.save()
+    }
+
+    private func migrateV6StoreAndVerifyDefaults() throws {
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
+        let configuration = ModelConfiguration(schema: schema, url: storeURL)
+        let container = try ModelContainer(
+            for: schema,
+            migrationPlan: AppStoreMigrationPlan.self,
+            configurations: [configuration]
+        )
+        let city = try XCTUnwrap(
+            try container.mainContext.fetch(
+                FetchDescriptor<CityModel>()
+            ).first
+        )
+        XCTAssertEqual(city.id, cityID)
+        XCTAssertEqual(city.cityName, "东京")
+        XCTAssertEqual(city.customName, "东京办公室")
+        XCTAssertGreaterThan(
+            city.updatedAt.timeIntervalSince1970,
+            legacyDate.timeIntervalSince1970
+        )
     }
 
     private var legacyDate: Date {

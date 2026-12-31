@@ -524,7 +524,12 @@ struct MeetingListView: View {
             await MeetingReminderService.shared.cancel(for: meeting.id)
             await MeetingLiveActivityService.shared.end(for: meeting.id)
             modelContext.delete(meeting)
-            try? modelContext.save()
+            if (try? modelContext.save()) != nil {
+                CloudDataSyncInvalidation.post(
+                    .meeting,
+                    ids: [meeting.id]
+                )
+            }
         }
     }
 

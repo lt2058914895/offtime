@@ -2,6 +2,22 @@ import XCTest
 @testable import offtime
 
 @MainActor
+private final class FakeCloudFavoriteCitySyncing:
+    CloudFavoriteCitySyncing {
+    var states: [String: CloudFavoriteCityState] = [:]
+    var pushedStates: [CloudFavoriteCityState] = []
+
+    func favoriteStatesForMerge() -> [String: CloudFavoriteCityState] {
+        states
+    }
+
+    func pushFavoriteState(_ state: CloudFavoriteCityState) {
+        pushedStates.append(state)
+        states[state.cityKey] = state
+    }
+}
+
+@MainActor
 final class CityUsageStoreTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
@@ -36,7 +52,10 @@ final class CityUsageStoreTests: XCTestCase {
     }
 
     func testFavoriteTogglePersistsAndCanBeRemoved() {
-        let store = CityUsageStore(defaults: defaults)
+        let store = CityUsageStore(
+            defaults: defaults,
+            favoriteSync: nil
+        )
         let london = city(1)
 
         XCTAssertFalse(store.isFavorite(london))
@@ -44,7 +63,10 @@ final class CityUsageStoreTests: XCTestCase {
         XCTAssertTrue(store.isFavorite(london))
         XCTAssertEqual(store.favoriteKeys, [key(london)])
 
-        let reloaded = CityUsageStore(defaults: defaults)
+        let reloaded = CityUsageStore(
+            defaults: defaults,
+            favoriteSync: nil
+        )
         XCTAssertTrue(reloaded.isFavorite(london))
         XCTAssertEqual(reloaded.favoriteKeys, [key(london)])
 
@@ -54,7 +76,10 @@ final class CityUsageStoreTests: XCTestCase {
     }
 
     func testRecentCitiesDeduplicateKeepMostRecentFirstAndAreCapped() {
-        let store = CityUsageStore(defaults: defaults)
+        let store = CityUsageStore(
+            defaults: defaults,
+            favoriteSync: nil
+        )
         let cities = (0..<10).map(city)
 
         for city in cities {
@@ -79,15 +104,89 @@ final class CityUsageStoreTests: XCTestCase {
             CityUsageStore.maximumRecentCount
         )
 
-        let reloaded = CityUsageStore(defaults: defaults)
+        let reloaded = CityUsageStore(
+            defaults: defaults,
+            favoriteSync: nil
+        )
         XCTAssertEqual(reloaded.recentKeys, store.recentKeys)
+    }
+
+    func testCloudFavoriteStatesMergeByTimestampAndApplyExternalChanges() async {
+        let notificationCenter = NotificationCenter()
+        let cloudSync = FakeCloudFavoriteCitySyncing()
+        let first = city(1)
+        let second = city(2)
+        let older = Date(timeIntervalSince1970: 1_700_000_000)
+        let newer = older.addingTimeInterval(10)
+
+        cloudSync.states[key(first)] = CloudFavoriteCityState(
+            cityKey: key(first),
+            isFavorite: false,
+            updatedAt: newer
+        )
+        cloudSync.states[key(second)] = CloudFavoriteCityState(
+            cityKey: key(second),
+            isFavorite: true,
+            updatedAt: older
+        )
+        defaults.set(
+            [key(first)],
+            forKey: CityUsageStore.favoriteDefaultsKey
+        )
+
+        let store = CityUsageStore(
+            defaults: defaults,
+            favoriteSync: cloudSync,
+            notificationCenter: notificationCenter
+        )
+        XCTAssertEqual(store.favoriteKeys, [key(second)])
+        XCTAssertTrue(cloudSync.pushedStates.isEmpty)
+
+        let third = city(3)
+        notificationCenter.post(
+            name: .cloudFavoriteStatesDidChange,
+            object: nil,
+            userInfo: [
+                CloudSettingsSynchronizer.favoriteStatesUserInfoKey: [
+                    key(third): CloudFavoriteCityState(
+                        cityKey: key(third),
+                        isFavorite: true,
+                        updatedAt: newer.addingTimeInterval(10)
+                    )
+                ]
+            ]
+        )
+        await Task.yield()
+        await Task.yield()
+
+        XCTAssertEqual(store.favoriteKeys, [key(third), key(second)])
+        XCTAssertTrue(cloudSync.pushedStates.isEmpty)
+    }
+
+    func testFavoriteTogglePushesIndependentState() {
+        let cloudSync = FakeCloudFavoriteCitySyncing()
+        let favorite = city(1)
+        let store = CityUsageStore(
+            defaults: defaults,
+            favoriteSync: cloudSync
+        )
+
+        XCTAssertTrue(store.toggleFavorite(favorite))
+        XCTAssertEqual(cloudSync.pushedStates.last?.cityKey, key(favorite))
+        XCTAssertEqual(cloudSync.pushedStates.last?.isFavorite, true)
+
+        XCTAssertFalse(store.toggleFavorite(favorite))
+        XCTAssertEqual(cloudSync.pushedStates.last?.isFavorite, false)
     }
 
     func testPickerViewModelPublishesFavoriteAndRecentSections() async throws {
         let catalog = try XCTUnwrap(CityService.allCities())
         let favorite = try XCTUnwrap(catalog.first)
         let recent = try XCTUnwrap(catalog.dropFirst().first)
-        let store = CityUsageStore(defaults: defaults)
+        let store = CityUsageStore(
+            defaults: defaults,
+            favoriteSync: nil
+        )
         store.toggleFavorite(favorite)
         store.recordUsage(recent)
         store.recordUsage(favorite)

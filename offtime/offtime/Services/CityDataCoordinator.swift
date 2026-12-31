@@ -16,6 +16,8 @@ final class CityDataCoordinator: ObservableObject {
     private var loadTask: Task<Void, Never>?
     private var hasLoaded = false
 
+    var isConfigured: Bool { repository != nil }
+
     func configure(repository: CityRepository?) {
         self.repository = repository
     }

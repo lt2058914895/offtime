@@ -7,6 +7,7 @@ struct SettingsView: View {
     @EnvironmentObject private var appEnvironment: AppEnvironment
     @EnvironmentObject private var proAccessService: ProAccessService
     @EnvironmentObject private var actionSheetPresenter: AppActionSheetPresenter
+    @EnvironmentObject private var cloudSyncStatus: CloudSyncStatusService
     @State private var path = NavigationPath()
     @State private var showProPaywall = false
     @AppStorage("settings_defaultReminderSound") private var defaultReminderSoundRaw =
@@ -80,10 +81,22 @@ struct SettingsView: View {
         .toast(message: $viewModel.errorMessage)
         .toast(message: proStatusMessageBinding)
         .task {
+            viewModel.reloadSettings()
             viewModel.refreshReminderCount()
         }
         .onReceive(NotificationCenter.default.publisher(for: .reminderStoreDidChange)) { _ in
             viewModel.refreshReminderCount()
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .cloudSettingsDidChangeExternally
+            )
+        ) { _ in
+            appEnvironment.loadSettings()
+            viewModel.reloadSettings()
+            defaultReminderSoundRaw = ReminderSoundPreferences
+                .storedDefault()
+                .rawValue
         }
         .sheet(isPresented: $showProPaywall) {
             ProPaywallView()
@@ -148,8 +161,49 @@ struct SettingsView: View {
         }
     }
 
+    private var cloudSyncRow: some View {
+        let presentation = CloudSyncStatusPresentation.make(
+            state: cloudSyncStatus.state,
+            isUsingCloudStore: appEnvironment.isUsingCloudStore
+        )
+        let isFailure = appEnvironment.isUsingCloudStore
+            && cloudSyncStatus.state == .failed
+
+        return Button {
+            path.append(AppRoute.icloudSync)
+        } label: {
+            SettingsRow(
+                icon: "icloud.fill",
+                title: String(localized: "settings.icloud.title"),
+                subtitle: String(localized: "settings.icloud.subtitle")
+            ) {
+                HStack(spacing: 6) {
+                    Text(presentation.text)
+                        .font(
+                            isFailure
+                                ? .caption.weight(.semibold)
+                                : .subheadline
+                        )
+                        .foregroundStyle(presentation.color)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(2)
+
+                    settingsChevron
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(
+            EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
+        )
+    }
+
     private var preferencesAndAboutSection: some View {
         Section {
+            cloudSyncRow
+
             Button {
                 path.append(AppRoute.addWidgetGuide)
             } label: {
@@ -167,8 +221,13 @@ struct SettingsView: View {
                     .toggleStyle(.switch)
             }
             .onChange(of: viewModel.use24Hour) {
-                viewModel.toggle24Hour()
-                appEnvironment.settings.use24Hour = viewModel.use24Hour
+                guard appEnvironment.settings.use24Hour
+                    != viewModel.use24Hour else {
+                    return
+                }
+                var settings = appEnvironment.settings
+                settings.use24Hour = viewModel.use24Hour
+                appEnvironment.updateSettings(settings)
             }
             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
@@ -435,6 +494,8 @@ struct SettingsView: View {
                     appEnvironment.useDeviceTimezoneForCurrentLocation()
                 }
             )
+        case .icloudSync:
+            ICloudSyncInfoView()
         case .reminderList:
             ReminderListView()
         case .addWidgetGuide:
@@ -754,4 +815,5 @@ struct ContactView: View {
         .environmentObject(AppEnvironment())
         .environmentObject(ProAccessService())
         .environmentObject(AppActionSheetPresenter())
+        .environmentObject(CloudSyncStatusService())
 }

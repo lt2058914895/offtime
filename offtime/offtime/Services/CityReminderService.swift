@@ -1204,10 +1204,15 @@ final class CityReminderService {
         model.isPaused = reminder.isPaused
         model.triggerCityName = reminder.triggerCityName
         model.triggerCityEn = reminder.triggerCityEn
+        model.updatedAt = Date()
         if existing == nil {
             context.insert(model)
         }
         try context.save()
+        CloudDataSyncInvalidation.post(
+            .reminder,
+            ids: [model.id]
+        )
     }
 
     private func deleteModels(withIDs ids: Set<UUID>) throws {
@@ -1221,6 +1226,10 @@ final class CityReminderService {
             context.delete(reminder)
         }
         try context.save()
+        CloudDataSyncInvalidation.post(
+            .reminder,
+            ids: Array(ids)
+        )
     }
 
     private func cleanupOrphanedReminders() async throws {
@@ -1239,6 +1248,10 @@ final class CityReminderService {
             context.delete(reminder)
         }
         try context.save()
+        CloudDataSyncInvalidation.post(
+            .reminder,
+            ids: orphaned.map(\.id)
+        )
 
         for reminder in orphaned {
             await cancelScheduledNotifications(for: reminder.id.uuidString)

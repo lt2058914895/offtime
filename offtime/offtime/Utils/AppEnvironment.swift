@@ -16,6 +16,9 @@ final class AppEnvironment: ObservableObject {
     let meetingParticipantGroupRepository: MeetingParticipantGroupRepository?
     /// 持久化数据库无法打开时禁止继续使用临时内存库，避免新增数据静默丢失。
     let isUsingEphemeralStore: Bool
+    /// 当前进程是否已启用 iCloud 数据同步能力。
+    let isUsingCloudStore: Bool
+    let cloudDataSyncService: CloudDataSyncService?
     
     /// 是否已完成首启引导（新用户为 false，已完成引导的用户为 true）
     @Published var onboardingCompleted: Bool = false
@@ -31,6 +34,27 @@ final class AppEnvironment: ObservableObject {
     private let logger = Logger(subsystem: "lt.offtime", category: "AppEnvironment")
     private var minuteTimer: Timer?
     private let backupService = PersistentStoreBackupService()
+    private let cloudSettingsSynchronizer = CloudSettingsSynchronizer.shared
+    private var cloudSettingsObserver: AnyCancellable?
+    private static let reminderAffectingCloudSettingKeys: Set<String> = [
+        "settings_use24Hour",
+        AppSettings.localWorkdayDefaultsKey,
+        AppSettings.localWorkStartDefaultsKey,
+        AppSettings.localWorkEndDefaultsKey,
+        ReminderSoundPreferences.defaultSoundKey
+    ]
+    private static let cloudSettingKeys: Set<String> = [
+        "settings_use24Hour",
+        "settings_themeMode",
+        AppSettings.localWorkdayDefaultsKey,
+        AppSettings.localWorkStartDefaultsKey,
+        AppSettings.localWorkEndDefaultsKey,
+        "settings_custom_widget_accent",
+        "settings_custom_widget_custom_accent",
+        "settings_custom_widget_background",
+        "settings_custom_widget_background_photo",
+        ReminderSoundPreferences.defaultSoundKey
+    ]
     private let localWorkdayRescheduleCoordinator = ReminderRescheduleCoordinator()
     private let currentLocationStore = CurrentLocationStore()
     private var lastObservedSystemTimezoneId = TimeZone.autoupdatingCurrent.identifier
@@ -38,102 +62,182 @@ final class AppEnvironment: ObservableObject {
     var citySnapshotProvider: (() -> [CityRecordSnapshot])?
 
     init() {
-        let schema = Schema(versionedSchema: AppStoreSchemaV5.self)
+        let schema = Schema(versionedSchema: AppStoreSchemaV7.self)
         let storeURL = backupService.storeURL
-        do {
-            _ = try backupService.createBackupIfNeeded(for: storeURL)
-        } catch {
-            logger.error("SwiftData 存储备份失败: \(error.localizedDescription)")
+        let migrationCompleted = UserDefaults.standard.bool(
+            forKey: CloudSyncConfiguration.storeMigrationCompletedKey
+        )
+        if !migrationCompleted {
+            do {
+                _ = try backupService.createBackup(
+                    for: storeURL,
+                    keepCount: 3,
+                    schemaVersion: AppStoreSchemaV5.versionIdentifier
+                )
+            } catch {
+                logger.error(
+                    "iCloud 同步迁移前备份失败: \(error.localizedDescription)"
+                )
+            }
         }
 
-        let resolvedContainer: ModelContainer?
-        var usesEphemeralStore = false
+        var resolvedContainer: ModelContainer?
         var recoveredStoreAfterFailure = false
-        do {
-            let config = ModelConfiguration(schema: schema, url: storeURL)
-            resolvedContainer = try ModelContainer(
+        var cloudStoreActive = false
+
+        func makeStoreContainer() throws -> ModelContainer {
+            let config = ModelConfiguration(
+                "OffTime",
+                schema: schema,
+                url: storeURL,
+                allowsSave: true,
+                cloudKitDatabase: .none
+            )
+            return try ModelContainer(
                 for: schema,
                 migrationPlan: AppStoreMigrationPlan.self,
                 configurations: [config]
             )
-        } catch {
-            logger.error("SwiftData 迁移失败，准备恢复备份: \(error.localizedDescription)")
+        }
 
-            var restoredContainer: ModelContainer?
-            for backup in backupService.backupCandidates(for: storeURL) {
-                do {
-                    try backupService.validateBackupForRestore(backup, for: storeURL)
-                    try backupService.restore(backup, to: storeURL)
-                    let config = ModelConfiguration(schema: schema, url: storeURL)
-                    restoredContainer = try ModelContainer(
-                        for: schema,
-                        migrationPlan: AppStoreMigrationPlan.self,
-                        configurations: [config]
-                    )
-                    logger.info("已恢复数据库备份: \(backup.lastPathComponent, privacy: .public)")
-                    break
-                } catch {
-                    logger.error(
-                        "备份 \(backup.lastPathComponent, privacy: .public) 不可用: \(error.localizedDescription)"
-                    )
-                }
-            }
+        func makeLocalContainer() throws -> ModelContainer {
+            let config = ModelConfiguration(
+                schema: schema,
+                url: storeURL,
+                cloudKitDatabase: .none
+            )
+            return try ModelContainer(
+                for: schema,
+                migrationPlan: AppStoreMigrationPlan.self,
+                configurations: [config]
+            )
+        }
 
-            if let restoredContainer {
-                resolvedContainer = restoredContainer
-            } else {
-                logger.error("SwiftData 恢复备份后仍失败，隔离坏库: \(error.localizedDescription)")
-                _ = try? backupService.quarantineCurrentStore(at: storeURL)
+        do {
+            resolvedContainer = try makeStoreContainer()
+            cloudStoreActive = true
+        } catch let cloudError {
+            logger.error(
+                "SwiftData 本地存储打开失败: \(cloudError.localizedDescription)"
+            )
 
-                do {
-                    let config = ModelConfiguration(schema: schema, url: storeURL)
-                    resolvedContainer = try ModelContainer(
-                        for: schema,
-                        migrationPlan: AppStoreMigrationPlan.self,
-                        configurations: [config]
-                    )
-                    recoveredStoreAfterFailure = true
-                } catch {
-                    logger.error("SwiftData 新存储创建失败，回退内存模式: \(error.localizedDescription)")
-                    if let fallbackContainer = try? ModelContainer(
-                        for: schema,
-                        configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
-                    ) {
-                        resolvedContainer = fallbackContainer
-                        usesEphemeralStore = true
-                    } else {
-                        logger.error("SwiftData 内存兜底也失败，应用进入存储不可用状态")
-                        resolvedContainer = nil
+            do {
+                resolvedContainer = try makeLocalContainer()
+                logger.info(
+                    "iCloud 暂不可用，使用同一本地库继续运行"
+                )
+            } catch let localError {
+                logger.error(
+                    "本地回退也失败: \(localError.localizedDescription)"
+                )
+
+                if !migrationCompleted,
+                   let backup = backupService.latestBackup(for: storeURL) {
+                    do {
+                        try backupService.validateBackupForRestore(
+                            backup,
+                            for: storeURL
+                        )
+                        try backupService.restore(backup, to: storeURL)
+                        do {
+                            resolvedContainer = try makeStoreContainer()
+                            cloudStoreActive = true
+                        } catch {
+                            resolvedContainer = try makeLocalContainer()
+                            cloudStoreActive = false
+                        }
+                        recoveredStoreAfterFailure = true
+                        logger.info("已恢复数据库备份: \(backup.lastPathComponent, privacy: .public)")
+                    } catch {
+                        logger.error(
+                            "迁移备份 \(backup.lastPathComponent, privacy: .public) 不可用: \(error.localizedDescription)"
+                        )
                     }
                 }
             }
         }
+
+        if resolvedContainer != nil {
+            UserDefaults.standard.set(
+                true,
+                forKey: CloudSyncConfiguration.storeMigrationCompletedKey
+            )
+        }
         modelContainer = resolvedContainer
-        if let resolvedContainer, !usesEphemeralStore {
+        if let resolvedContainer {
             cityRepository = CityRepository(modelContainer: resolvedContainer)
             meetingParticipantGroupRepository =
                 MeetingParticipantGroupRepository(modelContainer: resolvedContainer)
+            cloudDataSyncService = CloudDataSyncService(
+                modelContainer: resolvedContainer,
+                resetLocalSyncLedger: recoveredStoreAfterFailure
+            )
         } else {
             cityRepository = nil
             meetingParticipantGroupRepository = nil
+            cloudDataSyncService = nil
         }
-        isUsingEphemeralStore = usesEphemeralStore
+        isUsingEphemeralStore = false
+        isUsingCloudStore = cloudStoreActive
         storageRecoveryMessage = recoveredStoreAfterFailure
             ? String(localized: "storage.recovered.message")
             : nil
         // 立即注入 CityService，确保任何后续调用都能访问 ModelContext
-        if let resolvedContainer, !usesEphemeralStore {
+        if let resolvedContainer {
             CityService.shared.configure(modelContainer: resolvedContainer)
         }
         // 首帧渲染前同步读取引导状态，避免非新用户进入 App 时引导页一闪而过
         loadOnboardingState()
+        cloudSettingsObserver = NotificationCenter.default.publisher(
+            for: .cloudSettingsDidChangeExternally
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self] notification in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let changedKeys = notification.userInfo?[
+                    CloudSettingsSynchronizer
+                        .changedLocalKeysUserInfoKey
+                ] as? Set<String>
+                let shouldReloadSettings = changedKeys.map {
+                    !$0.isDisjoint(
+                        with: Self.cloudSettingKeys
+                    )
+                } ?? true
+                let shouldResyncReminders = changedKeys.map {
+                    !$0.isDisjoint(
+                        with: Self.reminderAffectingCloudSettingKeys
+                    )
+                } ?? true
+
+                if shouldReloadSettings {
+                    self.loadSettings()
+                    self.publishWidgetSnapshot()
+                }
+                if shouldResyncReminders {
+                    _ = await self.synchronizeReminders(
+                        isProUnlocked: ProAccessService.shared.isUnlocked
+                    )
+                }
+            }
+        }
     }
 
     /// App 启动后调用：加载引导状态与设置
     func setup() {
         loadOnboardingState()
+        cloudSettingsSynchronizer.prepareAtLaunch()
+        cloudDataSyncService?.start()
         guard !isUsingEphemeralStore, modelContainer != nil else { return }
         loadSettings()
+    }
+
+    func synchronizeCloudData() async {
+        await cloudDataSyncService?.synchronizeForForeground()
+    }
+
+    func refreshICloudSyncStatus() async {
+        await cloudDataSyncService?.synchronizeManually()
     }
 
     /// 系统时区或系统时间发生显著变化时，主动触发视图与 Widget 重新解析“系统时区”。
@@ -354,6 +458,7 @@ final class AppEnvironment: ObservableObject {
             sanitizedSettings.localWorkHours.endMinutes,
             forKey: AppSettings.localWorkEndDefaultsKey
         )
+        cloudSettingsSynchronizer.pushCurrentValues()
         settings = sanitizedSettings
         if onboardingCompleted {
             publishWidgetSnapshot()
@@ -415,6 +520,7 @@ final class AppEnvironment: ObservableObject {
         persistLocalWorkHours(hours, to: defaults)
         defaults.set(true, forKey: AppSettings.localWorkHoursMigrationDefaultsKey)
         loadSettings()
+        cloudSettingsSynchronizer.pushCurrentValues()
     }
 
     private func persistLocalWorkHours(_ hours: WorkHours, to defaults: UserDefaults) {

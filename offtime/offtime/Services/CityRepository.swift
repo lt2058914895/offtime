@@ -6,19 +6,23 @@ nonisolated struct CitySnapshotBatch: Sendable, Equatable {
     let revision: UInt64
 }
 
-/// 城市数据的串行写入口。所有查询和修改都在同一个 ModelActor context 中执行，
+/// 城市数据的串行写入口。每轮操作创建独立 ModelContext，确保能读取最新持久化结果，
 /// 删除城市时会与常用组合的成员清理在同一事务中提交。
 @ModelActor
 actor CityRepository {
     private var revision: UInt64 = 0
 
     func loadSnapshot() throws -> CitySnapshotBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let cities = try fetchCities(in: context)
-            if migrateLegacyFieldsIfNeeded(in: cities) {
+            let migratedIDs = migrateLegacyFieldsIfNeeded(in: cities)
+            if !migratedIDs.isEmpty {
                 try commit(context)
+                CloudDataSyncInvalidation.post(
+                    .city,
+                    ids: migratedIDs
+                )
             }
             return makeBatch(from: cities)
         } catch {
@@ -36,9 +40,8 @@ actor CityRepository {
         customName: String? = nil,
         workdays: Workweek? = nil
     ) async throws -> CitySnapshotBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let resolvedWorkdays = workdays ?? CityService.defaultWorkdays(
                 cityEn: cityEn,
                 timezoneId: timezoneId
@@ -60,6 +63,7 @@ actor CityRepository {
             )
             context.insert(city)
             try commit(context)
+            CloudDataSyncInvalidation.post(.city, ids: [city.id])
             revision &+= 1
             return makeBatch(from: cities + [city])
         } catch {
@@ -73,9 +77,8 @@ actor CityRepository {
         id: UUID,
         customName: String?
     ) async throws -> CitySnapshotBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let cities = try fetchCities(in: context)
             guard let city = cities.first(where: { $0.id == id }) else {
                 throw CityError.notFound
@@ -87,7 +90,9 @@ actor CityRepository {
             }
 
             city.customName = normalizedName
+            city.updatedAt = Date()
             try commit(context)
+            CloudDataSyncInvalidation.post(.city, ids: [city.id])
             revision &+= 1
             return makeBatch(from: cities)
         } catch {
@@ -103,9 +108,8 @@ actor CityRepository {
 
     @discardableResult
     func deleteCities(ids: [UUID]) async throws -> CitySnapshotBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let uniqueIDs = Set(ids)
             guard !uniqueIDs.isEmpty else {
                 return makeBatch(from: try fetchCities(in: context))
@@ -122,6 +126,7 @@ actor CityRepository {
                 FetchDescriptor<MeetingParticipantGroupModel>()
             )
             let now = Date()
+            var changedGroupIDs: [UUID] = []
             for group in groups {
                 let filteredMemberIDs = group.memberIDs.filter { memberID in
                     guard let cityID = UUID(uuidString: memberID) else {
@@ -132,6 +137,7 @@ actor CityRepository {
                 guard filteredMemberIDs != group.memberIDs else { continue }
                 group.memberIDs = filteredMemberIDs
                 group.updatedAt = now
+                changedGroupIDs.append(group.id)
             }
 
             for id in uniqueIDs {
@@ -139,6 +145,14 @@ actor CityRepository {
                 context.delete(city)
             }
             try commit(context)
+            CloudDataSyncInvalidation.post(
+                .city,
+                ids: Array(uniqueIDs)
+            )
+            CloudDataSyncInvalidation.post(
+                .participantGroup,
+                ids: changedGroupIDs
+            )
             revision &+= 1
             return makeBatch(from: remainingCities)
         } catch {
@@ -149,9 +163,8 @@ actor CityRepository {
 
     @discardableResult
     func reorderCities(orderedIDs: [UUID]) async throws -> CitySnapshotBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let cities = try fetchCities(in: context)
             let existingIDs = Set(cities.map(\.id))
             guard orderedIDs.count == existingIDs.count,
@@ -165,12 +178,18 @@ actor CityRepository {
             let byID = Dictionary(uniqueKeysWithValues: cities.map { ($0.id, $0) })
             var orderedCities: [CityModel] = []
             orderedCities.reserveCapacity(orderedIDs.count)
+            let now = Date()
             for (index, id) in orderedIDs.enumerated() {
                 guard let city = byID[id] else { throw CityError.notFound }
                 city.sortIndex = index
+                city.updatedAt = now
                 orderedCities.append(city)
             }
             try commit(context)
+            CloudDataSyncInvalidation.post(
+                .city,
+                ids: orderedIDs
+            )
             revision &+= 1
             return makeBatch(from: orderedCities)
         } catch {
@@ -185,9 +204,8 @@ actor CityRepository {
         workHours: WorkHours,
         workdays: Workweek
     ) async throws -> (batch: CitySnapshotBatch, workdaysChanged: Bool) {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             guard Workweek.isValidStoredRawValue(workdays.rawValue) else {
                 throw CityError.invalidWorkweek
             }
@@ -206,7 +224,9 @@ actor CityRepository {
             }
             city.updateWorkHours(sanitizedHours)
             city.updateWorkdays(workdays)
+            city.updatedAt = Date()
             try commit(context)
+            CloudDataSyncInvalidation.post(.city, ids: [city.id])
             revision &+= 1
             return (
                 makeBatch(from: cities),
@@ -243,25 +263,22 @@ actor CityRepository {
         try context.save()
     }
 
-    /// 组合仓储也会在独立上下文中写入组合；清理缓存可避免删除城市时覆盖最新组合数据。
-    private func refreshContext(_ context: ModelContext) {
-        context.rollback()
-    }
-
     /// 兼容旧版本字段的读取回退仍然保留；写回只在这里发生，且不占用主线程。
     private func migrateLegacyFieldsIfNeeded(
         in cities: [CityModel]
-    ) -> Bool {
-        var didChange = false
+    ) -> [UUID] {
+        var changedIDs: [UUID] = []
         for city in cities {
-            if city.migrateLegacyWorkHoursIfNeeded() {
-                didChange = true
-            }
+            var didChange = city.migrateLegacyWorkHoursIfNeeded()
             if city.migrateLegacyWorkdaysIfNeeded() {
                 didChange = true
             }
+            if didChange {
+                city.updatedAt = Date()
+                changedIDs.append(city.id)
+            }
         }
-        return didChange
+        return changedIDs
     }
 
     private static func map(_ error: Error) -> CityError {

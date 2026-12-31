@@ -10,8 +10,8 @@ final class MeetingAvoidanceViewModel: ObservableObject {
     private let service: MeetingAvoidanceService
     private var shouldEnableAfterUnlock = false
 
-    init(service: MeetingAvoidanceService = .shared) {
-        self.service = service
+    init(service: MeetingAvoidanceService? = nil) {
+        self.service = service ?? .shared
     }
 
     func isEnabled(isProUnlocked: Bool) -> Bool {

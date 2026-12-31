@@ -4,26 +4,27 @@ import SwiftData
 /// SwiftData 持久化模型：用户添加的城市时钟
 @Model
 final class CityModel {
-    var id: UUID
-    var cityName: String
-    var cityEn: String
+    var id: UUID = UUID()
+    var cityName: String = ""
+    var cityEn: String = ""
     /// 用户为这条城市记录设置的单行称呼；真实城市名仍用于城市身份与时区。
-    var customName: String?
-    var timezoneId: String
+    var customName: String? = nil
+    var timezoneId: String = ""
     var country: String = ""
-    var sortIndex: Int
+    var sortIndex: Int = 0
     /// 旧版整点字段：保留写入，供旧版本回退读取；新逻辑只读取分钟字段。
     var workStartHour: Int = 8
     var workEndHour: Int = 22
     var localWorkStart: Int = 8
     var localWorkEnd: Int = 22
     /// 分钟制工作时段（距离当天 00:00 的分钟数）。为兼容旧库，缺失时回退到整点字段。
-    var workStartMinutes: Int?
-    var workEndMinutes: Int?
-    var localWorkStartMinutes: Int?
-    var localWorkEndMinutes: Int?
+    var workStartMinutes: Int? = nil
+    var workEndMinutes: Int? = nil
+    var localWorkStartMinutes: Int? = nil
+    var localWorkEndMinutes: Int? = nil
     /// 目标城市每周工作日。缺失或非法时回退每天。
-    var workdayMaskRaw: Int?
+    var workdayMaskRaw: Int? = nil
+    var updatedAt: Date = Date()
     
     init(
         id: UUID = UUID(),
@@ -41,7 +42,8 @@ final class CityModel {
         workEndMinutes: Int? = nil,
         localWorkStartMinutes: Int? = nil,
         localWorkEndMinutes: Int? = nil,
-        workdayMaskRaw: Int? = nil
+        workdayMaskRaw: Int? = nil,
+        updatedAt: Date = Date()
     ) {
         let targetHours = MinuteTime.sanitizedWorkHours(
             startMinutes: workStartMinutes ?? workStartHour * MinuteTime.minutesPerHour,
@@ -75,6 +77,7 @@ final class CityModel {
         self.localWorkStartMinutes = currentHours.start
         self.localWorkEndMinutes = currentHours.end
         self.workdayMaskRaw = resolvedWorkdayMaskRaw
+        self.updatedAt = updatedAt
     }
 }
 
@@ -178,30 +181,32 @@ enum MeetingScheduleSource: String, Codable {
 /// SwiftData 持久化模型：用户从多城联系创建的日程索引。
 @Model
 final class MeetingModel {
-    var id: UUID
-    var startDate: Date
-    var durationMinutes: Int
-    var localTimezoneId: String
-    var participantNames: [String]
-    var participantEnNames: [String]
-    var participantTimezoneIds: [String]?
+    var id: UUID = UUID()
+    var startDate: Date = Date()
+    var durationMinutes: Int = 60
+    var localTimezoneId: String = ""
+    var participantNames: [String] = []
+    var participantEnNames: [String] = []
+    var participantTimezoneIds: [String]? = nil
     /// 与参与者数组一一对应的自定义称呼；nil 或缺失项表示使用真实城市名。
-    var participantCustomNames: [String]?
+    var participantCustomNames: [String]? = nil
     /// 与参与者数组一一对应的本地城市标记；旧记录缺失时按首位参与者兼容推断。
-    var participantLocalFlags: [Bool]?
-    var createdAt: Date
-    var title: String?
-    var notes: String?
-    var reminderLeadTimeMinutes: Int?
-    var scheduleSourceRaw: String?
-    var notificationIdentifier: String?
-    var calendarIntegrationKey: String?
+    var participantLocalFlags: [Bool]? = nil
+    var createdAt: Date = Date()
+    var title: String? = nil
+    var notes: String? = nil
+    var reminderLeadTimeMinutes: Int? = nil
+    var scheduleSourceRaw: String? = "inAppReminder"
+    /// 设备本地通知状态不再作为同步事实数据；保留字段仅用于旧库迁移。
+    var notificationIdentifier: String? = nil
+    var calendarIntegrationKey: String? = nil
     /// 周/双周重复频率的原始值；为空表示单次日程。
-    var recurrenceFrequencyRaw: String?
+    var recurrenceFrequencyRaw: String? = nil
     /// 重复规则固定采用的 IANA 时区，用于跨夏令时保持同一当地时间。
-    var recurrenceAnchorTimezoneId: String?
+    var recurrenceAnchorTimezoneId: String? = nil
     /// 重复结束日（按开始时区当天的最后一刻保存）；为空表示无限重复。
-    var recurrenceEndDate: Date?
+    var recurrenceEndDate: Date? = nil
+    var updatedAt: Date = Date()
 
     init(
         id: UUID = UUID(),
@@ -220,7 +225,8 @@ final class MeetingModel {
         scheduleSource: MeetingScheduleSource = .inAppReminder,
         notificationIdentifier: String? = nil,
         calendarIntegrationKey: String? = nil,
-        recurrence: MeetingRecurrence? = nil
+        recurrence: MeetingRecurrence? = nil,
+        updatedAt: Date = Date()
     ) {
         self.id = id
         self.startDate = startDate
@@ -244,6 +250,7 @@ final class MeetingModel {
         self.recurrenceFrequencyRaw = normalizedRecurrence?.frequency.rawValue
         self.recurrenceAnchorTimezoneId = normalizedRecurrence?.anchorTimezoneId
         self.recurrenceEndDate = normalizedRecurrence?.endDate
+        self.updatedAt = updatedAt
     }
 
     var scheduleSource: MeetingScheduleSource {
@@ -351,22 +358,23 @@ nonisolated enum CityReminderWeekdayPolicy: String, CaseIterable, Codable, Ident
 /// 通知中心是调度通道，这里才是提醒列表和启动补偿的事实来源。
 @Model
 final class ReminderModel {
-    var id: UUID
-    var cityID: UUID
-    var cityName: String
-    var timezoneId: String
-    var hour: Int
-    var minute: Int
+    var id: UUID = UUID()
+    var cityID: UUID = UUID()
+    var cityName: String = ""
+    var timezoneId: String = ""
+    var hour: Int = 0
+    var minute: Int = 0
     /// 兼容旧版本数据；新版本使用 weekdayPolicyRaw 区分四种重复规则。
-    var weekdaysOnly: Bool
-    var weekdayPolicyRaw: String?
-    var targetTimezoneId: String
-    var targetHour: Int
-    var targetMinute: Int
+    var weekdaysOnly: Bool = false
+    var weekdayPolicyRaw: String? = nil
+    var targetTimezoneId: String = ""
+    var targetHour: Int = 0
+    var targetMinute: Int = 0
     var isPaused: Bool = false
-    var triggerCityName: String?
-    var triggerCityEn: String?
-    var createdAt: Date
+    var triggerCityName: String? = nil
+    var triggerCityEn: String? = nil
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
 
     init(
         id: UUID = UUID(),
@@ -382,7 +390,8 @@ final class ReminderModel {
         isPaused: Bool = false,
         triggerCityName: String? = nil,
         triggerCityEn: String? = nil,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        updatedAt: Date = Date()
     ) {
         self.id = id
         self.cityID = cityID
@@ -399,6 +408,7 @@ final class ReminderModel {
         self.triggerCityName = triggerCityName
         self.triggerCityEn = triggerCityEn
         self.createdAt = createdAt
+        self.updatedAt = updatedAt
     }
 }
 
@@ -432,12 +442,12 @@ extension ReminderModel {
 /// 只保存名称、成员 ID 与排序；日期、计算结果和日程均在使用时生成。
 @Model
 final class MeetingParticipantGroupModel {
-    var id: UUID
-    var name: String
-    var memberIDs: [String]
-    var sortIndex: Int
-    var createdAt: Date
-    var updatedAt: Date
+    var id: UUID = UUID()
+    var name: String = ""
+    var memberIDs: [String] = []
+    var sortIndex: Int = 0
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
 
     init(
         id: UUID = UUID(),
@@ -654,6 +664,7 @@ enum AppTab: Hashable {
 enum AppRoute: Hashable {
     case cityPicker
     case citySelector
+    case icloudSync
     case addWidgetGuide
     case contactPage
     case customTheme

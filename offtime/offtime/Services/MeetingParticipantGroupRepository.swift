@@ -20,9 +20,8 @@ actor MeetingParticipantGroupRepository {
     private var revision: UInt64 = 0
 
     func loadSnapshot() throws -> MeetingParticipantGroupBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let groups = try fetchGroups(in: context)
             revision &+= 1
             return makeBatch(from: groups)
@@ -38,9 +37,8 @@ actor MeetingParticipantGroupRepository {
         memberIDs: [String],
         isProUnlocked: Bool
     ) async throws -> MeetingParticipantGroupBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let groups = try fetchGroups(in: context)
             if !isProUnlocked,
                groups.count >= MeetingParticipantGroupRules.freeGroupLimit {
@@ -63,6 +61,10 @@ actor MeetingParticipantGroupRepository {
             )
             context.insert(group)
             try commit(context)
+            CloudDataSyncInvalidation.post(
+                .participantGroup,
+                ids: [group.id]
+            )
             revision &+= 1
             return makeBatch(from: groups + [group])
         } catch {
@@ -76,9 +78,8 @@ actor MeetingParticipantGroupRepository {
         id: UUID,
         name: String
     ) async throws -> MeetingParticipantGroupBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let groups = try fetchGroups(in: context)
             guard let group = groups.first(where: { $0.id == id }) else {
                 throw MeetingParticipantGroupError.notFound
@@ -95,6 +96,10 @@ actor MeetingParticipantGroupRepository {
             group.name = validatedName
             group.updatedAt = Date()
             try commit(context)
+            CloudDataSyncInvalidation.post(
+                .participantGroup,
+                ids: [group.id]
+            )
             revision &+= 1
             return makeBatch(from: groups)
         } catch {
@@ -108,9 +113,8 @@ actor MeetingParticipantGroupRepository {
         id: UUID,
         memberIDs: [String]
     ) async throws -> MeetingParticipantGroupBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let groups = try fetchGroups(in: context)
             guard let group = groups.first(where: { $0.id == id }) else {
                 throw MeetingParticipantGroupError.notFound
@@ -126,6 +130,10 @@ actor MeetingParticipantGroupRepository {
             group.memberIDs = validatedMemberIDs
             group.updatedAt = Date()
             try commit(context)
+            CloudDataSyncInvalidation.post(
+                .participantGroup,
+                ids: [group.id]
+            )
             revision &+= 1
             return makeBatch(from: groups)
         } catch {
@@ -136,9 +144,8 @@ actor MeetingParticipantGroupRepository {
 
     @discardableResult
     func delete(id: UUID) async throws -> MeetingParticipantGroupBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let groups = try fetchGroups(in: context)
             guard let group = groups.first(where: { $0.id == id }) else {
                 throw MeetingParticipantGroupError.notFound
@@ -146,10 +153,16 @@ actor MeetingParticipantGroupRepository {
 
             context.delete(group)
             let remainingGroups = groups.filter { $0.id != id }
+            let now = Date()
             for (index, remainingGroup) in remainingGroups.enumerated() {
                 remainingGroup.sortIndex = index
+                remainingGroup.updatedAt = now
             }
             try commit(context)
+            CloudDataSyncInvalidation.post(
+                .participantGroup,
+                ids: [group.id] + remainingGroups.map(\.id)
+            )
             revision &+= 1
             return makeBatch(from: remainingGroups)
         } catch {
@@ -162,9 +175,8 @@ actor MeetingParticipantGroupRepository {
     func reorder(
         orderedIDs: [UUID]
     ) async throws -> MeetingParticipantGroupBatch {
-        let context = modelExecutor.modelContext
+        let context = ModelContext(modelContainer)
         do {
-            refreshContext(context)
             let groups = try fetchGroups(in: context)
             let existingIDs = Set(groups.map(\.id))
             guard orderedIDs.count == existingIDs.count,
@@ -188,6 +200,10 @@ actor MeetingParticipantGroupRepository {
                 orderedGroups.append(group)
             }
             try commit(context)
+            CloudDataSyncInvalidation.post(
+                .participantGroup,
+                ids: orderedIDs
+            )
             revision &+= 1
             return makeBatch(from: orderedGroups)
         } catch {
@@ -255,11 +271,6 @@ actor MeetingParticipantGroupRepository {
 
     private func commit(_ context: ModelContext) throws {
         try context.save()
-    }
-
-    /// 城市仓储会在独立上下文中同步清理组合成员；每次操作前丢弃本上下文的旧缓存。
-    private func refreshContext(_ context: ModelContext) {
-        context.rollback()
     }
 
     private func makeBatch(

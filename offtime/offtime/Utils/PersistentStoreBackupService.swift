@@ -47,7 +47,12 @@ struct PersistentStoreBackupService {
         return applicationSupport.appendingPathComponent("default.store")
     }
 
-    func createBackup(for storeURL: URL, date: Date = Date(), keepCount: Int = 5) throws -> URL? {
+    func createBackup(
+        for storeURL: URL,
+        date: Date = Date(),
+        keepCount: Int = 5,
+        schemaVersion: Schema.Version = AppStoreSchemaV7.versionIdentifier
+    ) throws -> URL? {
         guard fileManager.fileExists(atPath: storeURL.path) else {
             return nil
         }
@@ -78,7 +83,7 @@ struct PersistentStoreBackupService {
 
             let manifest = StoreBackupManifest(
                 createdAt: date,
-                schemaVersion: AppStoreSchemaV5.versionIdentifier.description
+                schemaVersion: schemaVersion.description
             )
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601

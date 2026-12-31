@@ -34,9 +34,8 @@ final class MeetingLiveActivityCountdownTests: XCTestCase {
     }
 
     func testMultiDayCountdownDropsSecondsAndKeepsDaysHoursMinutes() {
-        let start = now.addingTimeInterval(
-            2 * 86_400 + 5 * 3_600 + 30 * 60 + 59
-        )
+        let offsetSeconds: TimeInterval = 192_659
+        let start = now.addingTimeInterval(offsetSeconds)
 
         XCTAssertEqual(
             MeetingLiveActivityCountdown.components(

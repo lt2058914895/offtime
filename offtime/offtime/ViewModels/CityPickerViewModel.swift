@@ -405,6 +405,7 @@ final class CityPickerViewModel: ObservableObject {
     private var searchIndex = CitySearchIndex.empty
     private var citiesByKey: [String: CitySuggestion] = [:]
     private let usageStore: CityUsageStore
+    private var usageCancellable: AnyCancellable?
     private var searchTask: Task<Void, Never>?
     private var searchRevision = 0
 
@@ -423,7 +424,14 @@ final class CityPickerViewModel: ObservableObject {
     init(
         usageStore: CityUsageStore? = nil
     ) {
-        self.usageStore = usageStore ?? CityUsageStore()
+        let resolvedUsageStore = usageStore ?? CityUsageStore()
+        self.usageStore = resolvedUsageStore
+        usageCancellable = resolvedUsageStore.$favoriteKeys
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.refreshUsageCities()
+            }
     }
 
     func prepare() async {
